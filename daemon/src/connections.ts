@@ -247,6 +247,23 @@ export async function saveGithubToken(user: Owner, input: string) {
   saveCredential(user.id, 'github', token, login)
 }
 
+// Para a API (kanbans e notificações): o token salvo ou, no modo máquina, o do gh já logado.
+export async function githubApiToken(user: Owner): Promise<string> {
+  const token = credential(user.id, 'github')?.secret
+  if (token) return token
+  if (usesMachine(user)) {
+    const out = await new Promise<string>((resolve) => {
+      const child = spawn('gh', ['auth', 'token'], { stdio: ['ignore', 'pipe', 'ignore'] })
+      let s = ''
+      child.stdout.on('data', (b) => (s += b))
+      child.on('error', () => resolve(''))
+      child.on('close', () => resolve(s.trim()))
+    })
+    if (out) return out
+  }
+  throw new HttpError(400, 'Conecte o GitHub na tela Conexões')
+}
+
 export function removeGithubToken(user: Owner) {
   dropCredential(user.id, 'github')
 }

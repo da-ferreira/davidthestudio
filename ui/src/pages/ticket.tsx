@@ -101,7 +101,7 @@ export function Ticket() {
                 </Badge>
                 {ticket.demanda && (
                   <Link to={`/demandas/${ticket.demanda.id}`} className="whitespace-nowrap hover:text-foreground">
-                    Demanda #{ticket.demanda.id}
+                    Demanda {ticket.demanda.label ?? `#${ticket.demanda.id}`}
                   </Link>
                 )}
                 <span className="whitespace-nowrap">criado {new Date(ticket.createdAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</span>

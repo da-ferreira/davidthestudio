@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import type { DemandaDetail, NewTutorial, Prompt, Tutorial, TutorialShot, TutorialStatus, User } from '@studio/shared'
+import type { DemandaDetail, DemandaLink, NewTutorial, Prompt, Tutorial, TutorialShot, TutorialStatus, User } from '@studio/shared'
 import * as claude from './agents/claude.ts'
 import { agentStatus, claudeEnv } from './connections.ts'
 import { CONTAINERS, containerName, homeMounts } from './containers.ts'
@@ -9,7 +9,7 @@ import { DATA_DIR, db } from './db.ts'
 import { HttpError } from './http-error.ts'
 import { notify } from './notifications.ts'
 import { checkImages, imagePath, IMAGES_DIR, MAX_IMAGES, mediaTypeOf } from './images.ts'
-import * as openproject from './openproject.ts'
+import * as demandas from './demandas/index.ts'
 
 const DIR = path.join(DATA_DIR, 'tutorials')
 const MODEL_ID = /^[\w.[\]-]+$/
@@ -74,10 +74,10 @@ export function getTutorial(id: string): Tutorial {
   return toTutorial(getRow(id))
 }
 
-// O agente não acessa o OpenProject: o texto da demanda vai junto e as imagens dela viram uma nota.
+// O agente não acessa a origem da demanda: o texto da demanda vai junto e as imagens dela viram uma nota.
 function demandaContext(d: DemandaDetail) {
   const description = d.description.replace(/!\[([^\]]*)\]\(\/api\/demandas\/anexos\/\d+\)/g, (_, alt) => `(imagem na demanda${alt ? `: ${alt}` : ''})`).trim()
-  return [`Demanda #${d.id}: ${d.subject}`, description].filter(Boolean).join('\n\n')
+  return [`Demanda ${d.label} (${demandas.NOME[d.origem]}): ${d.subject}`, description].filter(Boolean).join('\n\n')
 }
 
 export async function createTutorial(input: NewTutorial, user: User): Promise<Tutorial> {
@@ -85,11 +85,11 @@ export async function createTutorial(input: NewTutorial, user: User): Promise<Tu
   if (!prompt) throw new HttpError(400, 'Conte o que o tutorial deve ensinar')
   if (!MODEL_ID.test(input.model ?? '')) throw new HttpError(400, 'Modelo inválido')
   if (!(await agentStatus(user, 'claude')).connected) throw new HttpError(400, 'Conecte o Claude Code na tela Conexões antes de criar tutoriais')
-  let demanda: { id: string; url: string } | null = null
+  let demanda: DemandaLink | null = null
   let context = ''
   if (input.demanda) {
-    const d = await openproject.getDemanda(user, input.demanda)
-    demanda = openproject.demandaLink(user, String(d.id))
+    const d = await demandas.getDemanda(user, input.demanda)
+    demanda = { id: d.id, url: d.url, label: d.label }
     context = demandaContext(d)
   }
   const title = input.title?.trim() || prompt.split('\n')[0].slice(0, 80)
@@ -182,7 +182,7 @@ async function run(r: Row, step: 'plan' | 'write', adjustment?: string) {
   try {
     const shots = JSON.parse(r.shots) as TutorialShot[]
     const sent = shots.map((s, i) => ({ ...s, n: i + 1 })).filter((s) => s.image)
-    const parts = [`O que o tutorial deve ensinar:\n${r.prompt}`, r.context && `Contexto (demanda no OpenProject):\n${r.context}`]
+    const parts = [`O que o tutorial deve ensinar:\n${r.prompt}`, r.context && `Contexto (demanda):\n${r.context}`]
     if (step === 'write')
       parts.push(sent.length ? `Prints enviados, na mesma ordem das imagens anexadas:\n${sent.map((s) => `print-${s.n}: ${s.description}`).join('\n')}` : 'Nenhum print foi enviado: o tutorial sai só com texto, sem <figure> nem <img>.')
     if (adjustment) parts.push(`Versão atual do tutorial:\n${r.body}`, `Ajuste pedido (mude só isso e mantenha o resto como está):\n${adjustment}`)
@@ -350,11 +350,11 @@ export async function attachToDemanda(id: string, user: User): Promise<DemandaDe
   const files = []
   if (canPdf()) {
     const { pdf, fileName: pdfName } = await tutorialPdf(id)
-    files.push(await openproject.uploadAttachment(user, demanda.id, { fileName: pdfName, contentType: 'application/pdf', data: pdf.toString('base64') }))
+    files.push(await demandas.uploadAttachment(user, demanda.id, { fileName: pdfName, contentType: 'application/pdf', data: pdf.toString('base64') }))
   }
-  files.push(await openproject.uploadAttachment(user, demanda.id, { fileName, contentType: 'text/html', data: Buffer.from(html).toString('base64') }))
+  files.push(await demandas.uploadAttachment(user, demanda.id, { fileName, contentType: 'text/html', data: Buffer.from(html).toString('base64') }))
   const list = files.map((f) => `- [${f.fileName}](${f.url})`).join('\n')
   const formats = files.length > 1 ? 'em PDF e em HTML (abre no navegador)' : 'em HTML (abre no navegador)'
-  await openproject.addDemandaComment(user, demanda.id, `Segue o tutorial **${r.title}** para esta demanda, ${formats}:\n\n${list}\n\nÉ um guia para orientar, não cobre 100% dos casos. Fique à vontade para fazer ajustes ou passos que não estejam aqui.`)
-  return openproject.getDemanda(user, demanda.id)
+  await demandas.addDemandaComment(user, demanda.id, `Segue o tutorial **${r.title}** para esta demanda, ${formats}:\n\n${list}\n\nÉ um guia para orientar, não cobre 100% dos casos. Fique à vontade para fazer ajustes ou passos que não estejam aqui.`)
+  return demandas.getDemanda(user, demanda.id)
 }

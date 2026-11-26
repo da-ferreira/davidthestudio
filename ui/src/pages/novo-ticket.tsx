@@ -36,7 +36,7 @@ export function NovoTicket() {
     api<DemandaDetail>(`/demandas/${demandaId}`)
       .then((d) => {
         const text = demandaDescription(d)
-        setInitial({ title: d.subject, description: [text, `Demanda #${d.id} no OpenProject: ${d.url}`].filter(Boolean).join('\n\n') })
+        setInitial({ title: d.subject, description: [text, `Demanda ${d.label} no ${d.origem === 'github' ? 'GitHub' : 'OpenProject'}: ${d.url}`].filter(Boolean).join('\n\n') })
       })
       .catch(() => setInitial(null))
   }, [demandaId])

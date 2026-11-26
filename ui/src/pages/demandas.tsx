@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Search, X } from 'lucide-react'
-import type { DemandaPage, DemandaQuery, DemandasMeta } from '@studio/shared'
+import type { DemandaOrigem, DemandaPage, DemandaQuery, DemandasMeta } from '@studio/shared'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -40,6 +40,9 @@ const ORDENS: { id: NonNullable<DemandaQuery['ordem']>; label: string }[] = [
   { id: 'id', label: 'Número' },
 ]
 
+const ORIGENS: Record<DemandaOrigem, string> = { openproject: 'OpenProject', github: 'GitHub' }
+const ORIGEM_KEY = 'studio.demandas.origem'
+
 const FILTER_KEYS = ['escopo', 'situacao', 'status', 'projeto', 'tipo', 'prioridade', 'prazo', 'q', 'ordem'] as const
 
 // Filtro em uso fica destacado para não esquecer que a lista está recortada.
@@ -70,6 +73,16 @@ export function Demandas() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState(params.get('q') ?? '')
+  const origem: DemandaOrigem = (params.get('origem') ?? localStorage.getItem(ORIGEM_KEY)) === 'github' ? 'github' : 'openproject'
+  // Os filtros de uma origem não valem na outra (status, projetos e tipos são outros).
+  const switchOrigem = (o: string) => {
+    localStorage.setItem(ORIGEM_KEY, o)
+    setSearch('')
+    setMeta(null)
+    setPage(null)
+    setError(null)
+    setParams(new URLSearchParams({ origem: o }), { replace: true })
+  }
 
   const get = (k: (typeof FILTER_KEYS)[number]) => params.get(k) ?? ''
   // Várias chaves de uma vez: duas chamadas seguidas de setParams perderiam a primeira.
@@ -85,7 +98,7 @@ export function Demandas() {
       { replace: true },
     )
   const set = (k: (typeof FILTER_KEYS)[number], v: string) => setMany({ [k]: v })
-  const query = Object.fromEntries(FILTER_KEYS.flatMap((k) => (params.get(k) ? [[k, params.get(k)!]] : [])))
+  const query = { origem, ...Object.fromEntries(FILTER_KEYS.flatMap((k) => (params.get(k) ? [[k, params.get(k)!]] : []))) }
   const queryKey = new URLSearchParams(query).toString()
   const hasFilters = FILTER_KEYS.some((k) => k !== 'situacao' && k !== 'ordem' && params.get(k))
 
@@ -102,10 +115,14 @@ export function Demandas() {
   }, [])
 
   useEffect(() => {
-    api<DemandasMeta>('/demandas/meta')
-      .then(setMeta)
-      .catch((e) => setError(e instanceof ApiError ? e.message : 'Falhou'))
-  }, [])
+    let stale = false
+    api<DemandasMeta>(`/demandas/meta?origem=${origem}`)
+      .then((m) => !stale && setMeta(m))
+      .catch((e) => !stale && setError(e instanceof ApiError ? e.message : 'Falhou'))
+    return () => {
+      stale = true
+    }
+  }, [origem])
 
   // Busca só depois de uma pausa na digitação.
   useEffect(() => {
@@ -147,17 +164,29 @@ export function Demandas() {
     <>
       <Topbar crumbs={['Demandas']} />
       <div className="flex min-w-0 flex-1 flex-col gap-6 px-8 py-7">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-[28px] font-medium tracking-[-0.025em]">Demandas</h1>
-          <span className="text-muted-foreground">
-            Do OpenProject{page && ` · ${page.total} ${page.total === 1 ? 'demanda' : 'demandas'}`}
-          </span>
+        <div className="flex items-end gap-4">
+          <div className="flex flex-col gap-1">
+            <h1 className="text-[28px] font-medium tracking-[-0.025em]">Demandas</h1>
+            <span className="text-muted-foreground">
+              {origem === 'github' ? 'Dos kanbans do GitHub' : 'Do OpenProject'}
+              {page && ` · ${page.total} ${page.total === 1 ? 'demanda' : 'demandas'}`}
+            </span>
+          </div>
+          <Tabs value={origem} onValueChange={switchOrigem} className="ml-auto">
+            <TabsList>
+              {Object.entries(ORIGENS).map(([id, name]) => (
+                <TabsTrigger key={id} value={id}>
+                  {name}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
         </div>
 
         {notConnected ? (
           <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed py-16 text-center">
-            <div className="font-medium">OpenProject não conectado</div>
-            <p className="max-w-sm text-muted-foreground">Conecte com o endereço e um token de API para ver as suas demandas aqui.</p>
+            <div className="font-medium">{origem === 'github' ? 'Kanbans do GitHub não escolhidos' : 'OpenProject não conectado'}</div>
+            <p className="max-w-sm text-muted-foreground">{origem === 'github' ? error : 'Conecte com o endereço e um token de API para ver as suas demandas aqui.'}</p>
             <Button className="mt-2" onClick={() => navigate('/conexoes')}>
               Ir para Conexões
             </Button>
@@ -181,8 +210,8 @@ export function Demandas() {
                 <FilterSelect value={get('ordem') || 'atualizacao'} onChange={(v) => set('ordem', v === 'atualizacao' ? '' : v)} active={false} options={ORDENS} />
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <FilterSelect value={get('escopo') || 'atribuidas'} onChange={(v) => set('escopo', v === 'atribuidas' ? '' : v)} active={!!get('escopo')} options={ESCOPOS} />
-                <FilterSelect value={get('projeto')} onChange={(v) => set('projeto', v)} all="Todos os projetos" options={meta?.projects.map((p) => ({ id: p.id, label: p.name })) ?? []} />
+                <FilterSelect value={get('escopo') || 'atribuidas'} onChange={(v) => set('escopo', v === 'atribuidas' ? '' : v)} active={!!get('escopo')} options={ESCOPOS.filter((e) => !meta || meta.scopes.includes(e.id))} />
+                <FilterSelect value={get('projeto')} onChange={(v) => set('projeto', v)} all={origem === 'github' ? 'Todos os kanbans' : 'Todos os projetos'} options={meta?.projects.map((p) => ({ id: p.id, label: p.name })) ?? []} />
                 <FilterSelect value={get('tipo')} onChange={(v) => set('tipo', v)} all="Todos os tipos" options={meta?.types.map((t) => ({ id: t.id, label: t.name })) ?? []} />
                 <FilterSelect value={get('status')} onChange={(v) => set('status', v)} all="Todos os status" options={statuses.map((s) => ({ id: s.id, label: s.name }))} />
                 <FilterSelect value={get('prioridade')} onChange={(v) => set('prioridade', v)} all="Qualquer prioridade" options={meta?.priorities.map((p) => ({ id: p.id, label: p.name })) ?? []} />
@@ -210,7 +239,7 @@ export function Demandas() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-[80px] pl-5">#</TableHead>
+                    <TableHead className={cn('pl-5', origem === 'github' ? 'w-[180px]' : 'w-[80px]')}>#</TableHead>
                     <TableHead>Assunto</TableHead>
                     <TableHead className="w-[170px]">Status</TableHead>
                     <TableHead className="w-[120px]">Prioridade</TableHead>
@@ -237,9 +266,9 @@ export function Demandas() {
                   )}
                   {page?.items.map((d) => (
                     <TableRow key={d.id} className="cursor-pointer" onClick={() => navigate(`/demandas/${d.id}`)}>
-                      <TableCell className="pl-5 font-mono text-[13px] text-muted-foreground">
-                        <a href={d.url} target="_blank" rel="noreferrer" title="Abrir no OpenProject" onClick={(e) => e.stopPropagation()} className=" underline-offset-2 hover:text-foreground hover:underline">
-                          #{d.id}
+                      <TableCell className="max-w-0 truncate pl-5 font-mono text-[13px] text-muted-foreground">
+                        <a href={d.url} target="_blank" rel="noreferrer" title={`Abrir no ${ORIGENS[d.origem]}`} onClick={(e) => e.stopPropagation()} className="underline-offset-2 hover:text-foreground hover:underline">
+                          {d.label}
                         </a>
                       </TableCell>
                       <TableCell className="max-w-0">

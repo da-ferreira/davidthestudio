@@ -3,7 +3,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify'
 import websocket from '@fastify/websocket'
-import type { AgentKind, ApiError, DemandaPatch, DemandaPerson, DemandaQuery, DocStage, Health, ImprovementPatch, NewConversation, NewImprovement, NewTicket, NewTutorial, NewUser, Reply, TerminalIn, TerminalOut, UploadedImage, User, WsMessage } from '@studio/shared'
+import type { AgentKind, ApiError, DemandaOrigem, DemandaPatch, DemandaPerson, DemandaQuery, DocStage, Health, ImprovementPatch, NewConversation, NewImprovement, NewTicket, NewTutorial, NewUser, Reply, TerminalIn, TerminalOut, UploadedImage, User, WsMessage } from '@studio/shared'
 import * as auth from './auth.ts'
 import { startBackups } from './backup.ts'
 import * as conn from './connections.ts'
@@ -11,7 +11,9 @@ import { CONTAINERS, ensureImage, IMAGE } from './containers.ts'
 import { HttpError } from './http-error.ts'
 import * as images from './images.ts'
 import * as notifications from './notifications.ts'
-import * as openproject from './openproject.ts'
+import * as demandas from './demandas/index.ts'
+import * as githubKanbans from './demandas/github.ts'
+import * as openproject from './demandas/openproject.ts'
 import { draftComment } from './comment-draft.ts'
 import * as tests from './tests.ts'
 import * as conversations from './conversations.ts'
@@ -146,9 +148,12 @@ app.delete('/api/me/openproject', async (req) => {
   return openproject.openprojectStatus(req.user)
 })
 
-app.get('/api/demandas/meta', async (req) => openproject.demandasMeta(req.user))
-app.get<{ Querystring: DemandaQuery }>('/api/demandas', async (req) => openproject.listDemandas(req.user, req.query))
-app.get<{ Params: { id: string } }>('/api/demandas/:id', async (req) => openproject.getDemanda(req.user, req.params.id))
+app.get('/api/me/github/kanbans', async (req) => githubKanbans.listKanbans(req.user))
+app.put<{ Body: { ids: string[] } }>('/api/me/github/kanbans', async (req) => githubKanbans.saveKanbans(req.user, req.body?.ids ?? []))
+
+app.get<{ Querystring: { origem?: DemandaOrigem } }>('/api/demandas/meta', async (req) => demandas.demandasMeta(req.user, req.query.origem))
+app.get<{ Querystring: DemandaQuery }>('/api/demandas', async (req) => demandas.listDemandas(req.user, req.query))
+app.get<{ Params: { id: string } }>('/api/demandas/:id', async (req) => demandas.getDemanda(req.user, req.params.id))
 app.get<{ Params: { id: string } }>('/api/demandas/:id/terminal', async (req) => ({ workspaceId: terminals.demandaWorkspace(req.params.id) }))
 app.post<{ Params: { id: string }; Body: { workspaceId: string } }>('/api/demandas/:id/terminal/nova', async (req) => {
   terminals.resetRootSession(req.body.workspaceId, req.params.id)
@@ -156,20 +161,20 @@ app.post<{ Params: { id: string }; Body: { workspaceId: string } }>('/api/demand
 })
 app.get('/api/demandas/ativas', async () => tickets.activeDemandas())
 app.get('/api/terminal/aparencia', async () => terminals.itermLook())
-app.get<{ Params: { id: string } }>('/api/demandas/:id/opcoes', async (req) => openproject.demandaEditOptions(req.user, req.params.id))
-app.patch<{ Params: { id: string }; Body: DemandaPatch }>('/api/demandas/:id', async (req) => openproject.updateDemanda(req.user, req.params.id, req.body))
+app.get<{ Params: { id: string } }>('/api/demandas/:id/opcoes', async (req) => demandas.demandaEditOptions(req.user, req.params.id))
+app.patch<{ Params: { id: string }; Body: DemandaPatch }>('/api/demandas/:id', async (req) => demandas.updateDemanda(req.user, req.params.id, req.body))
 app.post<{ Params: { id: string }; Body: { hint?: string } }>('/api/demandas/:id/rascunho', async (req) => ({ text: await draftComment(req.user, req.params.id, req.body?.hint ?? '') }))
-app.get<{ Params: { id: string } }>('/api/demandas/:id/pessoas', async (req) => openproject.demandaPeople(req.user, req.params.id))
+app.get<{ Params: { id: string } }>('/api/demandas/:id/pessoas', async (req) => demandas.demandaPeople(req.user, req.params.id))
 app.post<{ Params: { id: string }; Body: { text: string; mentions?: DemandaPerson[] } }>('/api/demandas/:id/comentarios', async (req) =>
-  openproject.commentDemanda(req.user, req.params.id, req.body.text ?? '', req.body.mentions ?? []),
+  demandas.commentDemanda(req.user, req.params.id, req.body.text ?? '', req.body.mentions ?? []),
 )
 app.patch<{ Params: { id: string; activityId: string }; Body: { text: string; mentions?: DemandaPerson[] } }>('/api/demandas/:id/comentarios/:activityId', async (req) =>
-  openproject.editDemandaComment(req.user, req.params.id, req.params.activityId, req.body?.text ?? '', req.body?.mentions ?? []),
+  demandas.editDemandaComment(req.user, req.params.id, req.params.activityId, req.body?.text ?? '', req.body?.mentions ?? []),
 )
 app.post<{ Params: { id: string }; Body: { fileName: string; contentType: string; data: string } }>('/api/demandas/:id/anexos', { bodyLimit: 40 * 1024 * 1024 }, async (req) =>
-  openproject.attachToDemanda(req.user, req.params.id, req.body),
+  demandas.attachToDemanda(req.user, req.params.id, req.body),
 )
-app.post<{ Params: { id: string }; Body: { watch: boolean } }>('/api/demandas/:id/observar', async (req) => openproject.watchDemanda(req.user, req.params.id, !!req.body.watch))
+app.post<{ Params: { id: string }; Body: { watch: boolean } }>('/api/demandas/:id/observar', async (req) => demandas.watchDemanda(req.user, req.params.id, !!req.body.watch))
 app.get<{ Params: { id: string }; Querystring: { baixar?: string } }>('/api/demandas/anexos/:id', async (req, reply) => {
   const res = await openproject.downloadAttachment(req.user, req.params.id)
   for (const h of ['content-type', 'content-length']) {
@@ -213,8 +218,11 @@ app.get<{ Params: { id: string } }>('/api/tutoriais/:id/pdf', async (req, reply)
 
 app.get('/api/notifications', async (req) => notifications.listNotifications(req.user.id))
 app.post<{ Body: { ids?: string[] } }>('/api/notifications/read', async (req) => {
-  const external = notifications.markRead(req.user.id, req.body?.ids).filter((n) => n.source === 'openproject')
-  if (external.length) openproject.markNotificationsRead(req.user, external.map((n) => n.externalId)).catch((e) => req.log.warn(`Não marcou como lida no OpenProject: ${e.message}`))
+  const external = notifications.markRead(req.user.id, req.body?.ids)
+  for (const source of new Set(external.map((n) => n.source))) {
+    const ids = external.filter((n) => n.source === source).map((n) => n.externalId)
+    demandas.markNotificationsRead(req.user, source, ids).catch((e) => req.log.warn(`Não marcou como lida em ${source}: ${e.message}`))
+  }
   return notifications.listNotifications(req.user.id)
 })
 app.get('/ws/notifications', { websocket: true }, (socket, req) => {
@@ -471,4 +479,4 @@ if (CONTAINERS) {
 }
 await app.listen({ port: PORT, host: HOST })
 startBackups()
-openproject.startNotificationPolling()
+demandas.startNotificationPolling()

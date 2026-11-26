@@ -434,7 +434,7 @@ export function Demanda() {
   return (
     <>
       <Topbar
-        crumbs={['Demandas', `#${demandaId}`]}
+        crumbs={['Demandas', d?.label ?? (demandaId?.startsWith('gh-') ? '…' : `#${demandaId}`)]}
         actions={
           d && (
             <div className="flex items-center gap-2">
@@ -507,7 +507,7 @@ export function Demanda() {
                   <DropdownMenuItem asChild>
                     <a href={d.url} target="_blank" rel="noreferrer">
                       <ExternalLink />
-                      Abrir no OpenProject
+                      Abrir no {d.origem === 'github' ? 'GitHub' : 'OpenProject'}
                     </a>
                   </DropdownMenuItem>
                 </DropdownMenuContent>
@@ -529,8 +529,8 @@ export function Demanda() {
             <div className="flex flex-col gap-2">
               <span className="text-[13px] text-muted-foreground">
                 {d.type?.name}{' '}
-                <a href={d.url} target="_blank" rel="noreferrer" title="Abrir no OpenProject" className="font-mono underline-offset-2 hover:text-foreground hover:underline">
-                  #{d.id}
+                <a href={d.url} target="_blank" rel="noreferrer" title={`Abrir no ${d.origem === 'github' ? 'GitHub' : 'OpenProject'}`} className="font-mono underline-offset-2 hover:text-foreground hover:underline">
+                  {d.label}
                 </a>{' '}
                 · {d.project?.name}
               </span>
@@ -727,19 +727,21 @@ export function Demanda() {
                 (d.assignee?.name ?? '—')
               )}
             </Field>
-            <Field label="Responsável">
-              {options.responsible ? (
-                <ChoiceField
-                  value={d.responsible?.id ?? null}
-                  options={withCurrent(options.responsible.options, d.responsible)}
-                  empty="Ninguém"
-                  busy={busy === 'responsible'}
-                  onSave={(v) => v !== (d.responsible?.id ?? null) && save({ responsible: v })}
-                />
-              ) : (
-                (d.responsible?.name ?? '—')
-              )}
-            </Field>
+            {d.origem === 'openproject' && (
+              <Field label="Responsável">
+                {options.responsible ? (
+                  <ChoiceField
+                    value={d.responsible?.id ?? null}
+                    options={withCurrent(options.responsible.options, d.responsible)}
+                    empty="Ninguém"
+                    busy={busy === 'responsible'}
+                    onSave={(v) => v !== (d.responsible?.id ?? null) && save({ responsible: v })}
+                  />
+                ) : (
+                  (d.responsible?.name ?? '—')
+                )}
+              </Field>
+            )}
             {d.percentDone !== null && (
               <Field label="% concluído">
                 {options.percentDone ? (
@@ -763,7 +765,7 @@ export function Demanda() {
                 )}
               </Field>
             )}
-            <Field label="Projeto">{d.project?.name ?? '—'}</Field>
+            <Field label={d.origem === 'github' ? 'Kanban' : 'Projeto'}>{d.project?.name ?? '—'}</Field>
           </aside>
         </div>
       )}

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import type { AgentKind, AgentStatus, Connections, OpenProjectStatus } from '@studio/shared'
+import type { AgentKind, AgentStatus, Connections, GithubKanbans, OpenProjectStatus } from '@studio/shared'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -160,8 +161,8 @@ function GithubCard({ status, load }: { status: Connections['github']; load: () 
         <SecretForm
           hint={
             status.machine
-              ? 'Para usar outra conta em vez da desta máquina, cole um token com acesso aos repositórios (escopo repo).'
-              : 'Cole um token pessoal com acesso aos repositórios (escopo repo).'
+              ? 'Para usar outra conta em vez da desta máquina, cole um token com os escopos repo, project e notifications (kanbans e notificações).'
+              : 'Cole um token pessoal com os escopos repo, project e notifications (kanbans e notificações).'
           }
           placeholder="ghp_… ou github_pat_…"
           button="Salvar token"
@@ -233,6 +234,64 @@ function OpenProjectCard() {
   )
 }
 
+function GithubKanbansCard() {
+  const [data, setData] = useState<GithubKanbans | null>(null)
+  const [chosen, setChosen] = useState<Set<string>>(new Set())
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const show = (d: GithubKanbans) => {
+    setData(d)
+    setChosen(new Set(d.orgs.flatMap((o) => o.kanbans.filter((k) => k.selected).map((k) => k.id))))
+  }
+  const load = () =>
+    api<GithubKanbans>('/me/github/kanbans')
+      .then(show)
+      .catch((e) => setLoadError(e instanceof ApiError ? e.message : 'Não deu para ler os kanbans do GitHub'))
+  const { busy, error, act } = useAct(load)
+  useEffect(() => {
+    load()
+  }, [])
+
+  const saved = new Set(data?.orgs.flatMap((o) => o.kanbans.filter((k) => k.selected).map((k) => k.id)))
+  const dirty = saved.size !== chosen.size || [...chosen].some((id) => !saved.has(id))
+  const toggle = (id: string, on: boolean) =>
+    setChosen((s) => {
+      const n = new Set(s)
+      if (on) n.add(id)
+      else n.delete(id)
+      return n
+    })
+
+  return (
+    <Section
+      title="Kanbans do GitHub"
+      badge={saved.size ? <Connected text={`${saved.size} ${saved.size > 1 ? 'escolhidos' : 'escolhido'}`} /> : <Badge className="bg-muted text-subtle">Nenhum escolhido</Badge>}
+      action={
+        data && (
+          <Button size="sm" disabled={busy || !dirty} onClick={() => act(() => api<GithubKanbans>('/me/github/kanbans', { method: 'PUT', body: { ids: [...chosen] } }).then(show))}>
+            Salvar
+          </Button>
+        )
+      }
+    >
+      <span className="text-[13px] text-muted-foreground">As issues dos kanbans (Projects) marcados aparecem em Demandas, e as notificações delas chegam no sino.</span>
+      {!data && !loadError && <span className="text-[13px] text-muted-foreground">Lendo as organizações…</span>}
+      {data && !data.orgs.length && <span className="text-[13px] text-muted-foreground">Nenhum kanban nas organizações da sua conta.</span>}
+      {data?.orgs.map((o) => (
+        <div key={o.login} className="flex flex-col gap-2">
+          <span className="font-mono text-[13px] text-muted-foreground">{o.login}</span>
+          {o.kanbans.map((k) => (
+            <label key={k.id} className="flex cursor-pointer items-center gap-2.5 text-[14px]">
+              <Checkbox checked={chosen.has(k.id)} onCheckedChange={(v) => toggle(k.id, v === true)} />
+              {k.title}
+            </label>
+          ))}
+        </div>
+      ))}
+      <ErrorText text={loadError ?? error} />
+    </Section>
+  )
+}
+
 export function Conexoes() {
   const [c, setC] = useState<Connections | null>(null)
   const load = () => api<Connections>('/me/connections').then(setC)
@@ -261,6 +320,7 @@ export function Conexoes() {
             <AgentCard agent="claude" status={c.claude} load={load} />
             <AgentCard agent="codex" status={c.codex} load={load} />
             <GithubCard status={c.github} load={load} />
+            {c.github.connected && <GithubKanbansCard />}
             <OpenProjectCard />
           </>
         )}

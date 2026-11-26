@@ -56,7 +56,7 @@ export function Tutoriais() {
                     <TableCell className="text-muted-foreground">
                       {t.demanda ? (
                         <Link to={`/demandas/${t.demanda.id}`} onClick={(e) => e.stopPropagation()} className="hover:text-foreground">
-                          #{t.demanda.id}
+                          {t.demanda.label ?? `#${t.demanda.id}`}
                         </Link>
                       ) : (
                         '—'

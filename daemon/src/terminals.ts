@@ -10,7 +10,7 @@ import { claudeEnv } from './connections.ts'
 import { CONTAINERS } from './containers.ts'
 import { db } from './db.ts'
 import { HttpError } from './http-error.ts'
-import * as openproject from './openproject.ts'
+import * as demandas from './demandas/index.ts'
 import { workspaceRoot } from './workspaces.ts'
 
 // O Claude interativo de verdade num pty. O processo sobrevive a sair da tela;
@@ -144,13 +144,13 @@ export async function rootTerminal(workspaceId: string, demandaId: string, user:
   const key = rootKey(workspaceId, demandaId)
   const cwd = workspaceRoot(workspaceId)
   if (terms.has(key)) return key
-  const d = await openproject.getDemanda(user, demandaId)
+  const d = await demandas.getDemanda(user, demandaId)
   const env = claudeEnv(user)
   const row = db.prepare('SELECT session_id FROM root_terminals WHERE workspace_id = ? AND demanda_id = ?').get(workspaceId, demandaId) as { session_id: string } | undefined
   const resume = row && sessionExists(row.session_id, env) ? row.session_id : null
   const sessionId = resume ?? randomUUID()
   // Só a referência: o conteúdo da demanda o usuário cola no terminal pelo "Copiar demanda".
-  const context = `Você está trabalhando na demanda #${d.id} do OpenProject: ${d.subject}\n${d.url}`
+  const context = `Você está trabalhando na demanda ${d.label} do ${demandas.NOME[d.origem]}: ${d.subject}\n${d.url}`
   openTerminal(key, { cwd, env, args: [...(resume ? ['--resume', resume] : ['--session-id', sessionId]), '--append-system-prompt', context] }, size)
   db.prepare(
     `INSERT INTO root_terminals (workspace_id, demanda_id, session_id, created_by) VALUES (?, ?, ?, ?)

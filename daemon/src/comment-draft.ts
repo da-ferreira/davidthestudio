@@ -6,12 +6,12 @@ import { claudeEnv } from './connections.ts'
 import { CONTAINERS, containerName, homeMounts } from './containers.ts'
 import { DATA_DIR, db } from './db.ts'
 import { HttpError } from './http-error.ts'
-import * as openproject from './openproject.ts'
+import * as demandas from './demandas/index.ts'
 
 const DIR = path.join(DATA_DIR, 'drafts')
 
 const INSTRUCTIONS = [
-  'Você escreve rascunhos de comentário para uma demanda no OpenProject, em português do Brasil, em nome da pessoa que vai revisar e postar.',
+  'Você escreve rascunhos de comentário para uma demanda (OpenProject ou GitHub), em português do Brasil, em nome da pessoa que vai revisar e postar.',
   'Use só o que está na demanda, no histórico e nos tickets do studio enviados; não invente andamento, datas nem resultados.',
   'Seja direto e curto, no tom de um colega de trabalho. Markdown simples é permitido.',
   'Responda só com o texto do comentário, sem aspas e sem nada antes ou depois.',
@@ -19,7 +19,7 @@ const INSTRUCTIONS = [
 
 // Rascunho para a pessoa revisar na tela; nunca é postado daqui.
 export async function draftComment(user: User, demandaId: string, hint: string): Promise<string> {
-  const d = await openproject.getDemanda(user, demandaId)
+  const d = await demandas.getDemanda(user, demandaId)
   const history = d.activities
     .filter((a) => a.comment || a.details.length)
     .slice(-20)
@@ -28,7 +28,7 @@ export async function draftComment(user: User, demandaId: string, hint: string):
     .prepare("SELECT id, title, status FROM tickets WHERE json_extract(demanda, '$.id') = ? ORDER BY num")
     .all(String(d.id)) as { id: string; title: string; status: string }[]
   const text = [
-    `Demanda #${d.id}: ${d.subject}`,
+    `Demanda ${d.label} (${demandas.NOME[d.origem]}): ${d.subject}`,
     `Status: ${d.status?.name ?? '—'}; atribuída a: ${d.assignee?.name ?? '—'}; prazo: ${d.dueDate ?? '—'}`,
     d.description.trim() && `Descrição:\n${d.description.trim()}`,
     history.length && `Histórico (mais antigo primeiro):\n${history.join('\n')}`,

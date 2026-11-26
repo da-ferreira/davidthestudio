@@ -68,7 +68,7 @@ export function NovoTutorial() {
             <p className="text-[13px] text-muted-foreground">
               O texto da{' '}
               <Link to={`/demandas/${demandaId}`} className="text-foreground hover:underline">
-                demanda #{demandaId}
+                demanda {demanda?.label ?? `#${demandaId}`}
               </Link>
               {demanda ? ` (${demanda.subject})` : ''} vai junto como contexto para o agente.
             </p>

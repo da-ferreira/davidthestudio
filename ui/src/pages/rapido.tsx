@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertCircle, CircleDot, FileText, GitPullRequest, MessageCircleQuestion, Plus, Search, ShieldCheck } from 'lucide-react'
-import type { DemandaPage, DemandasMeta, Ticket, Workspace } from '@studio/shared'
+import type { DemandaOrigem, DemandaPage, DemandasMeta, Ticket, Workspace } from '@studio/shared'
 import { DueDate, isDueDateSettled } from '@/components/demanda-badges'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -27,12 +27,14 @@ const ticketItem = (t: WsTicket, hint?: string): Item => ({
   link: `/w/${t.workspaceId}/tickets/${t.id}`,
 })
 
+const ORIGENS: DemandaOrigem[] = ['openproject', 'github']
+
 export function Rapido() {
   const [query, setQuery] = useState('')
   const [workspaces, setWorkspaces] = useState<Workspace[]>([])
   const [tickets, setTickets] = useState<WsTicket[]>([])
   const [abertas, setAbertas] = useState<DemandaPage['items']>([])
-  const [meta, setMeta] = useState<DemandasMeta | null>(null)
+  const [metas, setMetas] = useState<Partial<Record<DemandaOrigem, DemandasMeta>>>({})
   const [found, setFound] = useState<DemandaPage['items']>([])
   const [selected, setSelected] = useState(0)
   const input = useRef<HTMLInputElement>(null)
@@ -43,10 +45,12 @@ export function Rapido() {
     setWorkspaces(all)
     const per = await Promise.all(all.map((w) => api<Ticket[]>(`/workspaces/${w.id}/tickets`).then((ts) => ts.map((t) => ({ ...t, workspaceName: w.name })), () => [])))
     setTickets(per.flat().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)))
-    // Sem OpenProject conectado as demandas só não aparecem.
-    const [m, page] = await Promise.all([api<DemandasMeta>('/demandas/meta').catch(() => null), api<DemandaPage>('/demandas?ordem=prazo').catch(() => null)])
-    setMeta(m)
-    setAbertas(page?.items ?? [])
+    // Origem não conectada só não aparece.
+    const byOrigem = await Promise.all(
+      ORIGENS.map((o) => Promise.all([api<DemandasMeta>(`/demandas/meta?origem=${o}`).catch(() => null), api<DemandaPage>(`/demandas?origem=${o}&ordem=prazo`).catch(() => null)])),
+    )
+    setMetas(Object.fromEntries(byOrigem.flatMap(([m], i) => (m ? [[ORIGENS[i], m]] : []))))
+    setAbertas(byOrigem.flatMap(([, p]) => p?.items ?? []).sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999')))
   }, [])
 
   // O app esconde a janela em vez de fechar; a cada vez que ela volta, recomeça do zero.
@@ -67,9 +71,9 @@ export function Rapido() {
     if (!q) return setFound([])
     let stale = false
     const t = setTimeout(() => {
-      api<DemandaPage>(`/demandas?${new URLSearchParams({ q, escopo: 'todas', situacao: 'todas' })}`)
-        .then((p) => !stale && setFound(p.items.slice(0, 8)))
-        .catch(() => !stale && setFound([]))
+      Promise.all(ORIGENS.map((origem) => api<DemandaPage>(`/demandas?${new URLSearchParams({ origem, q, escopo: 'todas', situacao: 'todas' })}`).catch(() => null))).then(
+        (ps) => !stale && setFound(ps.flatMap((p) => p?.items ?? []).slice(0, 8)),
+      )
     }, 250)
     return () => {
       stale = true
@@ -84,13 +88,13 @@ export function Rapido() {
     title: d.subject,
     hint: (
       <>
-        #{d.id}
+        {d.label}
         {d.project && ` · ${d.project.name}`}
         {d.status && ` · ${d.status.name}`}
         {d.dueDate && (
           <>
             {' · '}
-            <DueDate date={d.dueDate} closed={isDueDateSettled(d.status, meta)} />
+            <DueDate date={d.dueDate} closed={isDueDateSettled(d.status, metas[d.origem] ?? null)} />
           </>
         )}
       </>

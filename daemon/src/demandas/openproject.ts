@@ -1,8 +1,8 @@
 import type { Demanda, DemandaActivity, DemandaAttachment, DemandaDetail, DemandaEditOptions, DemandaField, DemandaPatch, DemandaPage, DemandaPerson, DemandaQuery, DemandaRef, DemandasMeta, DemandaStatus, OpenProjectStatus } from '@studio/shared'
-import { credential, dropCredential, saveCredential } from './connections.ts'
-import { db } from './db.ts'
-import { HttpError } from './http-error.ts'
-import { notify, readHere, refresh, syncRead } from './notifications.ts'
+import { credential, dropCredential, saveCredential } from '../connections.ts'
+import { db } from '../db.ts'
+import { HttpError } from '../http-error.ts'
+import { notify, readHere, refresh, syncRead } from '../notifications.ts'
 
 type Owner = { id: string }
 type Conn = { url: string; token: string }
@@ -123,7 +123,9 @@ const ref = (l: Link | undefined): DemandaRef | null => (l?.href ? { id: lastSeg
 const person = (l: Link | undefined): DemandaRef | null => (l?.href ? { id: l.href, name: l.title ?? '' } : null)
 
 const toDemanda = (base: string, w: WorkPackage): Demanda => ({
-  id: w.id,
+  id: String(w.id),
+  origem: 'openproject',
+  label: `#${w.id}`,
   subject: w.subject,
   project: ref(w._links.project),
   type: ref(w._links.type),
@@ -173,6 +175,7 @@ export async function demandasMeta(user: Owner): Promise<DemandasMeta> {
     types: types._embedded.elements.map(plain),
     priorities: priorities._embedded.elements.map(plain),
     projects: projects._embedded.elements.map(plain).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
+    scopes: ['atribuidas', 'responsavel', 'observando', 'criadas', 'todas'],
   }
   metaCache.set(user.id, { at: Date.now(), meta })
   return meta
@@ -480,7 +483,7 @@ export async function commentDemanda(user: Owner, id: string, text: string, ment
 export function demandaLink(user: Owner, id: string) {
   const c = conn(user)
   if (!c) throw new HttpError(400, 'Conecte o OpenProject na tela Conexões')
-  return { id: numericId(id), url: `${c.url}/work_packages/${id}` }
+  return { id: numericId(id), url: `${c.url}/work_packages/${id}`, label: `#${id}` }
 }
 
 // Devolve o link do arquivo, para citar num comentário.

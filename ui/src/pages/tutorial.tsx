@@ -149,7 +149,7 @@ export function Tutorial() {
                   <FileDown className="size-3.5" />
                   Baixar PDF
                 </Button>
-                {t.demanda && (
+                {t.demanda && !String(t.demanda.id).startsWith('gh-') && (
                   <Button size="sm" variant="outline" disabled={busy || attached} onClick={() => setConfirm('attach')}>
                     <Paperclip className="size-3.5" />
                     {attached ? 'Anexado na demanda' : 'Anexar na demanda'}
@@ -172,7 +172,7 @@ export function Tutorial() {
           <p className="whitespace-pre-wrap text-muted-foreground">{t.prompt}</p>
           {t.demanda && (
             <Link to={`/demandas/${t.demanda.id}`} className="text-[13px] text-muted-foreground hover:text-foreground">
-              Demanda #{t.demanda.id}
+              Demanda {t.demanda.label ?? `#${t.demanda.id}`}
             </Link>
           )}
         </div>
@@ -239,7 +239,7 @@ export function Tutorial() {
       <AlertDialog open={confirm === 'attach'} onOpenChange={(o) => !o && setConfirm(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Anexar na demanda #{t.demanda?.id}?</AlertDialogTitle>
+            <AlertDialogTitle>Anexar na demanda {t.demanda?.label ?? `#${t.demanda?.id}`}?</AlertDialogTitle>
             <AlertDialogDescription>O tutorial vai em PDF e em HTML nos anexos da demanda no OpenProject, com um comentário seu apresentando os dois. Os anexos dá para apagar por lá; o comentário o OpenProject não deixa apagar.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -14,7 +14,7 @@ import { hasLinkedNodeModules, linkNodeModules } from './node-deps.ts'
 import { HttpError } from './http-error.ts'
 import { checkImages, IMAGES_DIR } from './images.ts'
 import { notify } from './notifications.ts'
-import * as openproject from './openproject.ts'
+import * as demandas from './demandas/index.ts'
 import * as term from './terminals.ts'
 import { runTests, testableRepos, testsRunning } from './tests.ts'
 import { isUnified, workspaceRepos, workspaceRoot } from './workspaces.ts'
@@ -207,7 +207,7 @@ export async function createTicket(workspaceId: string, input: NewTicket, user: 
   const model = agent === 'codex' ? (input.model ?? '').trim() : input.model
   if ((agent === 'claude' || model) && !MODEL_ID.test(model ?? '')) throw new HttpError(400, 'Modelo inválido')
   if (!(await agentStatus(user, agent)).connected) throw new HttpError(400, `Conecte o ${agent === 'codex' ? 'Codex' : 'Claude Code'} na tela Conexões antes de criar o ticket`)
-  const demanda = input.demanda ? openproject.demandaLink(user, input.demanda) : null
+  const demanda = input.demanda ? await demandas.demandaLink(user, input.demanda) : null
   if (input.terminal && agent !== 'claude') throw new HttpError(400, 'O terminal só abre com o Claude Code')
   const gates = DOC_STAGES.filter((st) => input.gates?.includes(st))
   const stage: Stage = input.sdd === false || input.terminal ? 'implement' : 'spec'
@@ -828,7 +828,7 @@ export async function openPrs(id: string, user: User) {
       t.description,
       docs.spec && `## Spec\n\n${docs.spec.trim()}`,
       docs.plan && `## Plano\n\n${docs.plan.trim()}`,
-      t.demanda && `Demanda no OpenProject: ${t.demanda.url}`,
+      t.demanda && `Demanda no ${demandas.NOME[demandas.origem(t.demanda.id)]}: ${t.demanda.url}`,
       `Ticket ${t.id} do david the studio, feito com ${t.agent === 'codex' ? 'Codex' : 'Claude Code'}.`,
     ]
       .filter(Boolean)
@@ -852,11 +852,12 @@ export async function openPrs(id: string, user: User) {
   if (!acted) throw new HttpError(400, 'Nada para enviar: commite as mudanças primeiro')
   if (t.demanda && opened.length) {
     const lines = opened.map((repo) => `- ${repo}: ${prs[repo]}`).join('\n')
-    // Com o OpenProject de quem abriu o PR; se falhar, o PR continua aberto e o aviso fica no log.
-    await openproject
+    const label = t.demanda.label ?? `#${t.demanda.id}`
+    // Com a conta de quem abriu o PR; se falhar, o PR continua aberto e o aviso fica no log.
+    await demandas
       .addDemandaComment(user, t.demanda.id, `${opened.length > 1 ? 'PRs abertos' : 'PR aberto'} pelo david the studio (ticket ${t.id}):\n\n${lines}`)
-      .then(() => record(id, { type: 'note', text: `Link do PR comentado na demanda #${t.demanda!.id}`, url: t.demanda!.url }))
-      .catch((err) => record(id, { type: 'note', text: `Não deu para comentar o PR na demanda #${t.demanda!.id}: ${err instanceof Error ? err.message : err}` }))
+      .then(() => record(id, { type: 'note', text: `Link do PR comentado na demanda ${label}`, url: t.demanda!.url }))
+      .catch((err) => record(id, { type: 'note', text: `Não deu para comentar o PR na demanda ${label}: ${err instanceof Error ? err.message : err}` }))
   }
   emit(id, { kind: 'ticket', ticket: getTicket(id) })
 }

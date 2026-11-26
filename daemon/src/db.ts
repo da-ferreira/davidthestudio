@@ -153,6 +153,12 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
   );
+  CREATE TABLE IF NOT EXISTS github_kanbans (
+    user_id TEXT NOT NULL REFERENCES users(id),
+    project_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    PRIMARY KEY (user_id, project_id)
+  );
   CREATE TABLE IF NOT EXISTS root_terminals (
     workspace_id TEXT NOT NULL REFERENCES workspaces(id),
     demanda_id TEXT NOT NULL,

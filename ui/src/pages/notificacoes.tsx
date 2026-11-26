@@ -20,7 +20,7 @@ export function Notificacoes() {
         <div className="flex items-center gap-3">
           <div className="flex flex-col gap-1">
             <h1 className="text-[28px] font-medium tracking-[-0.025em]">Notificações</h1>
-            <span className="text-muted-foreground">Avisos do studio e do OpenProject num lugar só.</span>
+            <span className="text-muted-foreground">Avisos do studio, do OpenProject e dos kanbans do GitHub num lugar só.</span>
           </div>
           {unread > 0 && (
             <Button size="sm" variant="outline" className="ml-auto" onClick={() => markRead()}>
@@ -44,6 +44,7 @@ export function Notificacoes() {
             <TabsTrigger value="todas">Todas</TabsTrigger>
             <TabsTrigger value="nao-lidas">Não lidas{unread > 0 && ` · ${unread}`}</TabsTrigger>
             <TabsTrigger value="openproject">OpenProject</TabsTrigger>
+            <TabsTrigger value="github">GitHub</TabsTrigger>
             <TabsTrigger value="studio">Studio</TabsTrigger>
           </TabsList>
         </Tabs>

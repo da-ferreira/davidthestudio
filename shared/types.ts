@@ -33,7 +33,7 @@ export type OpenProjectStatus = { connected: boolean; url: string | null; accoun
 // link: rota da própria tela (ticket, demanda) para onde o clique leva.
 export type StudioNotification = {
   id: string
-  source: 'studio' | 'openproject'
+  source: 'studio' | 'openproject' | 'github'
   title: string
   body: string
   link: string | null
@@ -43,23 +43,36 @@ export type StudioNotification = {
 
 export type NotificationList = { items: StudioNotification[]; unread: number }
 
-// Demandas: hoje vêm do OpenProject. ids são os da origem.
+// Demandas vêm do OpenProject (id numérico, o da origem) ou de kanbans do GitHub (id "gh-" + id do item no board).
+export type DemandaOrigem = 'openproject' | 'github'
+
 export type DemandaRef = { id: string; name: string }
+
+// Ligação guardada em ticket e tutorial; label (ex.: "#891", "api#246") falta nos antigos, que são do OpenProject.
+export type DemandaLink = { id: string; url: string; label?: string }
+
+// Kanbans (GitHub Projects) que a pessoa escolheu acompanhar, por organização.
+export type GithubKanban = { id: string; title: string; url: string; selected: boolean }
+export type GithubKanbans = { orgs: { login: string; kanbans: GithubKanban[] }[] }
 
 // Quem dá para marcar com @ num comentário: membros do projeto da demanda.
 export type DemandaPerson = { id: string; name: string; type: 'user' | 'group' }
 // testing: status de teste (pelo nome); saem de Abertas e ganham aba própria.
 export type DemandaStatus = DemandaRef & { closed: boolean; testing: boolean; color: string | null }
-export type DemandasMeta = { statuses: DemandaStatus[]; types: DemandaRef[]; priorities: DemandaRef[]; projects: DemandaRef[] }
+// scopes: os recortes de "escopo" que a origem sabe filtrar.
+export type DemandasMeta = { statuses: DemandaStatus[]; types: DemandaRef[]; priorities: DemandaRef[]; projects: DemandaRef[]; scopes: NonNullable<DemandaQuery['escopo']>[] }
 
 export type Demanda = {
-  id: number
+  id: string
+  origem: DemandaOrigem
+  // Como a demanda aparece na tela: "#891" no OpenProject, "repo#246" no GitHub.
+  label: string
   subject: string
   project: DemandaRef | null
   type: DemandaRef | null
   status: DemandaRef | null
   priority: DemandaRef | null
-  // Em pessoas o id é o href do OpenProject, porque pode ser usuário, grupo ou marcador.
+  // Em pessoas o id é o href do OpenProject (usuário, grupo ou marcador) ou o login do GitHub.
   assignee: DemandaRef | null
   responsible: DemandaRef | null
   startDate: string | null
@@ -75,6 +88,7 @@ export type Demanda = {
 
 // Filtros da lista, iguais aos parâmetros da URL da tela.
 export type DemandaQuery = {
+  origem?: DemandaOrigem
   escopo?: 'atribuidas' | 'responsavel' | 'observando' | 'criadas' | 'todas'
   situacao?: 'abertas' | 'teste' | 'fechadas' | 'todas'
   status?: string
@@ -109,16 +123,16 @@ export type DemandaDetail = Demanda & {
   author: string | null
   activities: DemandaActivity[]
   attachments: DemandaAttachment[]
-  // Versão para o OpenProject recusar a edição se alguém mudou a demanda nesse meio-tempo.
+  // Versão para o OpenProject recusar a edição se alguém mudou a demanda nesse meio-tempo; o GitHub não tem (0).
   lockVersion: number
   can: { edit: boolean; comment: boolean; attach: boolean }
-  // null: o OpenProject não deixa observar esta demanda.
+  // null: a origem não deixa observar esta demanda.
   watching: boolean | null
 }
 
 export type DemandaField = 'subject' | 'description' | 'status' | 'priority' | 'assignee' | 'responsible' | 'startDate' | 'dueDate' | 'percentDone'
 
-// Só os campos que o OpenProject deixa editar agora; options para os de escolha.
+// Só os campos que a origem deixa editar agora; options para os de escolha.
 export type DemandaEditOptions = Partial<Record<DemandaField, { options?: DemandaRef[] }>>
 
 export type DemandaPatch = {
@@ -211,8 +225,8 @@ export type Ticket = {
   autonomous: boolean
   // repo -> URL do PR aberto pelo studio
   prs: Record<string, string>
-  // Demanda do OpenProject de onde o ticket nasceu; recebe um comentário com o link de cada PR.
-  demanda: { id: string; url: string } | null
+  // Demanda de onde o ticket nasceu; recebe um comentário com o link de cada PR.
+  demanda: DemandaLink | null
   // Nome de quem criou.
   author: string | null
   createdAt: string
@@ -392,7 +406,7 @@ export type Tutorial = {
   title: string
   prompt: string
   model: string
-  demanda: { id: string; url: string } | null
+  demanda: DemandaLink | null
   status: TutorialStatus
   shots: TutorialShot[]
   error: string | null
