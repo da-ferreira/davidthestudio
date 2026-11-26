@@ -98,7 +98,9 @@ export function Demandas() {
       { replace: true },
     )
   const set = (k: (typeof FILTER_KEYS)[number], v: string) => setMany({ [k]: v })
-  const query = { origem, ...Object.fromEntries(FILTER_KEYS.flatMap((k) => (params.get(k) ? [[k, params.get(k)!]] : []))) }
+  // No GitHub quase ninguém atribui as issues do kanban; por isso lá o padrão é ver todas.
+  const escopoPadrao = origem === 'github' ? 'todas' : 'atribuidas'
+  const query = { origem, escopo: escopoPadrao, ...Object.fromEntries(FILTER_KEYS.flatMap((k) => (params.get(k) ? [[k, params.get(k)!]] : []))) }
   const queryKey = new URLSearchParams(query).toString()
   const hasFilters = FILTER_KEYS.some((k) => k !== 'situacao' && k !== 'ordem' && params.get(k))
 
@@ -210,7 +212,7 @@ export function Demandas() {
                 <FilterSelect value={get('ordem') || 'atualizacao'} onChange={(v) => set('ordem', v === 'atualizacao' ? '' : v)} active={false} options={ORDENS} />
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <FilterSelect value={get('escopo') || 'atribuidas'} onChange={(v) => set('escopo', v === 'atribuidas' ? '' : v)} active={!!get('escopo')} options={ESCOPOS.filter((e) => !meta || meta.scopes.includes(e.id))} />
+                <FilterSelect value={get('escopo') || escopoPadrao} onChange={(v) => set('escopo', v === escopoPadrao ? '' : v)} active={!!get('escopo')} options={ESCOPOS.filter((e) => !meta || meta.scopes.includes(e.id))} />
                 <FilterSelect value={get('projeto')} onChange={(v) => set('projeto', v)} all={origem === 'github' ? 'Todos os kanbans' : 'Todos os projetos'} options={meta?.projects.map((p) => ({ id: p.id, label: p.name })) ?? []} />
                 <FilterSelect value={get('tipo')} onChange={(v) => set('tipo', v)} all="Todos os tipos" options={meta?.types.map((t) => ({ id: t.id, label: t.name })) ?? []} />
                 <FilterSelect value={get('status')} onChange={(v) => set('status', v)} all="Todos os status" options={statuses.map((s) => ({ id: s.id, label: s.name }))} />
@@ -261,6 +263,11 @@ export function Demandas() {
                     <TableRow>
                       <TableCell colSpan={6} className="py-12 text-center text-muted-foreground">
                         Nenhuma demanda com esses filtros
+                        {!get('escopo') && escopoPadrao !== 'todas' && (
+                          <Button size="sm" variant="outline" className="ml-3" onClick={() => set('escopo', 'todas')}>
+                            Ver todas que vejo
+                          </Button>
+                        )}
                       </TableCell>
                     </TableRow>
                   )}
