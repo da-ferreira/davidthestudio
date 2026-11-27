@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { Bell, CircleDot, FolderKanban, SquareKanban } from 'lucide-react'
+import { Bell, CircleDot, FolderKanban, Mail, SquareKanban } from 'lucide-react'
 import type { StudioNotification } from '@studio/shared'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useNotifications } from '@/lib/notifications'
@@ -16,8 +16,8 @@ export function timeAgo(iso: string, now = Date.now()) {
   return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' })
 }
 
-const sourceIcon = { studio: CircleDot, openproject: FolderKanban, github: SquareKanban }
-export const sourceLabel = { studio: 'Studio', openproject: 'OpenProject', github: 'GitHub' }
+const sourceIcon = { studio: CircleDot, openproject: FolderKanban, github: SquareKanban, email: Mail }
+export const sourceLabel = { studio: 'Studio', openproject: 'OpenProject', github: 'GitHub', email: 'E-mail' }
 
 export function NotificationRow({ n, compact }: { n: StudioNotification; compact?: boolean }) {
   const Icon = sourceIcon[n.source]

@@ -85,3 +85,14 @@ export function readHere(userId: string, source: StudioNotification['source'], e
       .all(userId, source, ...externalIds) as { id: string }[]
   ).map((r) => r.id)
 }
+
+// Marca como lidas pelos ids da origem (ex.: o e-mail foi aberto lá).
+export function markReadExternal(userId: string, source: StudioNotification['source'], externalIds: string[]): boolean {
+  if (!externalIds.length) return false
+  const { changes } = db
+    .prepare(`UPDATE notifications SET read_at = ? WHERE user_id = ? AND source = ? AND read_at IS NULL AND external_id IN (${externalIds.map(() => '?').join(',')})`)
+    .run(new Date().toISOString(), userId, source, ...externalIds)
+  return changes > 0
+}
+
+export const hasAny = (userId: string, source: StudioNotification['source']) => !!db.prepare('SELECT 1 FROM notifications WHERE user_id = ? AND source = ? LIMIT 1').get(userId, source)

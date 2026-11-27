@@ -18,6 +18,7 @@ import { Conta } from '@/pages/conta'
 import { Notificacoes } from '@/pages/notificacoes'
 import { Demandas } from '@/pages/demandas'
 import { Demanda } from '@/pages/demanda'
+import { Email } from '@/pages/email'
 import { Tutoriais } from '@/pages/tutoriais'
 import { NovoTutorial } from '@/pages/novo-tutorial'
 import { Tutorial } from '@/pages/tutorial'
@@ -61,6 +62,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="notificacoes" element={<Notificacoes />} />
           <Route path="demandas" element={<Demandas />} />
           <Route path="demandas/:demandaId" element={<Demanda />} />
+          <Route path="email" element={<Email />} />
           <Route path="tutoriais" element={<Tutoriais />} />
           <Route path="tutoriais/novo" element={<NovoTutorial />} />
           <Route path="tutoriais/:tutorialId" element={<Tutorial />} />

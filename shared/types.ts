@@ -33,7 +33,7 @@ export type OpenProjectStatus = { connected: boolean; url: string | null; accoun
 // link: rota da própria tela (ticket, demanda) para onde o clique leva.
 export type StudioNotification = {
   id: string
-  source: 'studio' | 'openproject' | 'github'
+  source: 'studio' | 'openproject' | 'github' | 'email'
   title: string
   body: string
   link: string | null
@@ -154,6 +154,29 @@ export type DemandaPatch = {
 export type DemandaCreateOptions = { kanbans: { id: string; name: string; repos: string[]; statuses: DemandaRef[]; priorities: DemandaRef[] }[] }
 // repo null cria rascunho no kanban; com repo, cria a issue lá e põe no kanban.
 export type NewDemanda = { kanban: string; repo: string | null; subject: string; description: string; status?: string; priority?: string }
+
+// E-mail por IMAP (ler) e SMTP (enviar); os servidores saem do MX do domínio quando não vêm informados.
+export type EmailServer = { host: string; port: number }
+export type EmailStatus = { connected: boolean; address: string | null; imap: EmailServer | null; smtp: EmailServer | null }
+export type EmailFolder = { path: string; name: string; special: 'inbox' | 'drafts' | 'sent' | 'junk' | 'trash' | 'archive' | null; unread: number; total: number }
+export type EmailAddress = { name: string; address: string }
+export type EmailSummary = { uid: number; from: EmailAddress | null; to: EmailAddress[]; subject: string; date: string; seen: boolean; flagged: boolean; answered: boolean; hasAttachments: boolean }
+export type EmailPage = { items: EmailSummary[]; total: number; pageSize: number }
+export type EmailAttachment = { index: number; fileName: string; contentType: string; size: number }
+// html já com as imagens embutidas (cid:) trocadas por data:, para mostrar isolado num iframe.
+export type EmailMessage = EmailSummary & { cc: EmailAddress[]; replyTo: EmailAddress[]; html: string | null; text: string; attachments: EmailAttachment[] }
+export type EmailRef = { pasta: string; uid: number }
+// to, cc e bcc como digitados ("a@x.com, Nome <b@y.com>"). reply/forward: o daemon cita o original e põe os cabeçalhos.
+export type EmailOutgoing = {
+  to: string
+  cc: string
+  bcc: string
+  subject: string
+  text: string
+  reply?: EmailRef
+  forward?: EmailRef
+  files: { fileName: string; contentType: string; data: string }[]
+}
 
 // Formato do workspace.json na raiz do workspace.
 export type ImportResult = { workspace: Workspace; failed: { name: string; error: string }[] }

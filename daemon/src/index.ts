@@ -3,7 +3,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify'
 import websocket from '@fastify/websocket'
-import type { AgentKind, ApiError, DemandaOrigem, DemandaPatch, DemandaPerson, DemandaQuery, DocStage, NewDemanda, Health, ImprovementPatch, NewConversation, NewImprovement, NewTicket, NewTutorial, NewUser, Reply, TerminalIn, TerminalOut, UploadedImage, User, WsMessage } from '@studio/shared'
+import type { AgentKind, ApiError, DemandaOrigem, DemandaPatch, DemandaPerson, DemandaQuery, DocStage, EmailOutgoing, EmailRef, EmailServer, NewDemanda, Health, ImprovementPatch, NewConversation, NewImprovement, NewTicket, NewTutorial, NewUser, Reply, TerminalIn, TerminalOut, UploadedImage, User, WsMessage } from '@studio/shared'
 import * as auth from './auth.ts'
 import { startBackups } from './backup.ts'
 import * as conn from './connections.ts'
@@ -12,6 +12,7 @@ import { HttpError } from './http-error.ts'
 import * as images from './images.ts'
 import * as notifications from './notifications.ts'
 import * as demandas from './demandas/index.ts'
+import * as email from './email.ts'
 import * as githubKanbans from './demandas/github.ts'
 import * as openproject from './demandas/openproject.ts'
 import { draftComment, draftDemanda } from './comment-draft.ts'
@@ -194,6 +195,42 @@ app.get<{ Params: { id: string }; Querystring: { baixar?: string } }>('/api/dema
   return reply.header('cache-control', 'private, max-age=3600').send(Readable.fromWeb(res.body as never))
 })
 
+type Pasta = { Querystring: { pasta: string } }
+app.get('/api/me/email', async (req) => email.emailStatus(req.user))
+app.put<{ Body: { address: string; password: string; imap?: EmailServer; smtp?: EmailServer } }>('/api/me/email', async (req) => {
+  await email.saveEmail(req.user, req.body ?? {})
+  return email.emailStatus(req.user)
+})
+app.delete('/api/me/email', async (req) => {
+  email.removeEmail(req.user)
+  return email.emailStatus(req.user)
+})
+app.get('/api/email/nao-lidos', async (req) => ({ unread: email.inboxUnread(req.user.id) }))
+app.get('/api/email/pastas', async (req) => email.listFolders(req.user))
+app.get<{ Querystring: { pasta: string; pagina?: string; q?: string } }>('/api/email/mensagens', async (req) => email.listMessages(req.user, req.query))
+app.get<Pasta & { Params: { uid: string } }>('/api/email/mensagens/:uid', async (req) => email.getMessage(req.user, req.query.pasta, req.params.uid))
+app.patch<Pasta & { Params: { uid: string }; Body: { seen?: boolean; flagged?: boolean } }>('/api/email/mensagens/:uid', async (req) => {
+  await email.updateMessage(req.user, req.query.pasta, req.params.uid, req.body ?? {})
+  return { ok: true }
+})
+app.delete<Pasta & { Params: { uid: string } }>('/api/email/mensagens/:uid', async (req) => {
+  await email.deleteMessage(req.user, req.query.pasta, req.params.uid)
+  return { ok: true }
+})
+app.get<{ Params: { uid: string; index: string }; Querystring: { pasta: string; baixar?: string } }>('/api/email/mensagens/:uid/anexos/:index', async (req, reply) => {
+  const a = await email.getAttachment(req.user, req.query.pasta, req.params.uid, Number(req.params.index))
+  reply.header('content-type', a.contentType)
+  reply.header('content-disposition', `${req.query.baixar ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(a.fileName)}`)
+  // Anexo de terceiros aberto na origem do studio: HTML e afins rodam isolados, sem script.
+  if (!/^(image\/|application\/pdf)/.test(a.contentType)) reply.header('content-security-policy', "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'")
+  return reply.header('cache-control', 'private, max-age=3600').send(a.content)
+})
+app.post<{ Body: EmailOutgoing }>('/api/email/enviar', { bodyLimit: 40 * 1024 * 1024 }, async (req) => {
+  await email.sendMessage(req.user, req.body)
+  return { ok: true }
+})
+app.post<{ Body: { hint?: string; subject?: string; reply?: EmailRef; forward?: EmailRef } }>('/api/email/rascunho', async (req) => email.draftEmail(req.user, req.body ?? {}))
+
 app.get('/api/tutoriais', async () => tutorials.listTutorials())
 app.post<{ Body: NewTutorial }>('/api/tutoriais', async (req) => tutorials.createTutorial(req.body ?? {}, req.user))
 app.get<{ Params: { id: string } }>('/api/tutoriais/:id', async (req) => tutorials.getTutorial(req.params.id))
@@ -225,7 +262,7 @@ app.post<{ Body: { ids?: string[] } }>('/api/notifications/read', async (req) =>
   const external = notifications.markRead(req.user.id, req.body?.ids)
   for (const source of new Set(external.map((n) => n.source))) {
     const ids = external.filter((n) => n.source === source).map((n) => n.externalId)
-    demandas.markNotificationsRead(req.user, source, ids).catch((e) => req.log.warn(`Não marcou como lida em ${source}: ${e.message}`))
+    ;(source === 'email' ? email.markSeen(req.user, ids) : demandas.markNotificationsRead(req.user, source, ids)).catch((e) => req.log.warn(`Não marcou como lida em ${source}: ${e.message}`))
   }
   return notifications.listNotifications(req.user.id)
 })
@@ -484,3 +521,4 @@ if (CONTAINERS) {
 await app.listen({ port: PORT, host: HOST })
 startBackups()
 demandas.startNotificationPolling()
+email.startWatching()

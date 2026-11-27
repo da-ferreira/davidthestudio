@@ -1,0 +1,361 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import {
+  Archive, ChevronLeft, ChevronRight, File, Folder, Forward, Inbox, Loader2, Mail, MailOpen, Paperclip, PenSquare, RefreshCw, Reply, ReplyAll, Search, Send, ShieldAlert, Star, Trash2,
+} from 'lucide-react'
+import type { EmailAddress, EmailFolder, EmailMessage, EmailPage, EmailStatus, EmailSummary } from '@studio/shared'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Topbar } from '@/components/topbar'
+import { EmailCompose, type ComposeStart } from '@/components/email-compose'
+import { ApiError, api } from '@/lib/api'
+import { cn } from '@/lib/utils'
+
+const ICON: Record<NonNullable<EmailFolder['special']>, typeof Inbox> = { inbox: Inbox, drafts: File, sent: Send, archive: Archive, junk: ShieldAlert, trash: Trash2 }
+const LABEL: Partial<Record<NonNullable<EmailFolder['special']>, string>> = { drafts: 'Rascunhos', sent: 'Enviados', junk: 'Spam', trash: 'Lixeira', archive: 'Arquivo' }
+
+const display = (a: EmailAddress | null) => (a ? a.name || a.address : '(sem remetente)')
+const full = (a: EmailAddress) => (a.name ? `${a.name} <${a.address}>` : a.address)
+const size = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`)
+
+function shortDate(iso: string) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  const now = new Date()
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  if (d.getFullYear() === now.getFullYear()) return d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
+  return d.toLocaleDateString('pt-BR')
+}
+
+const prefixed = (prefix: string, subject: string) => (new RegExp(`^${prefix}:`, 'i').test(subject.trim()) ? subject : `${prefix}: ${subject}`)
+
+export function Email() {
+  const [status, setStatus] = useState<EmailStatus | null>(null)
+  const [folders, setFolders] = useState<EmailFolder[]>([])
+  const [pasta, setPasta] = useState('INBOX')
+  const [page, setPage] = useState(1)
+  const [query, setQuery] = useState('')
+  const [search, setSearch] = useState('')
+  const [list, setList] = useState<EmailPage | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [open, setOpen] = useState<number | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [compose, setCompose] = useState<ComposeStart | null>(null)
+  const [params, setParams] = useSearchParams()
+
+  // Veio de uma notificação: abre a pasta e a mensagem do link e limpa o endereço.
+  useEffect(() => {
+    const uid = Number(params.get('uid'))
+    if (!uid) return
+    setPasta(params.get('pasta') || 'INBOX')
+    setPage(1)
+    setSearch('')
+    setQuery('')
+    setOpen(uid)
+    setParams({}, { replace: true })
+  }, [params, setParams])
+
+  useEffect(() => {
+    api<EmailStatus>('/me/email').then(setStatus)
+  }, [])
+
+  const loadFolders = useCallback(() => api<EmailFolder[]>('/email/pastas').then(setFolders), [])
+
+  const loadList = useCallback(
+    (quiet = false) => {
+      if (!quiet) setLoading(true)
+      const params = new URLSearchParams({ pasta, pagina: String(page), ...(search && { q: search }) })
+      return api<EmailPage>(`/email/mensagens?${params}`)
+        .then((p) => {
+          setList(p)
+          setError(null)
+        })
+        .catch((e) => setError(e instanceof ApiError ? e.message : 'Falhou'))
+        .finally(() => setLoading(false))
+    },
+    [pasta, page, search],
+  )
+
+  const refresh = useCallback(
+    (quiet = false) => {
+      loadFolders().catch(() => {})
+      return loadList(quiet)
+    },
+    [loadFolders, loadList],
+  )
+
+  useEffect(() => {
+    if (!status?.connected) return
+    refresh()
+    // Sem IDLE: olhar de novo a cada 30 s basta para a caixa de entrada.
+    const timer = setInterval(() => document.visibilityState === 'visible' && refresh(true), 30_000)
+    return () => clearInterval(timer)
+  }, [status?.connected, refresh])
+
+  const choose = (path: string) => {
+    setPasta(path)
+    setPage(1)
+    setOpen(null)
+    setSearch('')
+    setQuery('')
+  }
+
+  const patch = (uid: number, p: Partial<Pick<EmailSummary, 'seen' | 'flagged'>>) => {
+    setList((l) => l && { ...l, items: l.items.map((m) => (m.uid === uid ? { ...m, ...p } : m)) })
+    api(`/email/mensagens/${uid}?pasta=${encodeURIComponent(pasta)}`, { method: 'PATCH', body: p })
+      .then(() => loadFolders())
+      .catch(() => loadList(true))
+  }
+
+  const remove = (uid: number) => {
+    setList((l) => l && { ...l, items: l.items.filter((m) => m.uid !== uid), total: l.total - 1 })
+    setOpen(null)
+    api(`/email/mensagens/${uid}?pasta=${encodeURIComponent(pasta)}`, { method: 'DELETE' })
+      .then(() => refresh(true))
+      .catch((e) => {
+        setError(e instanceof ApiError ? e.message : 'Falhou')
+        loadList(true)
+      })
+  }
+
+  if (status && !status.connected)
+    return (
+      <>
+        <Topbar crumbs={['E-mail']} />
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+          <Mail className="size-8 text-faint" />
+          <p className="text-muted-foreground">Nenhum e-mail conectado.</p>
+          <Button asChild>
+            <Link to="/conexoes">Conectar em Conexões</Link>
+          </Button>
+        </div>
+      </>
+    )
+
+  const pages = list ? Math.max(1, Math.ceil(list.total / list.pageSize)) : 1
+  const current = folders.find((f) => f.path === pasta)
+
+  return (
+    <>
+      <Topbar
+        crumbs={['E-mail', status?.address ?? '…']}
+        actions={
+          <Button size="sm" onClick={() => setCompose({ mode: 'novo' })} disabled={!status}>
+            <PenSquare className="size-3.5" />
+            Escrever
+          </Button>
+        }
+      />
+      <div className="flex min-h-0 flex-1">
+        <nav className="flex w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-line p-2">
+          {folders.map((f) => {
+            const Icon = f.special ? ICON[f.special] : Folder
+            return (
+              <button
+                key={f.path}
+                onClick={() => choose(f.path)}
+                className={cn('flex h-8 items-center gap-2 rounded-lg px-2.5 text-left text-[13.5px] hover:bg-surface-2', f.path === pasta && 'bg-muted font-medium')}
+              >
+                <Icon className="size-4 shrink-0 text-muted-foreground" />
+                <span className="truncate">{(f.special && LABEL[f.special]) || f.name}</span>
+                {f.unread > 0 && f.special !== 'sent' && f.special !== 'drafts' && <span className="ml-auto text-[12px] text-muted-foreground tabular-nums">{f.unread}</span>}
+              </button>
+            )
+          })}
+        </nav>
+
+        <section className={cn('flex min-h-0 flex-col border-r border-line', open ? 'w-[380px] shrink-0' : 'flex-1')}>
+          <div className="flex items-center gap-2 border-b border-line p-2">
+            <form
+              className="relative flex-1"
+              onSubmit={(e) => {
+                e.preventDefault()
+                setPage(1)
+                setSearch(query.trim())
+              }}
+            >
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`Buscar em ${current ? (current.special && LABEL[current.special]) || current.name : 'pasta'}`} className="h-8 pl-8" />
+            </form>
+            <Button size="icon" variant="ghost" className="size-8" title="Atualizar" onClick={() => refresh()}>
+              <RefreshCw className={cn('size-3.5', loading && 'animate-spin')} />
+            </Button>
+          </div>
+          {error && <div className="m-2 rounded-[10px] bg-danger-soft px-3 py-2 text-[13px] text-danger">{error}</div>}
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {!list && loading && <Loader2 className="mx-auto mt-10 size-4 animate-spin text-muted-foreground" />}
+            {list && !list.items.length && <p className="mt-10 text-center text-muted-foreground">{search ? 'Nada encontrado.' : 'Pasta vazia.'}</p>}
+            {list?.items.map((m) => {
+              const other = current?.special === 'sent' || current?.special === 'drafts' ? (m.to[0] ?? null) : m.from
+              return (
+                <div
+                  key={m.uid}
+                  role="button"
+                  onClick={() => {
+                    setOpen(m.uid)
+                    if (!m.seen) setList((l) => l && { ...l, items: l.items.map((x) => (x.uid === m.uid ? { ...x, seen: true } : x)) })
+                  }}
+                  className={cn('group flex cursor-pointer gap-2 border-b border-line px-3 py-2.5 hover:bg-surface-2', open === m.uid && 'bg-muted hover:bg-muted')}
+                >
+                  <span className={cn('mt-1.5 size-1.5 shrink-0 rounded-full', !m.seen && 'bg-blue-500')} />
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <div className="flex items-center gap-2">
+                      <span className={cn('truncate', !m.seen && 'font-semibold')}>{display(other)}</span>
+                      {m.hasAttachments && <Paperclip className="size-3 shrink-0 text-muted-foreground" />}
+                      {m.answered && <Reply className="size-3 shrink-0 text-muted-foreground" />}
+                      <span className="ml-auto shrink-0 text-[12px] text-muted-foreground tabular-nums">{shortDate(m.date)}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className={cn('truncate text-[13px]', m.seen ? 'text-muted-foreground' : 'text-foreground')}>{m.subject || '(sem assunto)'}</span>
+                      <button
+                        title={m.flagged ? 'Tirar estrela' : 'Marcar com estrela'}
+                        className={cn('ml-auto shrink-0 text-faint hover:text-foreground', !m.flagged && 'opacity-0 group-hover:opacity-100')}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          patch(m.uid, { flagged: !m.flagged })
+                        }}
+                      >
+                        <Star className={cn('size-3.5', m.flagged && 'fill-amber-400 text-amber-400')} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+          {list && list.total > list.pageSize && (
+            <div className="flex items-center justify-end gap-1 border-t border-line px-2 py-1.5 text-[12.5px] text-muted-foreground">
+              {(page - 1) * list.pageSize + 1}–{Math.min(page * list.pageSize, list.total)} de {list.total}
+              <Button size="icon" variant="ghost" className="size-7" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+                <ChevronLeft className="size-4" />
+              </Button>
+              <Button size="icon" variant="ghost" className="size-7" disabled={page >= pages} onClick={() => setPage(page + 1)}>
+                <ChevronRight className="size-4" />
+              </Button>
+            </div>
+          )}
+        </section>
+
+        {open && (
+          <Reader
+            key={`${pasta}/${open}`}
+            pasta={pasta}
+            uid={open}
+            me={status?.address ?? ''}
+            onCompose={setCompose}
+            onDelete={() => remove(open)}
+            onUnread={() => {
+              patch(open, { seen: false })
+              setOpen(null)
+            }}
+            onRead={() => loadFolders().catch(() => {})}
+          />
+        )}
+      </div>
+      {compose && <EmailCompose start={compose} onClose={() => setCompose(null)} onSent={() => refresh(true)} />}
+    </>
+  )
+}
+
+function Reader({ pasta, uid, me, onCompose, onDelete, onUnread, onRead }: { pasta: string; uid: number; me: string; onCompose: (s: ComposeStart) => void; onDelete: () => void; onUnread: () => void; onRead: () => void }) {
+  const [m, setM] = useState<EmailMessage | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const frame = useRef<HTMLIFrameElement>(null)
+  const q = `pasta=${encodeURIComponent(pasta)}`
+
+  useEffect(() => {
+    api<EmailMessage>(`/email/mensagens/${uid}?${q}`)
+      .then((r) => {
+        setM(r)
+        onRead()
+      })
+      .catch((e) => setError(e instanceof ApiError ? e.message : 'Falhou'))
+    // onRead muda a cada render da lista; só interessa quando a mensagem muda.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid, q])
+
+  // O HTML do e-mail roda isolado (sem script); a altura acompanha o conteúdo.
+  const fit = () => {
+    const doc = frame.current?.contentDocument
+    if (doc && frame.current) frame.current.style.height = `${doc.documentElement.scrollHeight}px`
+  }
+
+  if (error) return <div className="flex-1 p-6 text-danger">{error}</div>
+  if (!m) return <Loader2 className="mx-auto mt-10 size-4 animate-spin text-muted-foreground" />
+
+  const ref = { pasta, uid }
+  const sender = m.replyTo[0] ?? m.from
+  const reply = () => onCompose({ mode: 'responder', to: sender ? full(sender) : '', subject: prefixed('Re', m.subject), ref })
+  const replyAll = () => {
+    const seen = new Set([me.toLowerCase(), sender?.address.toLowerCase()])
+    const others = [...m.to, ...m.cc].filter((a) => !seen.has(a.address.toLowerCase()) && seen.add(a.address.toLowerCase()))
+    onCompose({ mode: 'responder', to: sender ? full(sender) : '', cc: others.map(full).join(', '), subject: prefixed('Re', m.subject), ref })
+  }
+  const forward = () => onCompose({ mode: 'encaminhar', subject: prefixed('Enc', m.subject), ref })
+
+  const srcDoc = m.html
+    ? `<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>body{margin:0;font-family:Inter,system-ui,sans-serif;font-size:14px;color:#0a0a0a;overflow-wrap:anywhere}img{max-width:100%;height:auto}</style></head><body>${m.html}</body></html>`
+    : null
+
+  return (
+    <article className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex items-center gap-1 border-b border-line p-2">
+        <Button size="sm" variant="ghost" onClick={reply}>
+          <Reply className="size-3.5" />
+          Responder
+        </Button>
+        <Button size="sm" variant="ghost" onClick={replyAll}>
+          <ReplyAll className="size-3.5" />
+          Responder a todos
+        </Button>
+        <Button size="sm" variant="ghost" onClick={forward}>
+          <Forward className="size-3.5" />
+          Encaminhar
+        </Button>
+        <div className="ml-auto flex gap-1">
+          <Button size="icon" variant="ghost" className="size-8" title="Marcar como não lido" onClick={onUnread}>
+            <MailOpen className="size-3.5" />
+          </Button>
+          <Button size="icon" variant="ghost" className="size-8" title="Excluir" onClick={onDelete}>
+            <Trash2 className="size-3.5" />
+          </Button>
+        </div>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+        <h2 className="text-[20px] font-medium tracking-[-0.015em]">{m.subject || '(sem assunto)'}</h2>
+        <div className="mt-3 flex flex-col gap-0.5 text-[13px]">
+          <div className="flex gap-2">
+            <span className="font-medium">{m.from ? full(m.from) : '(sem remetente)'}</span>
+            <span className="ml-auto shrink-0 text-muted-foreground">{m.date && new Date(m.date).toLocaleString('pt-BR', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+          </div>
+          {m.to.length > 0 && <span className="text-muted-foreground">Para: {m.to.map(full).join(', ')}</span>}
+          {m.cc.length > 0 && <span className="text-muted-foreground">Cc: {m.cc.map(full).join(', ')}</span>}
+        </div>
+        {m.attachments.length > 0 && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            {m.attachments.map((a) => (
+              <a
+                key={a.index}
+                href={`/api/email/mensagens/${uid}/anexos/${a.index}?${q}`}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center gap-1.5 rounded-full bg-surface-2 px-3 py-1 text-[12.5px] hover:bg-muted"
+              >
+                <Paperclip className="size-3 text-muted-foreground" />
+                {a.fileName}
+                <span className="text-muted-foreground">{size(a.size)}</span>
+              </a>
+            ))}
+          </div>
+        )}
+        <div className="mt-5 border-t border-line pt-5">
+          {srcDoc ? (
+            <iframe ref={frame} title="Mensagem" srcDoc={srcDoc} sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" onLoad={fit} className="w-full border-0 bg-white" />
+          ) : (
+            <div className="text-[14px] break-words whitespace-pre-wrap">{m.text}</div>
+          )}
+        </div>
+      </div>
+    </article>
+  )
+}

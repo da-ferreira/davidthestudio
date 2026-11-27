@@ -67,7 +67,7 @@ export async function draftDemanda(user: User, input: { kanban: string; repo: st
   return { subject: first.replace(/^#+\s*|^t[ií]tulo:\s*/i, '').trim(), description: rest.join('\n').trim() }
 }
 
-async function run(user: User, key: string, text: string, instructions: string) {
+export async function run(user: User, key: string, text: string, instructions: string) {
   const dir = path.join(DIR, key)
   fs.mkdirSync(dir, { recursive: true })
   const env = claudeEnv({ id: user.id, admin: user.admin })

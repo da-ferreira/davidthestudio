@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useMatch } from 'react-router'
-import { ArrowLeft, Bell, BookOpen, FolderGit2, FolderKanban, LayoutGrid, Lightbulb, LogOut, MessagesSquare, Monitor, Moon, Plug, Sun, Ticket, Users } from 'lucide-react'
+import { ArrowLeft, Bell, BookOpen, FolderGit2, FolderKanban, LayoutGrid, Lightbulb, LogOut, Mail, MessagesSquare, Monitor, Moon, Plug, Sun, Ticket, Users } from 'lucide-react'
 import type { Workspace } from '@studio/shared'
 import {
   Sidebar,
@@ -44,7 +44,14 @@ export function AppSidebar() {
 
 function GlobalNav() {
   const { user } = useAuth()
-  const { unread } = useNotifications()
+  const { unread, items } = useNotifications()
+  const [mail, setMail] = useState(0)
+  // O daemon avisa pelo canal de notificações quando a caixa muda; a lista nova é o sinal para reler.
+  useEffect(() => {
+    api<{ unread: number }>('/email/nao-lidos')
+      .then((r) => setMail(r.unread))
+      .catch(() => {})
+  }, [items])
   return (
     <SidebarGroup>
       <SidebarGroupContent>
@@ -75,6 +82,17 @@ function GlobalNav() {
                 <SidebarMenuButton isActive={isActive}>
                   <BookOpen />
                   Tutoriais
+                </SidebarMenuButton>
+              )}
+            </NavLink>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <NavLink to="/email">
+              {({ isActive }) => (
+                <SidebarMenuButton isActive={isActive}>
+                  <Mail />
+                  E-mail
+                  {mail > 0 && <span className="ml-auto text-[12px] text-muted-foreground tabular-nums">{mail}</span>}
                 </SidebarMenuButton>
               )}
             </NavLink>

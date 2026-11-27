@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import type { AgentKind, AgentStatus, Connections, GithubKanbans, OpenProjectStatus } from '@studio/shared'
+import type { AgentKind, AgentStatus, Connections, EmailStatus, GithubKanbans, OpenProjectStatus } from '@studio/shared'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -234,6 +234,78 @@ function OpenProjectCard() {
   )
 }
 
+function EmailCard() {
+  const [status, setStatus] = useState<EmailStatus | null>(null)
+  const [address, setAddress] = useState('')
+  const [password, setPassword] = useState('')
+  const [advanced, setAdvanced] = useState(false)
+  const [imap, setImap] = useState({ host: '', port: '993' })
+  const [smtp, setSmtp] = useState({ host: '', port: '465' })
+  const load = () => api<EmailStatus>('/me/email').then(setStatus)
+  const { busy, error, act } = useAct(load)
+  useEffect(() => {
+    load()
+  }, [])
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    const server = (s: { host: string; port: string }) => (advanced && s.host.trim() ? { host: s.host.trim(), port: Number(s.port) } : undefined)
+    act(() => api('/me/email', { method: 'PUT', body: { address, password, imap: server(imap), smtp: server(smtp) } }).then(() => setPassword('')))
+  }
+
+  if (!status) return null
+  return (
+    <Section
+      title="E-mail"
+      badge={status.connected ? <Connected text={`Conectado · ${status.address}`} /> : <Disconnected />}
+      action={
+        status.connected && (
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => act(() => api('/me/email', { method: 'DELETE' }))}>
+            Desconectar
+          </Button>
+        )
+      }
+    >
+      <span className="text-[13px] text-muted-foreground">
+        {status.connected ? (
+          <>
+            Lendo de <span className="font-mono text-foreground">{status.imap?.host}:{status.imap?.port}</span> e enviando por{' '}
+            <span className="font-mono text-foreground">{status.smtp?.host}:{status.smtp?.port}</span>.
+          </>
+        ) : (
+          'Qualquer e-mail com IMAP e SMTP (Locaweb, Gmail, Outlook…). Os servidores são descobertos pelo domínio.'
+        )}
+      </span>
+      {!status.connected && (
+        <form onSubmit={submit} className="flex flex-col gap-2">
+          <Input type="email" name="email" autoComplete="off" placeholder="voce@empresa.com.br" value={address} onChange={(e) => setAddress(e.target.value)} />
+          <div className="flex gap-2">
+            <Input type="password" autoComplete="new-password" placeholder="Senha (no Gmail e Outlook, uma senha de app)" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <Button type="submit" size="sm" variant="outline" className="h-9" disabled={busy || !address.trim() || !password}>
+              {busy ? 'Testando…' : 'Conectar'}
+            </Button>
+          </div>
+          <button type="button" className="self-start text-[13px] text-muted-foreground underline underline-offset-2 hover:text-foreground" onClick={() => setAdvanced(!advanced)}>
+            {advanced ? 'Descobrir servidores sozinho' : 'Informar servidores'}
+          </button>
+          {advanced &&
+            ([
+              ['IMAP (leitura)', imap, setImap],
+              ['SMTP (envio)', smtp, setSmtp],
+            ] as const).map(([label, v, set]) => (
+              <div key={label} className="flex items-center gap-2">
+                <span className="w-28 shrink-0 text-[13px] text-muted-foreground">{label}</span>
+                <Input placeholder="servidor" value={v.host} onChange={(e) => set({ ...v, host: e.target.value })} className="font-mono" />
+                <Input placeholder="porta" value={v.port} onChange={(e) => set({ ...v, port: e.target.value })} className="w-24 font-mono" />
+              </div>
+            ))}
+        </form>
+      )}
+      <ErrorText text={error} />
+    </Section>
+  )
+}
+
 function GithubKanbansCard() {
   const [data, setData] = useState<GithubKanbans | null>(null)
   const [chosen, setChosen] = useState<Set<string>>(new Set())
@@ -322,6 +394,7 @@ export function Conexoes() {
             <GithubCard status={c.github} load={load} />
             {c.github.connected && <GithubKanbansCard />}
             <OpenProjectCard />
+            <EmailCard />
           </>
         )}
       </div>

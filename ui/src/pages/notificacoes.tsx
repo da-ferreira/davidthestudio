@@ -45,6 +45,7 @@ export function Notificacoes() {
             <TabsTrigger value="nao-lidas">Não lidas{unread > 0 && ` · ${unread}`}</TabsTrigger>
             <TabsTrigger value="openproject">OpenProject</TabsTrigger>
             <TabsTrigger value="github">GitHub</TabsTrigger>
+            <TabsTrigger value="email">E-mail</TabsTrigger>
             <TabsTrigger value="studio">Studio</TabsTrigger>
           </TabsList>
         </Tabs>
