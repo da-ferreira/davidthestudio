@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { Search, X } from 'lucide-react'
+import { Plus, Search, X } from 'lucide-react'
 import type { DemandaOrigem, DemandaPage, DemandaQuery, DemandasMeta } from '@studio/shared'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Topbar } from '@/components/topbar'
 import { timeAgo } from '@/components/notifications'
+import { NovaDemanda } from '@/components/nova-demanda'
 import { DemandaStatusBadge, DueDate, isDueDateSettled, Priority } from '@/components/demanda-badges'
 import { ApiError, api } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -73,6 +74,7 @@ export function Demandas() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState(params.get('q') ?? '')
+  const [creating, setCreating] = useState(false)
   const origem: DemandaOrigem = (params.get('origem') ?? localStorage.getItem(ORIGEM_KEY)) === 'github' ? 'github' : 'openproject'
   // Os filtros de uma origem não valem na outra (status, projetos e tipos são outros).
   const switchOrigem = (o: string) => {
@@ -174,7 +176,13 @@ export function Demandas() {
               {page && ` · ${page.total} ${page.total === 1 ? 'demanda' : 'demandas'}`}
             </span>
           </div>
-          <Tabs value={origem} onValueChange={switchOrigem} className="ml-auto">
+          {origem === 'github' && !notConnected && (
+            <Button className="ml-auto" onClick={() => setCreating(true)}>
+              <Plus className="size-4" />
+              Nova demanda
+            </Button>
+          )}
+          <Tabs value={origem} onValueChange={switchOrigem} className={cn(!(origem === 'github' && !notConnected) && 'ml-auto')}>
             <TabsList>
               {Object.entries(ORIGENS).map(([id, name]) => (
                 <TabsTrigger key={id} value={id}>
@@ -317,6 +325,7 @@ export function Demandas() {
           </>
         )}
       </div>
+      {origem === 'github' && <NovaDemanda open={creating} onOpenChange={setCreating} kanban={get('projeto') || undefined} />}
     </>
   )
 }

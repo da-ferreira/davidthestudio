@@ -3,7 +3,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify'
 import websocket from '@fastify/websocket'
-import type { AgentKind, ApiError, DemandaOrigem, DemandaPatch, DemandaPerson, DemandaQuery, DocStage, Health, ImprovementPatch, NewConversation, NewImprovement, NewTicket, NewTutorial, NewUser, Reply, TerminalIn, TerminalOut, UploadedImage, User, WsMessage } from '@studio/shared'
+import type { AgentKind, ApiError, DemandaOrigem, DemandaPatch, DemandaPerson, DemandaQuery, DocStage, NewDemanda, Health, ImprovementPatch, NewConversation, NewImprovement, NewTicket, NewTutorial, NewUser, Reply, TerminalIn, TerminalOut, UploadedImage, User, WsMessage } from '@studio/shared'
 import * as auth from './auth.ts'
 import { startBackups } from './backup.ts'
 import * as conn from './connections.ts'
@@ -14,7 +14,7 @@ import * as notifications from './notifications.ts'
 import * as demandas from './demandas/index.ts'
 import * as githubKanbans from './demandas/github.ts'
 import * as openproject from './demandas/openproject.ts'
-import { draftComment } from './comment-draft.ts'
+import { draftComment, draftDemanda } from './comment-draft.ts'
 import * as tests from './tests.ts'
 import * as conversations from './conversations.ts'
 import * as improvements from './improvements.ts'
@@ -153,6 +153,10 @@ app.put<{ Body: { ids: string[] } }>('/api/me/github/kanbans', async (req) => gi
 
 app.get<{ Querystring: { origem?: DemandaOrigem } }>('/api/demandas/meta', async (req) => demandas.demandasMeta(req.user, req.query.origem))
 app.get<{ Querystring: DemandaQuery }>('/api/demandas', async (req) => demandas.listDemandas(req.user, req.query))
+// Criar só existe nos kanbans do GitHub.
+app.get('/api/demandas/nova/opcoes', async (req) => githubKanbans.createOptions(req.user))
+app.post<{ Body: { kanban: string; repo: string | null; idea: string } }>('/api/demandas/nova/rascunho', async (req) => draftDemanda(req.user, req.body))
+app.post<{ Body: NewDemanda }>('/api/demandas', async (req) => githubKanbans.createDemanda(req.user, req.body))
 app.get<{ Params: { id: string } }>('/api/demandas/:id', async (req) => demandas.getDemanda(req.user, req.params.id))
 app.get<{ Params: { id: string } }>('/api/demandas/:id/terminal', async (req) => ({ workspaceId: terminals.demandaWorkspace(req.params.id) }))
 app.post<{ Params: { id: string }; Body: { workspaceId: string } }>('/api/demandas/:id/terminal/nova', async (req) => {

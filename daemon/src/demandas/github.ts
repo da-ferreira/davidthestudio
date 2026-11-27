@@ -1,4 +1,4 @@
-import type { Demanda, DemandaActivity, DemandaDetail, DemandaEditOptions, DemandaLink, DemandaPage, DemandaPatch, DemandaPerson, DemandaQuery, DemandaRef, DemandasMeta, DemandaStatus, GithubKanbans } from '@studio/shared'
+import type { Demanda, DemandaActivity, DemandaCreateOptions, DemandaDetail, DemandaEditOptions, DemandaLink, DemandaPage, DemandaPatch, DemandaPerson, DemandaQuery, DemandaRef, DemandasMeta, DemandaStatus, GithubKanbans, NewDemanda } from '@studio/shared'
 import { githubApiToken } from '../connections.ts'
 import { db } from '../db.ts'
 import { HttpError } from '../http-error.ts'
@@ -483,24 +483,97 @@ export async function updateDemanda(user: Owner, id: string, p: DemandaPatch): P
   }
   if (p.assignee !== undefined && !draft) await rest(user, issuePath(c), { method: 'PATCH', body: { assignees: p.assignee ? [p.assignee] : [] } })
 
-  const setField = async (role: Role, v: Record<string, string> | null) => {
-    const f = field(project, role)
-    if (!f) throw new HttpError(400, 'Este kanban não tem esse campo')
-    const ids = { projectId: project.id, itemId: item.id, fieldId: f.id }
-    if (v) await gql(user, `mutation($input: UpdateProjectV2ItemFieldValueInput!) { updateProjectV2ItemFieldValue(input: $input) { projectV2Item { id } } }`, { input: { ...ids, value: v } })
-    else await gql(user, `mutation($input: ClearProjectV2ItemFieldValueInput!) { clearProjectV2ItemFieldValue(input: $input) { projectV2Item { id } } }`, { input: ids })
-  }
-  const option = (role: Role, name: string) => {
-    const o = field(project, role)?.options?.find((x) => x.name === name)
-    if (!o) throw new HttpError(400, `Opção "${name}" não existe neste kanban`)
-    return { singleSelectOptionId: o.id }
-  }
-  if (p.status) await setField('status', option('status', p.status))
-  if (p.priority) await setField('priority', option('priority', p.priority))
+  const setField = fieldSetter(user, project, item.id)
+  if (p.status) await setField('status', option(project, 'status', p.status))
+  if (p.priority) await setField('priority', option(project, 'priority', p.priority))
   if (p.startDate !== undefined) await setField('startDate', p.startDate ? { date: p.startDate } : null)
   if (p.dueDate !== undefined) await setField('dueDate', p.dueDate ? { date: p.dueDate } : null)
   forget(user)
   return getDemanda(user, id)
+}
+
+const fieldSetter = (user: Owner, project: Project, itemId: string) => async (role: Role, v: Record<string, string> | null) => {
+  const f = field(project, role)
+  if (!f) throw new HttpError(400, 'Este kanban não tem esse campo')
+  const ids = { projectId: project.id, itemId, fieldId: f.id }
+  if (v) await gql(user, `mutation($input: UpdateProjectV2ItemFieldValueInput!) { updateProjectV2ItemFieldValue(input: $input) { projectV2Item { id } } }`, { input: { ...ids, value: v } })
+  else await gql(user, `mutation($input: ClearProjectV2ItemFieldValueInput!) { clearProjectV2ItemFieldValue(input: $input) { projectV2Item { id } } }`, { input: ids })
+}
+
+const option = (project: Project, role: Role, name: string) => {
+  const o = field(project, role)?.options?.find((x) => x.name === name)
+  if (!o) throw new HttpError(400, `Opção "${name}" não existe neste kanban`)
+  return { singleSelectOptionId: o.id }
+}
+
+// --- Criar demanda ---
+
+export async function createOptions(user: Owner): Promise<DemandaCreateOptions> {
+  const all = (await loadBoards(user)).filter((b) => b.viewerCanUpdate)
+  const linked = all.length
+    ? await gql<{ nodes: ({ id: string; repositories: { nodes: { nameWithOwner: string }[] } } | null)[] }>(
+        user,
+        `query($ids: [ID!]!) { nodes(ids: $ids) { ... on ProjectV2 { id repositories(first: 50) { nodes { nameWithOwner } } } } }`,
+        { ids: all.map((b) => b.id) },
+      )
+    : { nodes: [] }
+  return {
+    kanbans: all.map((b) => {
+      const repos = new Set(linked.nodes.find((n) => n?.id === b.id)?.repositories.nodes.map((r) => r.nameWithOwner))
+      for (const i of b.items) if (i.content?.repository) repos.add(i.content.repository.nameWithOwner)
+      const opts = (role: Role) => (field(b, role)?.options ?? []).map((o) => ({ id: o.name, name: o.name }))
+      return { id: b.id, name: b.title, repos: [...repos].sort((x, y) => x.localeCompare(y)), statuses: opts('status'), priorities: opts('priority') }
+    }),
+  }
+}
+
+// Títulos recentes do kanban, para a IA seguir o jeito do time.
+export async function recentTitles(user: Owner, kanban: string, repo: string | null) {
+  const b = await loadBoard(user, kanban)
+  return b.items
+    .filter((i) => i.content && !i.isArchived && (!repo || i.content.repository?.nameWithOwner === repo))
+    .sort((x, y) => y.content!.createdAt.localeCompare(x.content!.createdAt))
+    .slice(0, 15)
+    .map((i) => i.content!.title)
+}
+
+export async function createDemanda(user: Owner, n: NewDemanda): Promise<{ id: string }> {
+  const title = n.subject?.trim()
+  if (!title) throw new HttpError(400, 'Dê um nome à demanda')
+  if (!selectedIds(user).includes(n.kanban)) throw new HttpError(400, 'Escolha um dos seus kanbans')
+  const project = await loadBoard(user, n.kanban)
+  if (!project.viewerCanUpdate) throw new HttpError(403, 'Você não pode adicionar itens neste kanban')
+  const body = n.description ?? ''
+  let itemId: string
+  if (n.repo) {
+    const [owner, name] = n.repo.split('/')
+    if (!owner || !name) throw new HttpError(400, 'Repositório inválido')
+    const r = await gql<{ repository: { id: string } | null }>(user, `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { id } }`, { owner, name })
+    if (!r.repository) throw new HttpError(404, `Repositório ${n.repo} não encontrado`)
+    const issue = await gql<{ createIssue: { issue: { id: string } } }>(
+      user,
+      `mutation($repo: ID!, $title: String!, $body: String) { createIssue(input: { repositoryId: $repo, title: $title, body: $body }) { issue { id } } }`,
+      { repo: r.repository.id, title, body },
+    )
+    const added = await gql<{ addProjectV2ItemById: { item: { id: string } } }>(
+      user,
+      `mutation($project: ID!, $content: ID!) { addProjectV2ItemById(input: { projectId: $project, contentId: $content }) { item { id } } }`,
+      { project: project.id, content: issue.createIssue.issue.id },
+    )
+    itemId = added.addProjectV2ItemById.item.id
+  } else {
+    const added = await gql<{ addProjectV2DraftIssue: { projectItem: { id: string } } }>(
+      user,
+      `mutation($project: ID!, $title: String!, $body: String) { addProjectV2DraftIssue(input: { projectId: $project, title: $title, body: $body }) { projectItem { id } } }`,
+      { project: project.id, title, body },
+    )
+    itemId = added.addProjectV2DraftIssue.projectItem.id
+  }
+  const setField = fieldSetter(user, project, itemId)
+  if (n.status) await setField('status', option(project, 'status', n.status))
+  if (n.priority) await setField('priority', option(project, 'priority', n.priority))
+  forget(user)
+  return { id: PREFIX + itemId }
 }
 
 // No GitHub a marcação é o próprio "@login" no texto.

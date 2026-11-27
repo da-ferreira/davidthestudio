@@ -148,6 +148,11 @@ export type DemandaPatch = {
   percentDone?: number | null
 }
 
+// Onde dá para criar demanda no GitHub: kanbans que a pessoa edita, com os repos ligados ou já usados neles.
+export type DemandaCreateOptions = { kanbans: { id: string; name: string; repos: string[]; statuses: DemandaRef[]; priorities: DemandaRef[] }[] }
+// repo null cria rascunho no kanban; com repo, cria a issue lá e põe no kanban.
+export type NewDemanda = { kanban: string; repo: string | null; subject: string; description: string; status?: string; priority?: string }
+
 // Formato do workspace.json na raiz do workspace.
 export type ImportResult = { workspace: Workspace; failed: { name: string; error: string }[] }
 

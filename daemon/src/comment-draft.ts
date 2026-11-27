@@ -7,6 +7,7 @@ import { CONTAINERS, containerName, homeMounts } from './containers.ts'
 import { DATA_DIR, db } from './db.ts'
 import { HttpError } from './http-error.ts'
 import * as demandas from './demandas/index.ts'
+import * as github from './demandas/github.ts'
 
 const DIR = path.join(DATA_DIR, 'drafts')
 
@@ -39,7 +40,35 @@ export async function draftComment(user: User, demandaId: string, hint: string):
     .filter(Boolean)
     .join('\n\n')
 
-  const dir = path.join(DIR, String(d.id))
+  return run(user, String(d.id), text, INSTRUCTIONS)
+}
+
+const DEMANDA_INSTRUCTIONS = [
+  'Você escreve uma demanda nova (issue de um kanban do GitHub), em português do Brasil, a partir da ideia de quem vai criar.',
+  'Na primeira linha, só o título: curto, no infinitivo ou no padrão dos títulos recentes do kanban, sem "#" nem "Título:".',
+  'Depois de uma linha em branco, a descrição em markdown: contexto, o que precisa ser feito e critérios de aceite em lista. Seções curtas; omita as que não tiverem conteúdo.',
+  'Use só o que está na ideia; não invente requisitos, nomes, datas, números nem como o sistema funciona hoje. O que faltar vira uma pergunta em "Dúvidas".',
+  'Responda só com o título e a descrição, sem nada antes ou depois.',
+].join('\n')
+
+// Título e descrição para a pessoa revisar no formulário; a demanda só é criada quando ela clica.
+export async function draftDemanda(user: User, input: { kanban: string; repo: string | null; idea: string }): Promise<{ subject: string; description: string }> {
+  if (!input.idea?.trim()) throw new HttpError(400, 'Escreva a ideia da demanda no título ou na descrição')
+  const titles = await github.recentTitles(user, input.kanban, input.repo)
+  const text = [
+    input.repo ? `Repositório: ${input.repo}` : 'Sem repositório: vai como rascunho no kanban.',
+    titles.length && `Títulos recentes do kanban (para seguir o padrão):\n${titles.map((t) => `- ${t}`).join('\n')}`,
+    `Ideia:\n${input.idea.trim()}`,
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+  const out = await run(user, `nova-${input.kanban}`, text, DEMANDA_INSTRUCTIONS)
+  const [first, ...rest] = out.split('\n')
+  return { subject: first.replace(/^#+\s*|^t[ií]tulo:\s*/i, '').trim(), description: rest.join('\n').trim() }
+}
+
+async function run(user: User, key: string, text: string, instructions: string) {
+  const dir = path.join(DIR, key)
   fs.mkdirSync(dir, { recursive: true })
   const env = claudeEnv({ id: user.id, admin: user.admin })
   const texts: string[] = []
@@ -48,10 +77,10 @@ export async function draftComment(user: User, demandaId: string, hint: string):
     cwd: dir,
     prompt: { text, images: [] },
     model: 'sonnet',
-    instructions: INSTRUCTIONS,
+    instructions,
     readOnly: true,
     env,
-    container: CONTAINERS ? { name: containerName('draft', `${d.id}-${Date.now()}`), mounts: [{ path: dir }, ...homeMounts(env)] } : undefined,
+    container: CONTAINERS ? { name: containerName('draft', `${key}-${Date.now()}`), mounts: [{ path: dir }, ...homeMounts(env)] } : undefined,
     onEvent: (e) => {
       if (e.type === 'text') texts.push(e.text)
       if (e.type === 'result' && !e.ok) failure = e.error ?? 'O agente não terminou'
