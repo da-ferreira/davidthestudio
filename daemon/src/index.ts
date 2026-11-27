@@ -13,6 +13,7 @@ import * as images from './images.ts'
 import * as notifications from './notifications.ts'
 import * as demandas from './demandas/index.ts'
 import * as email from './email.ts'
+import { nativelyViewable, quickLook } from './preview.ts'
 import * as githubKanbans from './demandas/github.ts'
 import * as openproject from './demandas/openproject.ts'
 import { draftComment, draftDemanda } from './comment-draft.ts'
@@ -217,13 +218,16 @@ app.delete<Pasta & { Params: { uid: string } }>('/api/email/mensagens/:uid', asy
   await email.deleteMessage(req.user, req.query.pasta, req.params.uid)
   return { ok: true }
 })
-app.get<{ Params: { uid: string; index: string }; Querystring: { pasta: string; baixar?: string } }>('/api/email/mensagens/:uid/anexos/:index', async (req, reply) => {
+app.get<{ Params: { uid: string; index: string }; Querystring: { pasta: string; baixar?: string; previa?: string } }>('/api/email/mensagens/:uid/anexos/:index', async (req, reply) => {
   const a = await email.getAttachment(req.user, req.query.pasta, req.params.uid, Number(req.params.index))
-  reply.header('content-type', a.contentType)
+  // Word, Excel, PowerPoint e afins: o Quick Look converte para a tela poder mostrar.
+  const shown = req.query.previa && !nativelyViewable(a.contentType) ? await quickLook(a.content, a.fileName) : a
+  reply.header('content-type', shown.contentType)
   reply.header('content-disposition', `${req.query.baixar ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(a.fileName)}`)
-  // Anexo de terceiros aberto na origem do studio: HTML e afins rodam isolados, sem script.
-  if (!/^(image\/|application\/pdf)/.test(a.contentType)) reply.header('content-security-policy', "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'")
-  return reply.header('cache-control', 'private, max-age=3600').send(a.content)
+  // Anexo de terceiros aberto na origem do studio: roda isolado, sem acesso à sessão nem à rede.
+  if (!/^(image\/|application\/pdf|audio\/|video\/)/.test(shown.contentType))
+    reply.header('content-security-policy', "sandbox allow-scripts; default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'")
+  return reply.header('cache-control', 'private, max-age=3600').send(shown.content)
 })
 app.post<{ Body: EmailOutgoing }>('/api/email/enviar', { bodyLimit: 40 * 1024 * 1024 }, async (req) => {
   await email.sendMessage(req.user, req.body)

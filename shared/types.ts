@@ -164,7 +164,10 @@ export type EmailSummary = { uid: number; from: EmailAddress | null; to: EmailAd
 export type EmailPage = { items: EmailSummary[]; total: number; pageSize: number }
 export type EmailAttachment = { index: number; fileName: string; contentType: string; size: number }
 // html já com as imagens embutidas (cid:) trocadas por data:, para mostrar isolado num iframe.
-export type EmailMessage = EmailSummary & { cc: EmailAddress[]; replyTo: EmailAddress[]; html: string | null; text: string; attachments: EmailAttachment[] }
+export type EmailMessage = EmailSummary & {
+  // A mesma mensagem no webmail do provedor, quando ele tem endereço por mensagem.
+  web: { name: string; url: string } | null
+  cc: EmailAddress[]; replyTo: EmailAddress[]; html: string | null; text: string; attachments: EmailAttachment[] }
 export type EmailRef = { pasta: string; uid: number }
 // to, cc e bcc como digitados ("a@x.com, Nome <b@y.com>"). reply/forward: o daemon cita o original e põe os cabeçalhos.
 export type EmailOutgoing = {

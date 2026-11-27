@@ -9,6 +9,7 @@ import { run as draftWithClaude } from './comment-draft.ts'
 import { credential, dropCredential, saveCredential } from './connections.ts'
 import { db } from './db.ts'
 import { HttpError } from './http-error.ts'
+import { guessType } from './preview.ts'
 import * as notifications from './notifications.ts'
 
 type Owner = { id: string; admin: boolean }
@@ -24,6 +25,15 @@ const PRESETS: { mx: RegExp; imap: EmailServer; smtp: EmailServer }[] = [
   { mx: /zoho\.(com|eu)\.?$/i, imap: { host: 'imap.zoho.com', port: 993 }, smtp: { host: 'smtp.zoho.com', port: 465 } },
   { mx: /hostinger\.com\.?$/i, imap: { host: 'imap.hostinger.com', port: 993 }, smtp: { host: 'smtp.hostinger.com', port: 465 } },
 ]
+
+// Endereço da mensagem no webmail, pelo servidor IMAP conectado.
+function webLink(imapHost: string, address: string, pasta: string, uid: number, messageId: string | undefined): EmailMessage['web'] {
+  if (imapHost === 'email-ssl.com.br')
+    return { name: 'Locaweb', url: `https://webmail-seguro.com.br/?_task=mail&_action=show&_uid=${uid}&_mbox=${encodeURIComponent(pasta)}` }
+  if (imapHost === 'imap.gmail.com' && messageId)
+    return { name: 'Gmail', url: `https://mail.google.com/mail/u/${encodeURIComponent(address)}/#search/${encodeURIComponent(`rfc822msgid:${messageId.replace(/^<|>$/g, '')}`)}` }
+  return null
+}
 
 async function detect(domain: string): Promise<{ imap: EmailServer; smtp: EmailServer }> {
   const mx = await dns.resolveMx(domain).catch(() => [])
@@ -262,14 +272,16 @@ export async function getMessage(user: Owner, pasta: string, uid: number | strin
     }
     if (c.mailbox && c.mailbox.path.toUpperCase() === 'INBOX' && notifications.markReadExternal(user.id, 'email', [`${c.mailbox.uidValidity}:${m.uid}`])) notifications.refresh(user.id)
     const { html, used } = inline(parsed)
+    const { address, imap: server } = conf(user)
     return {
       ...summary(m),
+      web: webLink(server.host, address, pasta, m.uid, parsed.messageId),
       cc: list(parsed.cc),
       replyTo: list(parsed.replyTo),
       html,
       text: parsed.text ?? '',
       attachments: parsed.attachments
-        .map((a, index) => ({ index, fileName: a.filename || `anexo-${index + 1}`, contentType: a.contentType, size: a.size }))
+        .map((a, index) => ({ index, fileName: a.filename || `anexo-${index + 1}`, contentType: guessType(a.filename ?? '', a.contentType), size: a.size }))
         .filter((a) => !used.has(a.index)),
     }
   })
@@ -279,7 +291,7 @@ export async function getAttachment(user: Owner, pasta: string, uid: number | st
   return inFolder(user, pasta, async (c) => {
     const a = (await fetchParsed(c, uid)).parsed.attachments[index]
     if (!a) throw new HttpError(404, 'Anexo não encontrado')
-    return { fileName: a.filename || `anexo-${index + 1}`, contentType: a.contentType, content: a.content }
+    return { fileName: a.filename || `anexo-${index + 1}`, contentType: guessType(a.filename ?? '', a.contentType), content: a.content }
   })
 }
 

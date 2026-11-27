@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { BookOpen, Check, ChevronDown, Copy, Download, Eye, EyeOff, ExternalLink, FileText, Loader2, MessageSquare, MoreHorizontal, Paperclip, Pencil, Plus, Sparkles, Terminal } from 'lucide-react'
+import { BookOpen, Check, ChevronDown, Copy, Eye, EyeOff, ExternalLink, FileText, Loader2, MessageSquare, MoreHorizontal, Paperclip, Pencil, Plus, Sparkles, Terminal } from 'lucide-react'
 import type { DemandaActivity, DemandaAttachment, DemandaDetail, DemandaEditOptions, DemandaPatch, DemandaPerson, DemandasMeta, Workspace } from '@studio/shared'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -14,6 +13,7 @@ import { Topbar } from '@/components/topbar'
 import { Markdown } from '@/components/markdown'
 import { MentionTextarea } from '@/components/mention-textarea'
 import { timeAgo } from '@/components/notifications'
+import { AttachmentViewer } from '@/components/attachment-viewer'
 import { DemandaStatusBadge, DueDate, formatDate, isDueDateSettled, Priority } from '@/components/demanda-badges'
 import { ApiError, api } from '@/lib/api'
 import { demandaClipboard } from '@/lib/demanda'
@@ -244,49 +244,6 @@ const readBase64 = (file: File) =>
   })
 
 const MAX_ATTACHMENT = 25 * 1024 * 1024
-
-const viewable = (type: string) => type.startsWith('image/') || type === 'application/pdf' || type.startsWith('text/') || type === 'application/json'
-
-function AttachmentViewer({ attachment: a, onClose }: { attachment: DemandaAttachment | null; onClose: () => void }) {
-  const src = a ? `/api/demandas/anexos/${a.id}` : ''
-  return (
-    <Dialog open={!!a} onOpenChange={(open) => !open && onClose()}>
-      {a && (
-        <DialogContent showCloseButton={false} className="flex h-[88vh] w-[min(1100px,calc(100%-2rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-none">
-          <div className="flex items-center gap-3 border-b border-line px-4 py-3">
-            <div className="flex min-w-0 flex-col">
-              <DialogTitle className="truncate text-[14px] font-medium">{a.fileName}</DialogTitle>
-              <DialogDescription className="truncate text-[12px]">
-                {fileSize(a.size)} · {a.author ?? '—'} · {timeAgo(a.createdAt)}
-              </DialogDescription>
-            </div>
-            <Button size="sm" variant="outline" className="ml-auto" asChild>
-              <a href={`${src}?baixar=1`} download={a.fileName}>
-                <Download className="size-3.5" />
-                Baixar
-              </a>
-            </Button>
-            <Button size="sm" variant="ghost" onClick={onClose}>
-              Fechar
-            </Button>
-          </div>
-          {a.contentType.startsWith('image/') ? (
-            <div className="flex min-h-0 flex-1 items-center justify-center bg-surface p-4">
-              <img src={src} alt={a.fileName} className="max-h-full max-w-full object-contain" />
-            </div>
-          ) : viewable(a.contentType) ? (
-            <iframe src={src} title={a.fileName} className="min-h-0 w-full flex-1 bg-white" />
-          ) : (
-            <div className="flex flex-1 flex-col items-center justify-center gap-3 bg-surface text-muted-foreground">
-              <FileText className="size-8" />
-              <span>Esse tipo de arquivo não tem pré-visualização. Baixe para abrir.</span>
-            </div>
-          )}
-        </DialogContent>
-      )}
-    </Dialog>
-  )
-}
 
 export function Demanda() {
   const { demandaId } = useParams()
@@ -769,7 +726,10 @@ export function Demanda() {
           </aside>
         </div>
       )}
-      <AttachmentViewer attachment={viewing} onClose={() => setViewing(null)} />
+      <AttachmentViewer
+        file={viewing && { fileName: viewing.fileName, contentType: viewing.contentType, src: `/api/demandas/anexos/${viewing.id}`, description: `${fileSize(viewing.size)} · ${viewing.author ?? '—'} · ${timeAgo(viewing.createdAt)}` }}
+        onClose={() => setViewing(null)}
+      />
     </>
   )
 }

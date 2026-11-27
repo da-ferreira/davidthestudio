@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import {
-  Archive, ChevronLeft, ChevronRight, File, Folder, Forward, Inbox, Loader2, Mail, MailOpen, Paperclip, PenSquare, RefreshCw, Reply, ReplyAll, Search, Send, ShieldAlert, Star, Trash2,
+  Archive, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ExternalLink, File, Folder, Forward, Inbox, Loader2, Mail, MailOpen, Maximize2, Minimize2, Paperclip, PenSquare, RefreshCw, Reply, ReplyAll, Search, Send, ShieldAlert, Star, Trash2,
 } from 'lucide-react'
 import type { EmailAddress, EmailFolder, EmailMessage, EmailPage, EmailStatus, EmailSummary } from '@studio/shared'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Topbar } from '@/components/topbar'
 import { EmailCompose, type ComposeStart } from '@/components/email-compose'
+import { AttachmentViewer, type ViewedFile } from '@/components/attachment-viewer'
 import { ApiError, api } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
@@ -27,6 +28,13 @@ function shortDate(iso: string) {
   return d.toLocaleDateString('pt-BR')
 }
 
+// Resumo de uma linha: só nomes, e quantos mais há.
+function recipients(to: EmailAddress[], cc: EmailAddress[]) {
+  const names = [...to, ...cc].map((a) => a.name || a.address)
+  const shown = names.slice(0, 3).join(', ')
+  return `Para ${shown}${names.length > 3 ? ` e mais ${names.length - 3}` : ''}`
+}
+
 const prefixed = (prefix: string, subject: string) => (new RegExp(`^${prefix}:`, 'i').test(subject.trim()) ? subject : `${prefix}: ${subject}`)
 
 export function Email() {
@@ -39,6 +47,7 @@ export function Email() {
   const [list, setList] = useState<EmailPage | null>(null)
   const [loading, setLoading] = useState(false)
   const [open, setOpen] = useState<number | null>(null)
+  const [wide, setWide] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [compose, setCompose] = useState<ComposeStart | null>(null)
   const [params, setParams] = useSearchParams()
@@ -147,7 +156,7 @@ export function Email() {
         }
       />
       <div className="flex min-h-0 flex-1">
-        <nav className="flex w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-line p-2">
+        <nav className={cn('flex w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-line p-2', open && wide && 'hidden')}>
           {folders.map((f) => {
             const Icon = f.special ? ICON[f.special] : Folder
             return (
@@ -164,7 +173,7 @@ export function Email() {
           })}
         </nav>
 
-        <section className={cn('flex min-h-0 flex-col border-r border-line', open ? 'w-[380px] shrink-0' : 'flex-1')}>
+        <section className={cn('flex min-h-0 flex-col border-r border-line', open ? 'w-[380px] shrink-0' : 'flex-1', open && wide && 'hidden')}>
           <div className="flex items-center gap-2 border-b border-line p-2">
             <form
               className="relative flex-1"
@@ -242,6 +251,8 @@ export function Email() {
             pasta={pasta}
             uid={open}
             me={status?.address ?? ''}
+            wide={wide}
+            onWide={() => setWide(!wide)}
             onCompose={setCompose}
             onDelete={() => remove(open)}
             onUnread={() => {
@@ -257,9 +268,11 @@ export function Email() {
   )
 }
 
-function Reader({ pasta, uid, me, onCompose, onDelete, onUnread, onRead }: { pasta: string; uid: number; me: string; onCompose: (s: ComposeStart) => void; onDelete: () => void; onUnread: () => void; onRead: () => void }) {
+function Reader({ pasta, uid, me, wide, onWide, onCompose, onDelete, onUnread, onRead }: { pasta: string; uid: number; me: string; wide: boolean; onWide: () => void; onCompose: (s: ComposeStart) => void; onDelete: () => void; onUnread: () => void; onRead: () => void }) {
   const [m, setM] = useState<EmailMessage | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [viewing, setViewing] = useState<ViewedFile | null>(null)
+  const [people, setPeople] = useState(false)
   const frame = useRef<HTMLIFrameElement>(null)
   const q = `pasta=${encodeURIComponent(pasta)}`
 
@@ -313,6 +326,16 @@ function Reader({ pasta, uid, me, onCompose, onDelete, onUnread, onRead }: { pas
           Encaminhar
         </Button>
         <div className="ml-auto flex gap-1">
+          {m.web && (
+            <Button size="icon" variant="ghost" className="size-8" title={`Abrir no webmail (${m.web.name})`} asChild>
+              <a href={m.web.url} target="_blank" rel="noreferrer">
+                <ExternalLink className="size-3.5" />
+              </a>
+            </Button>
+          )}
+          <Button size="icon" variant="ghost" className="size-8" title={wide ? 'Mostrar a lista' : 'Expandir o e-mail'} onClick={onWide}>
+            {wide ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+          </Button>
           <Button size="icon" variant="ghost" className="size-8" title="Marcar como não lido" onClick={onUnread}>
             <MailOpen className="size-3.5" />
           </Button>
@@ -328,23 +351,36 @@ function Reader({ pasta, uid, me, onCompose, onDelete, onUnread, onRead }: { pas
             <span className="font-medium">{m.from ? full(m.from) : '(sem remetente)'}</span>
             <span className="ml-auto shrink-0 text-muted-foreground">{m.date && new Date(m.date).toLocaleString('pt-BR', { dateStyle: 'medium', timeStyle: 'short' })}</span>
           </div>
-          {m.to.length > 0 && <span className="text-muted-foreground">Para: {m.to.map(full).join(', ')}</span>}
-          {m.cc.length > 0 && <span className="text-muted-foreground">Cc: {m.cc.map(full).join(', ')}</span>}
+          {people ? (
+            <>
+              {m.to.length > 0 && <span className="text-muted-foreground">Para: {m.to.map(full).join(', ')}</span>}
+              {m.cc.length > 0 && <span className="text-muted-foreground">Cc: {m.cc.map(full).join(', ')}</span>}
+              <button className="flex items-center gap-1 self-start text-muted-foreground hover:text-foreground" onClick={() => setPeople(false)}>
+                <ChevronUp className="size-3.5" />
+                Recolher
+              </button>
+            </>
+          ) : (
+            (m.to.length > 0 || m.cc.length > 0) && (
+              <button className="flex min-w-0 items-center gap-1 self-start text-left text-muted-foreground hover:text-foreground" title="Ver todos os destinatários" onClick={() => setPeople(true)}>
+                <span className="truncate">{recipients(m.to, m.cc)}</span>
+                <ChevronDown className="size-3.5 shrink-0" />
+              </button>
+            )
+          )}
         </div>
         {m.attachments.length > 0 && (
           <div className="mt-4 flex flex-wrap gap-2">
             {m.attachments.map((a) => (
-              <a
+              <button
                 key={a.index}
-                href={`/api/email/mensagens/${uid}/anexos/${a.index}?${q}`}
-                target="_blank"
-                rel="noreferrer"
+                onClick={() => setViewing({ fileName: a.fileName, contentType: a.contentType, src: `/api/email/mensagens/${uid}/anexos/${a.index}?${q}`, description: size(a.size) })}
                 className="flex items-center gap-1.5 rounded-full bg-surface-2 px-3 py-1 text-[12.5px] hover:bg-muted"
               >
                 <Paperclip className="size-3 text-muted-foreground" />
                 {a.fileName}
                 <span className="text-muted-foreground">{size(a.size)}</span>
-              </a>
+              </button>
             ))}
           </div>
         )}
@@ -356,6 +392,7 @@ function Reader({ pasta, uid, me, onCompose, onDelete, onUnread, onRead }: { pas
           )}
         </div>
       </div>
+      <AttachmentViewer file={viewing} converts onClose={() => setViewing(null)} />
     </article>
   )
 }
