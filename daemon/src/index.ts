@@ -233,6 +233,7 @@ app.post<{ Body: EmailOutgoing }>('/api/email/enviar', { bodyLimit: 40 * 1024 * 
   await email.sendMessage(req.user, req.body)
   return { ok: true }
 })
+app.post<{ Body: { pasta: string; uid: number; history?: email.EmailChatTurn[]; question?: string } }>('/api/email/ia', async (req) => email.askEmail(req.user, req.body))
 app.post<{ Body: { hint?: string; subject?: string; reply?: EmailRef; forward?: EmailRef } }>('/api/email/rascunho', async (req) => email.draftEmail(req.user, req.body ?? {}))
 
 app.get('/api/tutoriais', async () => tutorials.listTutorials())

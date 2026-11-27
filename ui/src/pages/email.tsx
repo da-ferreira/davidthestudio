@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import {
-  Archive, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ExternalLink, File, Folder, Forward, Inbox, Loader2, Mail, MailOpen, Maximize2, Minimize2, Paperclip, PenSquare, RefreshCw, Reply, ReplyAll, Search, Send, ShieldAlert, Star, Trash2,
+  Archive, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ExternalLink, File, Folder, Forward, Inbox, Loader2, Mail, MailOpen, Maximize2, Minimize2, Paperclip, PenSquare, RefreshCw, Reply, ReplyAll, Search, Send, ShieldAlert, Sparkles, Star, Trash2,
 } from 'lucide-react'
 import type { EmailAddress, EmailFolder, EmailMessage, EmailPage, EmailStatus, EmailSummary } from '@studio/shared'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Textarea } from '@/components/ui/textarea'
+import { Markdown } from '@/components/markdown'
 import { Topbar } from '@/components/topbar'
 import { EmailCompose, type ComposeStart } from '@/components/email-compose'
 import { AttachmentViewer, type ViewedFile } from '@/components/attachment-viewer'
@@ -48,6 +51,14 @@ export function Email() {
   const [loading, setLoading] = useState(false)
   const [open, setOpen] = useState<number | null>(null)
   const [wide, setWide] = useState(false)
+
+  // Esc recolhe o e-mail expandido; com um modal aberto (anexo, escrever), o Esc é dele.
+  useEffect(() => {
+    if (!wide) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('[role="dialog"]') && setWide(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [wide])
   const [error, setError] = useState<string | null>(null)
   const [compose, setCompose] = useState<ComposeStart | null>(null)
   const [params, setParams] = useSearchParams()
@@ -273,6 +284,7 @@ function Reader({ pasta, uid, me, wide, onWide, onCompose, onDelete, onUnread, o
   const [error, setError] = useState<string | null>(null)
   const [viewing, setViewing] = useState<ViewedFile | null>(null)
   const [people, setPeople] = useState(false)
+  const [tab, setTab] = useState<'email' | 'ia'>('email')
   const frame = useRef<HTMLIFrameElement>(null)
   const q = `pasta=${encodeURIComponent(pasta)}`
 
@@ -333,7 +345,7 @@ function Reader({ pasta, uid, me, wide, onWide, onCompose, onDelete, onUnread, o
               </a>
             </Button>
           )}
-          <Button size="icon" variant="ghost" className="size-8" title={wide ? 'Mostrar a lista' : 'Expandir o e-mail'} onClick={onWide}>
+          <Button size="icon" variant="ghost" className="size-8" title={wide ? 'Mostrar a lista (Esc)' : 'Expandir o e-mail'} onClick={onWide}>
             {wide ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
           </Button>
           <Button size="icon" variant="ghost" className="size-8" title="Marcar como não lido" onClick={onUnread}>
@@ -369,6 +381,19 @@ function Reader({ pasta, uid, me, wide, onWide, onCompose, onDelete, onUnread, o
             )
           )}
         </div>
+        <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)} className="mt-4">
+          <TabsList>
+            <TabsTrigger value="email">E-mail</TabsTrigger>
+            <TabsTrigger value="ia">
+              <Sparkles className="size-3.5" />
+              Resumo com IA
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+        {tab === 'ia' ? (
+          <EmailChat pasta={pasta} uid={uid} />
+        ) : (
+          <>
         {m.attachments.length > 0 && (
           <div className="mt-4 flex flex-wrap gap-2">
             {m.attachments.map((a) => (
@@ -391,8 +416,108 @@ function Reader({ pasta, uid, me, wide, onWide, onCompose, onDelete, onUnread, o
             <div className="text-[14px] break-words whitespace-pre-wrap">{m.text}</div>
           )}
         </div>
+          </>
+        )}
       </div>
       <AttachmentViewer file={viewing} converts onClose={() => setViewing(null)} />
     </article>
+  )
+}
+
+type Turn = { role: 'eu' | 'ia'; text: string }
+// A conversa de cada e-mail fica guardada enquanto o app está aberto: voltar à aba não gera tudo de novo.
+const chats = new Map<string, Turn[]>()
+
+function EmailChat({ pasta, uid }: { pasta: string; uid: number }) {
+  const key = `${pasta}/${uid}`
+  const [turns, setTurns] = useState<Turn[]>(() => chats.get(key) ?? [])
+  const [question, setQuestion] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const end = useRef<HTMLDivElement>(null)
+
+  const ask = useCallback(
+    async (history: Turn[], q?: string) => {
+      const shown = q ? [...history, { role: 'eu' as const, text: q }] : history
+      setTurns(shown)
+      setBusy(true)
+      setError(null)
+      try {
+        const r = await api<{ text: string }>('/email/ia', { method: 'POST', body: { pasta, uid, history, question: q } })
+        const next = [...shown, { role: 'ia' as const, text: r.text }]
+        chats.set(key, next)
+        setTurns(next)
+      } catch (e) {
+        setError(e instanceof ApiError ? e.message : 'Falhou')
+      } finally {
+        setBusy(false)
+      }
+    },
+    [pasta, uid, key],
+  )
+
+  useEffect(() => {
+    if (!chats.has(key)) ask([])
+  }, [key, ask])
+
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' })
+  }, [turns, busy])
+
+  const send = () => {
+    const q = question.trim()
+    if (!q || busy) return
+    setQuestion('')
+    ask(turns, q)
+  }
+
+  return (
+    <div className="mt-5 flex flex-col gap-4">
+      {turns.map((t, i) =>
+        t.role === 'eu' ? (
+          <div key={i} className="max-w-[80%] self-end rounded-2xl bg-surface-2 px-3.5 py-2 text-[14px] whitespace-pre-wrap">
+            {t.text}
+          </div>
+        ) : (
+          <Markdown key={i} text={t.text} className="text-[14px]" />
+        ),
+      )}
+      {busy && (
+        <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
+          <Loader2 className="size-3.5 animate-spin" />
+          {turns.length ? 'Pensando…' : 'Lendo o e-mail inteiro…'}
+        </div>
+      )}
+      {error && (
+        <div className="flex items-center gap-3 rounded-[10px] bg-danger-soft px-3 py-2 text-[13px] text-danger">
+          {error}
+          {!turns.length && (
+            <button className="underline underline-offset-2" onClick={() => ask([])}>
+              Tentar de novo
+            </button>
+          )}
+        </div>
+      )}
+      <div ref={end} className="sticky bottom-0 -mx-1 bg-background px-1 pt-2 pb-1">
+        <div className="flex items-end gap-2">
+          <Textarea
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault()
+                send()
+              }
+            }}
+            placeholder="Pergunte sobre este e-mail (Enter envia)"
+            className="max-h-40 min-h-10 resize-none"
+            rows={1}
+          />
+          <Button onClick={send} disabled={busy || !question.trim()}>
+            Perguntar
+          </Button>
+        </div>
+      </div>
+    </div>
   )
 }

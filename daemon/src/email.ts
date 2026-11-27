@@ -541,3 +541,38 @@ export async function markSeen(user: Owner, externalIds: string[]) {
     if (uids.length) await c.messageFlagsAdd(uids.join(','), ['\\Seen'], { uid: true })
   })
 }
+
+// --- Resumo e conversa sobre um e-mail ---
+
+export type EmailChatTurn = { role: 'eu' | 'ia'; text: string }
+
+const ASK_INSTRUCTIONS = [
+  'Você ajuda a entender e-mails longos, quase sempre com várias respostas citadas umas dentro das outras.',
+  'Responda em português do Brasil, em markdown curto. Use só o que está no e-mail; se algo não estiver lá, diga que não está.',
+  'Ao citar quem disse algo, use o nome da pessoa. Datas e números exatamente como no e-mail.',
+].join('\n')
+
+const SUMMARY = [
+  'Resuma o e-mail e a conversa citada nele, do mais recente para o mais antigo quando a ordem importar. Formato:',
+  '**Em uma frase:** o assunto e onde a conversa está agora.',
+  '**Pontos principais:** até 6 itens.',
+  '**O que pedem de quem recebeu:** pedidos, perguntas em aberto e prazos dirigidos a quem lê (ou "Nada direto").',
+  '**Quem está envolvido:** pessoas e empresas, com o papel de cada uma quando der para saber.',
+].join('\n')
+
+export async function askEmail(user: User, input: { pasta: string; uid: number; history?: EmailChatTurn[]; question?: string }) {
+  const o = await inFolder(user, input.pasta, async (c) => (await fetchParsed(c, input.uid)).parsed)
+  const question = input.question?.trim()
+  const parts = [
+    `Quem lê: ${user.name} <${conf(user).address}>`,
+    `E-mail de ${who(o.from?.value[0] ? one(o.from.value[0]) : null)}, ${when(o.date)}`,
+    `Para: ${list(o.to).map(who).join(', ')}`,
+    list(o.cc).length ? `Cc: ${list(o.cc).map(who).join(', ')}` : '',
+    `Assunto: ${o.subject ?? ''}`,
+    o.attachments.length ? `Anexos: ${o.attachments.map((a) => a.filename || 'sem nome').join(', ')}` : '',
+    `Corpo (com as mensagens anteriores citadas):\n${(o.text ?? '').slice(0, 120_000)}`,
+    ...(input.history ?? []).map((t) => `${t.role === 'eu' ? 'Pergunta' : 'Sua resposta'}: ${t.text}`),
+    question ? `Pergunta: ${question}` : SUMMARY,
+  ]
+  return { text: await draftWithClaude(user, `email-ia-${user.id}`, parts.filter(Boolean).join('\n\n'), ASK_INSTRUCTIONS) }
+}
