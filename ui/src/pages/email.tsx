@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import {
-  Archive, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ExternalLink, File, Folder, Forward, Inbox, Loader2, Mail, MailOpen, Maximize2, Minimize2, Paperclip, PenSquare, RefreshCw, Reply, ReplyAll, Search, Send, ShieldAlert, Sparkles, Star, Trash2,
+  Archive, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, ExternalLink, File, Folder, Forward, Inbox, Loader2, Mail, MailOpen, MapPin, Maximize2, Minimize2, Paperclip, PenSquare, RefreshCw, Reply, ReplyAll, Search, Send, ShieldAlert, Sparkles, Star, Trash2, Users, Video,
 } from 'lucide-react'
 import type { EmailAddress, EmailFolder, EmailMessage, EmailPage, EmailStatus, EmailSummary } from '@studio/shared'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { Markdown } from '@/components/markdown'
@@ -52,13 +53,19 @@ export function Email() {
   const [open, setOpen] = useState<number | null>(null)
   const [wide, setWide] = useState(false)
 
-  // Esc recolhe o e-mail expandido; com um modal aberto (anexo, escrever), o Esc é dele.
+  // Esc recolhe o e-mail expandido e, depois, fecha o e-mail. Com um modal aberto (anexo, escrever) ou digitando, o Esc é dele.
   useEffect(() => {
-    if (!wide) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('[role="dialog"]') && setWide(false)
+    if (open === null) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.querySelector('[role="dialog"]')) return
+      const t = e.target as HTMLElement | null
+      if (t?.closest('input, textarea, [contenteditable="true"]')) return t.blur()
+      if (wide) setWide(false)
+      else setOpen(null)
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [wide])
+  }, [wide, open])
   const [error, setError] = useState<string | null>(null)
   const [compose, setCompose] = useState<ComposeStart | null>(null)
   const [params, setParams] = useSearchParams()
@@ -299,6 +306,8 @@ function Reader({ pasta, uid, me, wide, onWide, onCompose, onDelete, onUnread, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid, q])
 
+  const dark = useSyncExternalStore(watchTheme, () => document.documentElement.classList.contains('dark'))
+
   // O HTML do e-mail roda isolado (sem script); a altura acompanha o conteúdo.
   const fit = () => {
     const doc = frame.current?.contentDocument
@@ -318,8 +327,9 @@ function Reader({ pasta, uid, me, wide, onWide, onCompose, onDelete, onUnread, o
   }
   const forward = () => onCompose({ mode: 'encaminhar', subject: prefixed('Enc', m.subject), ref })
 
+  // No modo escuro o e-mail é invertido inteiro (cores do remetente viram tons escuros) e as imagens voltam ao normal.
   const srcDoc = m.html
-    ? `<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>body{margin:0;font-family:Inter,system-ui,sans-serif;font-size:14px;color:#0a0a0a;overflow-wrap:anywhere}img{max-width:100%;height:auto}</style></head><body>${m.html}</body></html>`
+    ? `<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>body{margin:0;font-family:Inter,system-ui,sans-serif;font-size:14px;color:#0a0a0a;overflow-wrap:anywhere}img{max-width:100%;height:auto}${dark ? 'img,video,picture,svg,[style*="background-image"]{filter:invert(1) hue-rotate(180deg)}' : ''}</style></head><body>${m.html}</body></html>`
     : null
 
   return (
@@ -360,13 +370,13 @@ function Reader({ pasta, uid, me, wide, onWide, onCompose, onDelete, onUnread, o
         <h2 className="text-[20px] font-medium tracking-[-0.015em]">{m.subject || '(sem assunto)'}</h2>
         <div className="mt-3 flex flex-col gap-0.5 text-[13px]">
           <div className="flex gap-2">
-            <span className="font-medium">{m.from ? full(m.from) : '(sem remetente)'}</span>
+            <span className="min-w-0 font-medium break-words">{m.from ? full(m.from) : '(sem remetente)'}</span>
             <span className="ml-auto shrink-0 text-muted-foreground">{m.date && new Date(m.date).toLocaleString('pt-BR', { dateStyle: 'medium', timeStyle: 'short' })}</span>
           </div>
           {people ? (
             <>
-              {m.to.length > 0 && <span className="text-muted-foreground">Para: {m.to.map(full).join(', ')}</span>}
-              {m.cc.length > 0 && <span className="text-muted-foreground">Cc: {m.cc.map(full).join(', ')}</span>}
+              {m.to.length > 0 && <span className="break-words text-muted-foreground">Para: {m.to.map(full).join(', ')}</span>}
+              {m.cc.length > 0 && <span className="break-words text-muted-foreground">Cc: {m.cc.map(full).join(', ')}</span>}
               <button className="flex items-center gap-1 self-start text-muted-foreground hover:text-foreground" onClick={() => setPeople(false)}>
                 <ChevronUp className="size-3.5" />
                 Recolher
@@ -374,7 +384,7 @@ function Reader({ pasta, uid, me, wide, onWide, onCompose, onDelete, onUnread, o
             </>
           ) : (
             (m.to.length > 0 || m.cc.length > 0) && (
-              <button className="flex min-w-0 items-center gap-1 self-start text-left text-muted-foreground hover:text-foreground" title="Ver todos os destinatários" onClick={() => setPeople(true)}>
+              <button className="flex max-w-full min-w-0 items-center gap-1 self-start text-left text-muted-foreground hover:text-foreground" title="Ver todos os destinatários" onClick={() => setPeople(true)}>
                 <span className="truncate">{recipients(m.to, m.cc)}</span>
                 <ChevronDown className="size-3.5 shrink-0" />
               </button>
@@ -394,6 +404,7 @@ function Reader({ pasta, uid, me, wide, onWide, onCompose, onDelete, onUnread, o
           <EmailChat pasta={pasta} uid={uid} />
         ) : (
           <>
+        {m.invite && <InviteCard invite={m.invite} ics={`/api/email/mensagens/${uid}/anexos/${m.invite.index}?${q}&baixar=1`} />}
         {m.attachments.length > 0 && (
           <div className="mt-4 flex flex-wrap gap-2">
             {m.attachments.map((a) => (
@@ -411,7 +422,7 @@ function Reader({ pasta, uid, me, wide, onWide, onCompose, onDelete, onUnread, o
         )}
         <div className="mt-5 border-t border-line pt-5">
           {srcDoc ? (
-            <iframe ref={frame} title="Mensagem" srcDoc={srcDoc} sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" onLoad={fit} className="w-full border-0 bg-white" />
+            <iframe ref={frame} title="Mensagem" srcDoc={srcDoc} sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" onLoad={fit} className={cn('w-full border-0', dark ? 'bg-[#f4f4f4] [filter:invert(1)_hue-rotate(180deg)]' : 'bg-white')} />
           ) : (
             <div className="text-[14px] break-words whitespace-pre-wrap">{m.text}</div>
           )}
@@ -422,6 +433,12 @@ function Reader({ pasta, uid, me, wide, onWide, onCompose, onDelete, onUnread, o
       <AttachmentViewer file={viewing} converts onClose={() => setViewing(null)} />
     </article>
   )
+}
+
+function watchTheme(onChange: () => void) {
+  const o = new MutationObserver(onChange)
+  o.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+  return () => o.disconnect()
 }
 
 type Turn = { role: 'eu' | 'ia'; text: string }
@@ -520,6 +537,86 @@ function EmailChat({ pasta, uid }: { pasta: string; uid: number }) {
           />
           <Button onClick={send} disabled={busy || !question.trim()}>
             Perguntar
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+const STATUS: Record<string, string> = { accepted: 'aceitou', declined: 'recusou', tentative: 'talvez' }
+
+function InviteCard({ invite: v, ics }: { invite: NonNullable<EmailMessage['invite']>; ics: string }) {
+  const [all, setAll] = useState(false)
+  const start = new Date(v.start)
+  const end = v.end ? new Date(v.end) : null
+  const cancelled = v.method === 'cancelado'
+  const day = start.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  const hour = (d: Date) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  const time = v.allDay ? 'O dia todo' : `${hour(start)}${end ? ` – ${hour(end)}` : ''}`
+  const people = all ? v.attendees : v.attendees.slice(0, 4)
+  const name = (p: { name: string; address: string }) => p.name || p.address
+  return (
+    <div className="mt-4 flex gap-4 rounded-[12px] border border-line p-4">
+      <div className={cn('flex w-14 shrink-0 flex-col overflow-hidden rounded-[10px] border border-line text-center', cancelled && 'opacity-60')}>
+        <span className={cn('py-0.5 text-[11px] font-medium text-white uppercase', cancelled ? 'bg-[#a3a3a3]' : 'bg-[#e5484d]')}>
+          {start.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '')}
+        </span>
+        <span className="py-1 text-[22px] leading-none font-semibold">{start.getDate()}</span>
+        <span className="pb-1 text-[10.5px] text-muted-foreground">{start.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')}</span>
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5 text-[13px]">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={cn('text-[15px] font-medium', cancelled && 'line-through decoration-muted-foreground')}>{v.title.replace(/^(Cancelado|Canceled|Cancelled):\s*/i, '')}</span>
+          <Badge variant="secondary" className={cn(cancelled ? 'bg-danger-soft text-danger' : 'bg-info-soft text-info')}>
+            {cancelled ? 'Cancelado' : v.method === 'resposta' ? 'Resposta' : 'Convite'}
+          </Badge>
+          {v.recurring && <span className="text-[12px] text-muted-foreground">evento de uma série</span>}
+        </div>
+        <div className="flex items-center gap-2 text-muted-foreground">
+          <Clock className="size-3.5 shrink-0" />
+          <span className="first-letter:uppercase">{day}</span>· {time}
+        </div>
+        {v.location && (
+          <div className="flex items-center gap-2 text-muted-foreground">
+            <MapPin className="size-3.5 shrink-0" />
+            <span className="truncate">{v.location}</span>
+          </div>
+        )}
+        {(v.organizer || v.attendees.length > 0) && (
+          <div className="flex items-start gap-2 text-muted-foreground">
+            <Users className="mt-0.5 size-3.5 shrink-0" />
+            <span className="min-w-0">
+              {v.organizer && <span className="text-foreground">{name(v.organizer)} (organizador)</span>}
+              {people.map((p) => (
+                <span key={p.address}>
+                  {', '}
+                  {name(p)}
+                  {p.status && STATUS[p.status] && <span className="text-[12px]"> · {STATUS[p.status]}</span>}
+                </span>
+              ))}
+              {v.attendees.length > 4 && (
+                <button className="ml-1 text-foreground underline-offset-2 hover:underline" onClick={() => setAll(!all)}>
+                  {all ? 'mostrar menos' : `e mais ${v.attendees.length - 4} pessoas`}
+                </button>
+              )}
+            </span>
+          </div>
+        )}
+        <div className="mt-1.5 flex flex-wrap gap-2">
+          {v.link && !cancelled && (
+            <Button size="sm" asChild>
+              <a href={v.link} target="_blank" rel="noreferrer">
+                <Video className="size-3.5" />
+                Entrar na reunião
+              </a>
+            </Button>
+          )}
+          <Button size="sm" variant="outline" asChild>
+            <a href={ics} download="convite.ics">
+              <CalendarPlus className="size-3.5" />
+              {cancelled ? 'Baixar o cancelamento (.ics)' : 'Adicionar à agenda'}
+            </a>
           </Button>
         </div>
       </div>

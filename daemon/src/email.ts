@@ -6,6 +6,7 @@ import nodemailer from 'nodemailer'
 import MailComposer from 'nodemailer/lib/mail-composer'
 import type { EmailAddress, EmailFolder, EmailMessage, EmailOutgoing, EmailPage, EmailRef, EmailServer, EmailStatus, EmailSummary, User } from '@studio/shared'
 import { run as draftWithClaude } from './comment-draft.ts'
+import { parseInvite } from './ics.ts'
 import { credential, dropCredential, saveCredential } from './connections.ts'
 import { db } from './db.ts'
 import { HttpError } from './http-error.ts'
@@ -273,6 +274,8 @@ export async function getMessage(user: Owner, pasta: string, uid: number | strin
     if (c.mailbox && c.mailbox.path.toUpperCase() === 'INBOX' && notifications.markReadExternal(user.id, 'email', [`${c.mailbox.uidValidity}:${m.uid}`])) notifications.refresh(user.id)
     const { html, used } = inline(parsed)
     const { address, imap: server } = conf(user)
+    const cal = parsed.attachments.findIndex((a) => a.contentType === 'text/calendar' || /\.ics$/i.test(a.filename ?? ''))
+    const invite = cal >= 0 ? parseInvite(parsed.attachments[cal].content.toString('utf8')) : null
     return {
       ...summary(m),
       web: webLink(server.host, address, pasta, m.uid, parsed.messageId),
@@ -282,7 +285,8 @@ export async function getMessage(user: Owner, pasta: string, uid: number | strin
       text: parsed.text ?? '',
       attachments: parsed.attachments
         .map((a, index) => ({ index, fileName: a.filename || `anexo-${index + 1}`, contentType: guessType(a.filename ?? '', a.contentType), size: a.size }))
-        .filter((a) => !used.has(a.index)),
+        .filter((a) => !used.has(a.index) && !(invite && a.index === cal)),
+      invite: invite && { ...invite, index: cal },
     }
   })
 }
@@ -291,7 +295,7 @@ export async function getAttachment(user: Owner, pasta: string, uid: number | st
   return inFolder(user, pasta, async (c) => {
     const a = (await fetchParsed(c, uid)).parsed.attachments[index]
     if (!a) throw new HttpError(404, 'Anexo não encontrado')
-    return { fileName: a.filename || `anexo-${index + 1}`, contentType: guessType(a.filename ?? '', a.contentType), content: a.content }
+    return { fileName: a.filename || (a.contentType === 'text/calendar' ? 'convite.ics' : `anexo-${index + 1}`), contentType: guessType(a.filename ?? '', a.contentType), content: a.content }
   })
 }
 

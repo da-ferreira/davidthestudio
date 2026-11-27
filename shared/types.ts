@@ -167,7 +167,21 @@ export type EmailAttachment = { index: number; fileName: string; contentType: st
 export type EmailMessage = EmailSummary & {
   // A mesma mensagem no webmail do provedor, quando ele tem endereço por mensagem.
   web: { name: string; url: string } | null
-  cc: EmailAddress[]; replyTo: EmailAddress[]; html: string | null; text: string; attachments: EmailAttachment[] }
+  cc: EmailAddress[]; replyTo: EmailAddress[]; html: string | null; text: string; attachments: EmailAttachment[]
+  invite: (EmailInvite & { index: number }) | null }
+// Convite de agenda (anexo text/calendar), já lido do ICS.
+export type EmailInvite = {
+  method: 'convite' | 'cancelado' | 'resposta'
+  title: string
+  start: string
+  end: string | null
+  allDay: boolean
+  location: string | null
+  link: string | null
+  recurring: boolean
+  organizer: { name: string; address: string } | null
+  attendees: { name: string; address: string; status?: string }[]
+}
 export type EmailRef = { pasta: string; uid: number }
 // to, cc e bcc como digitados ("a@x.com, Nome <b@y.com>"). reply/forward: o daemon cita o original e põe os cabeçalhos.
 export type EmailOutgoing = {
