@@ -99,6 +99,8 @@ export type DemandaQuery = {
   q?: string
   ordem?: 'atualizacao' | 'prazo' | 'prioridade' | 'id' | 'criacao'
   pagina?: number
+  // Ignora o cache do daemon (a pessoa recarregou a tela).
+  fresco?: string
 }
 
 export type DemandaPage = { items: Demanda[]; total: number; pageSize: number }

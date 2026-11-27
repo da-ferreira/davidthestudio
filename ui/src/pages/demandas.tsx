@@ -44,6 +44,9 @@ const ORDENS: { id: NonNullable<DemandaQuery['ordem']>; label: string }[] = [
 const ORIGENS: Record<DemandaOrigem, string> = { openproject: 'OpenProject', github: 'GitHub' }
 const ORIGEM_KEY = 'studio.demandas.origem'
 
+// Só a primeira lista depois de recarregar (F5, Ctrl+R, ⌘R) pula o cache do daemon.
+let reloaded = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload'
+
 const FILTER_KEYS = ['escopo', 'situacao', 'status', 'projeto', 'tipo', 'prioridade', 'prazo', 'q', 'ordem'] as const
 
 // Filtro em uso fica destacado para não esquecer que a lista está recortada.
@@ -106,6 +109,17 @@ export function Demandas() {
   const queryKey = new URLSearchParams(query).toString()
   const hasFilters = FILTER_KEYS.some((k) => k !== 'situacao' && k !== 'ordem' && params.get(k))
 
+  // No app do Mac só ⌘R recarrega; F5 e Ctrl+R ficam só nesta tela para não roubar o Ctrl+R do terminal.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'F5' && !(e.ctrlKey && e.key.toLowerCase() === 'r')) return
+      e.preventDefault()
+      location.reload()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   // Não há evento para isso na lista; uma consulta leve a cada 10 s basta.
   const [ativas, setAtivas] = useState<Record<string, string[]>>({})
   useEffect(() => {
@@ -139,7 +153,9 @@ export function Demandas() {
     let stale = false
     setLoading(true)
     setMore(1)
-    api<DemandaPage>(`/demandas?${queryKey}`)
+    const fresco = reloaded
+    reloaded = false
+    api<DemandaPage>(`/demandas?${queryKey}${fresco ? '&fresco=1' : ''}`)
       .then((p) => !stale && (setPage(p), setError(null)))
       .catch((e) => !stale && setError(e instanceof ApiError ? e.message : 'Falhou'))
       .finally(() => !stale && setLoading(false))

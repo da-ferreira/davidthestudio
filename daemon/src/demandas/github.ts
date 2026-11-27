@@ -273,6 +273,7 @@ const PAGE_SIZE = 50
 const isoDay = (d: Date) => d.toLocaleDateString('sv-SE')
 
 export async function listDemandas(user: Owner, q: DemandaQuery): Promise<DemandaPage> {
+  if (q.fresco) forget(user)
   const all = await loadBoards(user)
   const me = viewers.get(user.id)
   const today = isoDay(new Date())
