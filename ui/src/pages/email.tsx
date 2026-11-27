@@ -457,10 +457,6 @@ function EmailChat({ pasta, uid }: { pasta: string; uid: number }) {
   )
 
   useEffect(() => {
-    if (!chats.has(key)) ask([])
-  }, [key, ask])
-
-  useEffect(() => {
     end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' })
   }, [turns, busy])
 
@@ -481,6 +477,15 @@ function EmailChat({ pasta, uid }: { pasta: string; uid: number }) {
         ) : (
           <Markdown key={i} text={t.text} className="text-[14px]" />
         ),
+      )}
+      {!turns.length && !busy && !error && (
+        <div className="flex flex-col items-start gap-3 rounded-[12px] border border-line p-4">
+          <span className="text-[13px] text-muted-foreground">A IA lê o e-mail inteiro, com as respostas citadas, e resume o que importa. Ou pergunte direto aqui embaixo.</span>
+          <Button size="sm" onClick={() => ask([])}>
+            <Sparkles className="size-3.5" />
+            Gerar resumo
+          </Button>
+        </div>
       )}
       {busy && (
         <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
