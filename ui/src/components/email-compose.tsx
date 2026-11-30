@@ -8,7 +8,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { ApiError, api } from '@/lib/api'
 
 // O que abre o formulário: novo, resposta ou encaminhamento, já com destinatários e assunto.
-export type ComposeStart = { mode: 'novo' | 'responder' | 'encaminhar'; to?: string; cc?: string; subject?: string; ref?: EmailRef }
+export type ComposeStart = { conta: string; mode: 'novo' | 'responder' | 'encaminhar'; to?: string; cc?: string; subject?: string; ref?: EmailRef }
 
 const MAX_TOTAL = 25 * 1024 * 1024
 type File64 = EmailOutgoing['files'][number] & { size: number }
@@ -54,7 +54,7 @@ export function EmailCompose({ start, onClose, onSent }: { start: ComposeStart; 
     setBusy('draft')
     setError(null)
     try {
-      const r = await api<{ subject?: string; text: string }>('/email/rascunho', { method: 'POST', body: { hint: text, subject, ...refBody } })
+      const r = await api<{ subject?: string; text: string }>('/email/rascunho', { method: 'POST', body: { conta: start.conta, hint: text, subject, ...refBody } })
       if (r.subject) setSubject(r.subject)
       setText(r.text)
     } catch (e) {
@@ -68,7 +68,7 @@ export function EmailCompose({ start, onClose, onSent }: { start: ComposeStart; 
     setBusy('send')
     setError(null)
     try {
-      await api('/email/enviar', { method: 'POST', body: { to, cc, bcc, subject, text, files: files.map((f) => ({ fileName: f.fileName, contentType: f.contentType, data: f.data })), ...refBody } satisfies EmailOutgoing })
+      await api('/email/enviar', { method: 'POST', body: { conta: start.conta, to, cc, bcc, subject, text, files: files.map((f) => ({ fileName: f.fileName, contentType: f.contentType, data: f.data })), ...refBody } satisfies EmailOutgoing })
       onSent()
       onClose()
     } catch (e) {

@@ -196,30 +196,36 @@ app.get<{ Params: { id: string }; Querystring: { baixar?: string } }>('/api/dema
   return reply.header('cache-control', 'private, max-age=3600').send(Readable.fromWeb(res.body as never))
 })
 
-type Pasta = { Querystring: { pasta: string } }
+type Pasta = { Querystring: { conta?: string; pasta: string } }
+const conta = (req: { user: User; query: unknown }) => email.account(req.user, (req.query as { conta?: string }).conta)
 app.get('/api/me/email', async (req) => email.emailStatus(req.user))
 app.put<{ Body: { address: string; password: string; imap?: EmailServer; smtp?: EmailServer } }>('/api/me/email', async (req) => {
   await email.saveEmail(req.user, req.body ?? {})
   return email.emailStatus(req.user)
 })
-app.delete('/api/me/email', async (req) => {
-  email.removeEmail(req.user)
+app.delete<{ Params: { id: string } }>('/api/me/email/:id', async (req) => {
+  email.removeEmail(req.user, req.params.id)
+  return email.emailStatus(req.user)
+})
+app.post('/api/me/email/microsoft', async (req) => email.startMicrosoft(req.user))
+app.delete('/api/me/email/microsoft', async (req) => {
+  email.cancelMicrosoft(req.user)
   return email.emailStatus(req.user)
 })
 app.get('/api/email/nao-lidos', async (req) => ({ unread: email.inboxUnread(req.user.id) }))
-app.get('/api/email/pastas', async (req) => email.listFolders(req.user))
-app.get<{ Querystring: { pasta: string; pagina?: string; q?: string } }>('/api/email/mensagens', async (req) => email.listMessages(req.user, req.query))
-app.get<Pasta & { Params: { uid: string } }>('/api/email/mensagens/:uid', async (req) => email.getMessage(req.user, req.query.pasta, req.params.uid))
+app.get<{ Querystring: { conta?: string } }>('/api/email/pastas', async (req) => email.listFolders(conta(req)))
+app.get<{ Querystring: { conta?: string; pasta: string; pagina?: string; q?: string } }>('/api/email/mensagens', async (req) => email.listMessages(conta(req), req.query))
+app.get<Pasta & { Params: { uid: string } }>('/api/email/mensagens/:uid', async (req) => email.getMessage(conta(req), req.query.pasta, req.params.uid))
 app.patch<Pasta & { Params: { uid: string }; Body: { seen?: boolean; flagged?: boolean } }>('/api/email/mensagens/:uid', async (req) => {
-  await email.updateMessage(req.user, req.query.pasta, req.params.uid, req.body ?? {})
+  await email.updateMessage(conta(req), req.query.pasta, req.params.uid, req.body ?? {})
   return { ok: true }
 })
 app.delete<Pasta & { Params: { uid: string } }>('/api/email/mensagens/:uid', async (req) => {
-  await email.deleteMessage(req.user, req.query.pasta, req.params.uid)
+  await email.deleteMessage(conta(req), req.query.pasta, req.params.uid)
   return { ok: true }
 })
-app.get<{ Params: { uid: string; index: string }; Querystring: { pasta: string; baixar?: string; previa?: string } }>('/api/email/mensagens/:uid/anexos/:index', async (req, reply) => {
-  const a = await email.getAttachment(req.user, req.query.pasta, req.params.uid, Number(req.params.index))
+app.get<{ Params: { uid: string; index: string }; Querystring: { conta?: string; pasta: string; baixar?: string; previa?: string } }>('/api/email/mensagens/:uid/anexos/:index', async (req, reply) => {
+  const a = await email.getAttachment(conta(req), req.query.pasta, req.params.uid, Number(req.params.index))
   // Word, Excel, PowerPoint e afins: o Quick Look converte para a tela poder mostrar.
   const shown = req.query.previa && !nativelyViewable(a.contentType) ? await quickLook(a.content, a.fileName) : a
   reply.header('content-type', shown.contentType)
@@ -230,11 +236,15 @@ app.get<{ Params: { uid: string; index: string }; Querystring: { pasta: string; 
   return reply.header('cache-control', 'private, max-age=3600').send(shown.content)
 })
 app.post<{ Body: EmailOutgoing }>('/api/email/enviar', { bodyLimit: 40 * 1024 * 1024 }, async (req) => {
-  await email.sendMessage(req.user, req.body)
+  await email.sendMessage(req.user, email.account(req.user, req.body?.conta), req.body)
   return { ok: true }
 })
-app.post<{ Body: { pasta: string; uid: number; history?: email.EmailChatTurn[]; question?: string } }>('/api/email/ia', async (req) => email.askEmail(req.user, req.body))
-app.post<{ Body: { hint?: string; subject?: string; reply?: EmailRef; forward?: EmailRef } }>('/api/email/rascunho', async (req) => email.draftEmail(req.user, req.body ?? {}))
+app.post<{ Body: { conta?: string; pasta: string; uid: number; history?: email.EmailChatTurn[]; question?: string } }>('/api/email/ia', async (req) =>
+  email.askEmail(req.user, email.account(req.user, req.body?.conta), req.body),
+)
+app.post<{ Body: { conta?: string; hint?: string; subject?: string; reply?: EmailRef; forward?: EmailRef } }>('/api/email/rascunho', async (req) =>
+  email.draftEmail(req.user, email.account(req.user, req.body?.conta), req.body ?? {}),
+)
 
 app.get('/api/tutoriais', async () => tutorials.listTutorials())
 app.post<{ Body: NewTutorial }>('/api/tutoriais', async (req) => tutorials.createTutorial(req.body ?? {}, req.user))

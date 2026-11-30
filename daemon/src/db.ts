@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -167,7 +168,25 @@ db.exec(`
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     PRIMARY KEY (workspace_id, demanda_id)
   );
+  CREATE TABLE IF NOT EXISTS email_accounts (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id),
+    address TEXT NOT NULL,
+    secret TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (user_id, address)
+  );
 `)
+
+// Antes havia um e-mail por pessoa, em credentials; os avisos dele ganham o id da conta na frente.
+db.transaction(() => {
+  for (const r of db.prepare("SELECT user_id, secret, account FROM credentials WHERE kind = 'email'").all() as { user_id: string; secret: string; account: string }[]) {
+    const id = crypto.randomBytes(4).toString('hex')
+    db.prepare('INSERT INTO email_accounts (id, user_id, address, secret) VALUES (?, ?, ?, ?)').run(id, r.user_id, r.account, r.secret)
+    db.prepare("UPDATE notifications SET external_id = ? || ':' || external_id WHERE user_id = ? AND source = 'email' AND external_id IS NOT NULL").run(id, r.user_id)
+  }
+  db.prepare("DELETE FROM credentials WHERE kind = 'email'").run()
+})()
 
 // Colunas acrescentadas depois da criação da tabela.
 const ticketCols = (db.prepare('PRAGMA table_info(tickets)').all() as { name: string }[]).map((c) => c.name)

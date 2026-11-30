@@ -50,11 +50,12 @@ export function notify(userId: string, n: NewNotification): boolean {
 export const refresh = (userId: string) => emit(userId, { kind: 'notifications' })
 
 // Lidas na origem: marca aqui também as que não estão mais entre as não lidas de lá.
-export function syncRead(userId: string, source: StudioNotification['source'], unreadExternalIds: string[]): boolean {
+// prefix: só os ids que começam com ele (uma das contas de e-mail).
+export function syncRead(userId: string, source: StudioNotification['source'], unreadExternalIds: string[], prefix = ''): boolean {
   const keep = unreadExternalIds.length ? `AND external_id NOT IN (${unreadExternalIds.map(() => '?').join(',')})` : ''
   const { changes } = db
-    .prepare(`UPDATE notifications SET read_at = ? WHERE user_id = ? AND source = ? AND read_at IS NULL AND external_id IS NOT NULL ${keep}`)
-    .run(new Date().toISOString(), userId, source, ...unreadExternalIds)
+    .prepare(`UPDATE notifications SET read_at = ? WHERE user_id = ? AND source = ? AND read_at IS NULL AND external_id IS NOT NULL AND substr(external_id, 1, ?) = ? ${keep}`)
+    .run(new Date().toISOString(), userId, source, prefix.length, prefix, ...unreadExternalIds)
   return changes > 0
 }
 
@@ -95,4 +96,5 @@ export function markReadExternal(userId: string, source: StudioNotification['sou
   return changes > 0
 }
 
-export const hasAny = (userId: string, source: StudioNotification['source']) => !!db.prepare('SELECT 1 FROM notifications WHERE user_id = ? AND source = ? LIMIT 1').get(userId, source)
+export const hasAny = (userId: string, source: StudioNotification['source'], prefix = '') =>
+  !!db.prepare('SELECT 1 FROM notifications WHERE user_id = ? AND source = ? AND substr(external_id, 1, ?) = ? LIMIT 1').get(userId, source, prefix.length, prefix)

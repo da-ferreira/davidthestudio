@@ -156,8 +156,12 @@ export type DemandaCreateOptions = { kanbans: { id: string; name: string; repos:
 export type NewDemanda = { kanban: string; repo: string | null; subject: string; description: string; status?: string; priority?: string }
 
 // E-mail por IMAP (ler) e SMTP (enviar); os servidores saem do MX do domínio quando não vêm informados.
+// Cada pessoa pode ter várias contas; as chamadas de /api/email dizem qual pelo id ("conta").
 export type EmailServer = { host: string; port: number }
-export type EmailStatus = { connected: boolean; address: string | null; imap: EmailServer | null; smtp: EmailServer | null }
+// senha: IMAP/SMTP com senha. microsoft: Microsoft 365, que só aceita login pela conta Microsoft.
+export type EmailAccount = { id: string; address: string; login: 'senha' | 'microsoft'; imap: EmailServer; smtp: EmailServer; unread: number }
+export type MicrosoftLogin = { waiting: boolean; error: string | null; warning: string | null }
+export type EmailStatus = { accounts: EmailAccount[]; microsoft: { available: boolean; login: MicrosoftLogin | null } }
 export type EmailFolder = { path: string; name: string; special: 'inbox' | 'drafts' | 'sent' | 'junk' | 'trash' | 'archive' | null; unread: number; total: number }
 export type EmailAddress = { name: string; address: string }
 export type EmailSummary = { uid: number; from: EmailAddress | null; to: EmailAddress[]; subject: string; date: string; seen: boolean; flagged: boolean; answered: boolean; hasAttachments: boolean }
@@ -185,6 +189,7 @@ export type EmailInvite = {
 export type EmailRef = { pasta: string; uid: number }
 // to, cc e bcc como digitados ("a@x.com, Nome <b@y.com>"). reply/forward: o daemon cita o original e põe os cabeçalhos.
 export type EmailOutgoing = {
+  conta: string
   to: string
   cc: string
   bcc: string

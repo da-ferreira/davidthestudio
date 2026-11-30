@@ -236,72 +236,128 @@ function OpenProjectCard() {
 
 function EmailCard() {
   const [status, setStatus] = useState<EmailStatus | null>(null)
+  const [adding, setAdding] = useState(false)
   const [address, setAddress] = useState('')
   const [password, setPassword] = useState('')
   const [advanced, setAdvanced] = useState(false)
   const [imap, setImap] = useState({ host: '', port: '993' })
   const [smtp, setSmtp] = useState({ host: '', port: '465' })
-  const load = () => api<EmailStatus>('/me/email').then(setStatus)
+  const [notice, setNotice] = useState<string | null>(null)
+  const load = () =>
+    api<EmailStatus>('/me/email').then((s) => {
+      setStatus(s)
+      const login = s.microsoft.login
+      if (login && !login.waiting) setNotice(login.error ?? login.warning)
+    })
   const { busy, error, act } = useAct(load)
   useEffect(() => {
     load()
   }, [])
+  const waiting = !!status?.microsoft.login?.waiting
+  // Enquanto o login da Microsoft acontece no navegador, confere de tempos em tempos se voltou.
+  useEffect(() => {
+    if (!waiting) return
+    const t = setInterval(load, 2000)
+    return () => clearInterval(t)
+  }, [waiting])
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const server = (s: { host: string; port: string }) => (advanced && s.host.trim() ? { host: s.host.trim(), port: Number(s.port) } : undefined)
-    act(() => api('/me/email', { method: 'PUT', body: { address, password, imap: server(imap), smtp: server(smtp) } }).then(() => setPassword('')))
+    act(() =>
+      api('/me/email', { method: 'PUT', body: { address, password, imap: server(imap), smtp: server(smtp) } }).then(() => {
+        setPassword('')
+        setAddress('')
+        setAdding(false)
+      }),
+    )
+  }
+  const microsoft = () => {
+    setNotice(null)
+    act(() => api<{ url: string }>('/me/email/microsoft', { method: 'POST' }).then(({ url }) => window.open(url, '_blank')))
   }
 
   if (!status) return null
+  const { accounts } = status
+  const showForm = adding || !accounts.length
   return (
     <Section
       title="E-mail"
-      badge={status.connected ? <Connected text={`Conectado · ${status.address}`} /> : <Disconnected />}
+      badge={accounts.length ? <Connected text={accounts.length === 1 ? 'Conectado' : `${accounts.length} contas`} /> : <Disconnected />}
       action={
-        status.connected && (
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => act(() => api('/me/email', { method: 'DELETE' }))}>
-            Desconectar
-          </Button>
-        )
+        <div className="flex gap-2">
+          {status.microsoft.available && (
+            <Button size="sm" variant="outline" disabled={busy || waiting} onClick={microsoft}>
+              Entrar com Microsoft
+            </Button>
+          )}
+          {accounts.length > 0 && !adding && (
+            <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
+              Adicionar e-mail
+            </Button>
+          )}
+        </div>
       }
     >
-      <span className="text-[13px] text-muted-foreground">
-        {status.connected ? (
-          <>
-            Lendo de <span className="font-mono text-foreground">{status.imap?.host}:{status.imap?.port}</span> e enviando por{' '}
-            <span className="font-mono text-foreground">{status.smtp?.host}:{status.smtp?.port}</span>.
-          </>
-        ) : (
-          'Qualquer e-mail com IMAP e SMTP (Locaweb, Gmail, Outlook…). Os servidores são descobertos pelo domínio.'
-        )}
-      </span>
-      {!status.connected && (
-        <form onSubmit={submit} className="flex flex-col gap-2">
-          <Input type="email" name="email" autoComplete="off" placeholder="voce@empresa.com.br" value={address} onChange={(e) => setAddress(e.target.value)} />
-          <div className="flex gap-2">
-            <Input type="password" autoComplete="new-password" placeholder="Senha (no Gmail e Outlook, uma senha de app)" value={password} onChange={(e) => setPassword(e.target.value)} />
-            <Button type="submit" size="sm" variant="outline" className="h-9" disabled={busy || !address.trim() || !password}>
-              {busy ? 'Testando…' : 'Conectar'}
-            </Button>
+      {accounts.map((a) => (
+        <div key={a.id} className="flex items-center gap-3 text-[13px]">
+          <div className="flex min-w-0 flex-col">
+            <span className="font-medium">{a.address}</span>
+            <span className="text-muted-foreground">
+              {a.login === 'microsoft' ? 'Conta Microsoft · ' : ''}
+              <span className="font-mono">{a.imap.host}</span> e <span className="font-mono">{a.smtp.host}</span>
+            </span>
           </div>
-          <button type="button" className="self-start text-[13px] text-muted-foreground underline underline-offset-2 hover:text-foreground" onClick={() => setAdvanced(!advanced)}>
-            {advanced ? 'Descobrir servidores sozinho' : 'Informar servidores'}
+          <Button size="sm" variant="outline" className="ml-auto" disabled={busy} onClick={() => act(() => api(`/me/email/${a.id}`, { method: 'DELETE' }))}>
+            Desconectar
+          </Button>
+        </div>
+      ))}
+      {waiting && (
+        <div className="flex items-center gap-3 text-[13px] text-muted-foreground">
+          Termine o login da Microsoft no navegador…
+          <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => act(() => api('/me/email/microsoft', { method: 'DELETE' }))}>
+            Cancelar
           </button>
-          {advanced &&
-            ([
-              ['IMAP (leitura)', imap, setImap],
-              ['SMTP (envio)', smtp, setSmtp],
-            ] as const).map(([label, v, set]) => (
-              <div key={label} className="flex items-center gap-2">
-                <span className="w-28 shrink-0 text-[13px] text-muted-foreground">{label}</span>
-                <Input placeholder="servidor" value={v.host} onChange={(e) => set({ ...v, host: e.target.value })} className="font-mono" />
-                <Input placeholder="porta" value={v.port} onChange={(e) => set({ ...v, port: e.target.value })} className="w-24 font-mono" />
-              </div>
-            ))}
-        </form>
+        </div>
       )}
-      <ErrorText text={error} />
+      {showForm && (
+        <>
+          <span className="text-[13px] text-muted-foreground">
+            Qualquer e-mail com IMAP e SMTP (Locaweb, Gmail…). Os servidores são descobertos pelo domínio.
+            {status.microsoft.available && ' Para Outlook do Microsoft 365, use "Entrar com Microsoft".'}
+          </span>
+          <form onSubmit={submit} className="flex flex-col gap-2">
+            <Input type="email" name="email" autoComplete="off" placeholder="voce@empresa.com.br" value={address} onChange={(e) => setAddress(e.target.value)} />
+            <div className="flex gap-2">
+              <Input type="password" autoComplete="new-password" placeholder="Senha (no Gmail, uma senha de app)" value={password} onChange={(e) => setPassword(e.target.value)} />
+              <Button type="submit" size="sm" variant="outline" className="h-9" disabled={busy || !address.trim() || !password}>
+                {busy ? 'Testando…' : 'Conectar'}
+              </Button>
+              {adding && (
+                <Button type="button" size="sm" variant="ghost" className="h-9" onClick={() => setAdding(false)}>
+                  Cancelar
+                </Button>
+              )}
+            </div>
+            <button type="button" className="self-start text-[13px] text-muted-foreground underline underline-offset-2 hover:text-foreground" onClick={() => setAdvanced(!advanced)}>
+              {advanced ? 'Descobrir servidores sozinho' : 'Informar servidores'}
+            </button>
+            {advanced &&
+              ([
+                ['IMAP (leitura)', imap, setImap],
+                ['SMTP (envio)', smtp, setSmtp],
+              ] as const).map(([label, v, set]) => (
+                <div key={label} className="flex items-center gap-2">
+                  <span className="w-28 shrink-0 text-[13px] text-muted-foreground">{label}</span>
+                  <Input placeholder="servidor" value={v.host} onChange={(e) => set({ ...v, host: e.target.value })} className="font-mono" />
+                  <Input placeholder="porta" value={v.port} onChange={(e) => set({ ...v, port: e.target.value })} className="w-24 font-mono" />
+                </div>
+              ))}
+          </form>
+        </>
+      )}
+      <ErrorText text={error ?? notice} />
     </Section>
   )
 }

@@ -43,6 +43,7 @@ const prefixed = (prefix: string, subject: string) => (new RegExp(`^${prefix}:`,
 
 export function Email() {
   const [status, setStatus] = useState<EmailStatus | null>(null)
+  const [conta, setConta] = useState<string | null>(null)
   const [folders, setFolders] = useState<EmailFolder[]>([])
   const [pasta, setPasta] = useState('INBOX')
   const [page, setPage] = useState(1)
@@ -74,6 +75,7 @@ export function Email() {
   useEffect(() => {
     const uid = Number(params.get('uid'))
     if (!uid) return
+    if (params.get('conta')) setConta(params.get('conta'))
     setPasta(params.get('pasta') || 'INBOX')
     setPage(1)
     setSearch('')
@@ -83,15 +85,19 @@ export function Email() {
   }, [params, setParams])
 
   useEffect(() => {
-    api<EmailStatus>('/me/email').then(setStatus)
+    api<EmailStatus>('/me/email').then((s) => {
+      setStatus(s)
+      setConta((c) => (c && s.accounts.some((a) => a.id === c) ? c : (s.accounts[0]?.id ?? null)))
+    })
   }, [])
 
-  const loadFolders = useCallback(() => api<EmailFolder[]>('/email/pastas').then(setFolders), [])
+  const loadFolders = useCallback(() => (conta ? api<EmailFolder[]>(`/email/pastas?conta=${conta}`).then(setFolders) : Promise.resolve()), [conta])
 
   const loadList = useCallback(
     (quiet = false) => {
+      if (!conta) return Promise.resolve()
       if (!quiet) setLoading(true)
-      const params = new URLSearchParams({ pasta, pagina: String(page), ...(search && { q: search }) })
+      const params = new URLSearchParams({ conta, pasta, pagina: String(page), ...(search && { q: search }) })
       return api<EmailPage>(`/email/mensagens?${params}`)
         .then((p) => {
           setList(p)
@@ -100,7 +106,7 @@ export function Email() {
         .catch((e) => setError(e instanceof ApiError ? e.message : 'Falhou'))
         .finally(() => setLoading(false))
     },
-    [pasta, page, search],
+    [conta, pasta, page, search],
   )
 
   const refresh = useCallback(
@@ -112,12 +118,12 @@ export function Email() {
   )
 
   useEffect(() => {
-    if (!status?.connected) return
+    if (!conta) return
     refresh()
     // Sem IDLE: olhar de novo a cada 30 s basta para a caixa de entrada.
     const timer = setInterval(() => document.visibilityState === 'visible' && refresh(true), 30_000)
     return () => clearInterval(timer)
-  }, [status?.connected, refresh])
+  }, [conta, refresh])
 
   const choose = (path: string) => {
     setPasta(path)
@@ -129,7 +135,7 @@ export function Email() {
 
   const patch = (uid: number, p: Partial<Pick<EmailSummary, 'seen' | 'flagged'>>) => {
     setList((l) => l && { ...l, items: l.items.map((m) => (m.uid === uid ? { ...m, ...p } : m)) })
-    api(`/email/mensagens/${uid}?pasta=${encodeURIComponent(pasta)}`, { method: 'PATCH', body: p })
+    api(`/email/mensagens/${uid}?conta=${conta}&pasta=${encodeURIComponent(pasta)}`, { method: 'PATCH', body: p })
       .then(() => loadFolders())
       .catch(() => loadList(true))
   }
@@ -137,7 +143,7 @@ export function Email() {
   const remove = (uid: number) => {
     setList((l) => l && { ...l, items: l.items.filter((m) => m.uid !== uid), total: l.total - 1 })
     setOpen(null)
-    api(`/email/mensagens/${uid}?pasta=${encodeURIComponent(pasta)}`, { method: 'DELETE' })
+    api(`/email/mensagens/${uid}?conta=${conta}&pasta=${encodeURIComponent(pasta)}`, { method: 'DELETE' })
       .then(() => refresh(true))
       .catch((e) => {
         setError(e instanceof ApiError ? e.message : 'Falhou')
@@ -145,7 +151,7 @@ export function Email() {
       })
   }
 
-  if (status && !status.connected)
+  if (status && !status.accounts.length)
     return (
       <>
         <Topbar crumbs={['E-mail']} />
@@ -161,13 +167,21 @@ export function Email() {
 
   const pages = list ? Math.max(1, Math.ceil(list.total / list.pageSize)) : 1
   const current = folders.find((f) => f.path === pasta)
+  const account = status?.accounts.find((a) => a.id === conta)
+  const switchTo = (id: string) => {
+    if (id === conta) return
+    setConta(id)
+    setFolders([])
+    setList(null)
+    choose('INBOX')
+  }
 
   return (
     <>
       <Topbar
-        crumbs={['E-mail', status?.address ?? '…']}
+        crumbs={['E-mail', account?.address ?? '…']}
         actions={
-          <Button size="sm" onClick={() => setCompose({ mode: 'novo' })} disabled={!status}>
+          <Button size="sm" onClick={() => conta && setCompose({ conta, mode: 'novo' })} disabled={!conta}>
             <PenSquare className="size-3.5" />
             Escrever
           </Button>
@@ -175,6 +189,22 @@ export function Email() {
       />
       <div className="flex min-h-0 flex-1">
         <nav className={cn('flex w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-line p-2', open && wide && 'hidden')}>
+          {status && status.accounts.length > 1 && (
+            <div className="mb-2 flex flex-col gap-0.5 border-b border-line pb-2">
+              {status.accounts.map((a) => (
+                <button
+                  key={a.id}
+                  onClick={() => switchTo(a.id)}
+                  title={a.address}
+                  className={cn('flex h-8 items-center gap-2 rounded-lg px-2.5 text-left text-[13.5px] hover:bg-surface-2', a.id === conta && 'bg-muted font-medium')}
+                >
+                  <Mail className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="truncate">{a.address}</span>
+                  {a.unread > 0 && <span className="ml-auto text-[12px] text-muted-foreground tabular-nums">{a.unread}</span>}
+                </button>
+              ))}
+            </div>
+          )}
           {folders.map((f) => {
             const Icon = f.special ? ICON[f.special] : Folder
             return (
@@ -263,12 +293,13 @@ export function Email() {
           )}
         </section>
 
-        {open && (
+        {open && conta && (
           <Reader
-            key={`${pasta}/${open}`}
+            key={`${conta}/${pasta}/${open}`}
+            conta={conta}
             pasta={pasta}
             uid={open}
-            me={status?.address ?? ''}
+            me={account?.address ?? ''}
             wide={wide}
             onWide={() => setWide(!wide)}
             onCompose={setCompose}
@@ -286,14 +317,14 @@ export function Email() {
   )
 }
 
-function Reader({ pasta, uid, me, wide, onWide, onCompose, onDelete, onUnread, onRead }: { pasta: string; uid: number; me: string; wide: boolean; onWide: () => void; onCompose: (s: ComposeStart) => void; onDelete: () => void; onUnread: () => void; onRead: () => void }) {
+function Reader({ conta, pasta, uid, me, wide, onWide, onCompose, onDelete, onUnread, onRead }: { conta: string; pasta: string; uid: number; me: string; wide: boolean; onWide: () => void; onCompose: (s: ComposeStart) => void; onDelete: () => void; onUnread: () => void; onRead: () => void }) {
   const [m, setM] = useState<EmailMessage | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [viewing, setViewing] = useState<ViewedFile | null>(null)
   const [people, setPeople] = useState(false)
   const [tab, setTab] = useState<'email' | 'ia'>('email')
   const frame = useRef<HTMLIFrameElement>(null)
-  const q = `pasta=${encodeURIComponent(pasta)}`
+  const q = `conta=${conta}&pasta=${encodeURIComponent(pasta)}`
 
   useEffect(() => {
     api<EmailMessage>(`/email/mensagens/${uid}?${q}`)
@@ -319,13 +350,13 @@ function Reader({ pasta, uid, me, wide, onWide, onCompose, onDelete, onUnread, o
 
   const ref = { pasta, uid }
   const sender = m.replyTo[0] ?? m.from
-  const reply = () => onCompose({ mode: 'responder', to: sender ? full(sender) : '', subject: prefixed('Re', m.subject), ref })
+  const reply = () => onCompose({ conta, mode: 'responder', to: sender ? full(sender) : '', subject: prefixed('Re', m.subject), ref })
   const replyAll = () => {
     const seen = new Set([me.toLowerCase(), sender?.address.toLowerCase()])
     const others = [...m.to, ...m.cc].filter((a) => !seen.has(a.address.toLowerCase()) && seen.add(a.address.toLowerCase()))
-    onCompose({ mode: 'responder', to: sender ? full(sender) : '', cc: others.map(full).join(', '), subject: prefixed('Re', m.subject), ref })
+    onCompose({ conta, mode: 'responder', to: sender ? full(sender) : '', cc: others.map(full).join(', '), subject: prefixed('Re', m.subject), ref })
   }
-  const forward = () => onCompose({ mode: 'encaminhar', subject: prefixed('Enc', m.subject), ref })
+  const forward = () => onCompose({ conta, mode: 'encaminhar', subject: prefixed('Enc', m.subject), ref })
 
   // No modo escuro o e-mail é invertido inteiro (cores do remetente viram tons escuros) e as imagens voltam ao normal.
   const srcDoc = m.html
@@ -401,7 +432,7 @@ function Reader({ pasta, uid, me, wide, onWide, onCompose, onDelete, onUnread, o
           </TabsList>
         </Tabs>
         {tab === 'ia' ? (
-          <EmailChat pasta={pasta} uid={uid} />
+          <EmailChat conta={conta} pasta={pasta} uid={uid} />
         ) : (
           <>
         {m.invite && <InviteCard invite={m.invite} ics={`/api/email/mensagens/${uid}/anexos/${m.invite.index}?${q}&baixar=1`} />}
@@ -445,8 +476,8 @@ type Turn = { role: 'eu' | 'ia'; text: string }
 // A conversa de cada e-mail fica guardada enquanto o app está aberto: voltar à aba não gera tudo de novo.
 const chats = new Map<string, Turn[]>()
 
-function EmailChat({ pasta, uid }: { pasta: string; uid: number }) {
-  const key = `${pasta}/${uid}`
+function EmailChat({ conta, pasta, uid }: { conta: string; pasta: string; uid: number }) {
+  const key = `${conta}/${pasta}/${uid}`
   const [turns, setTurns] = useState<Turn[]>(() => chats.get(key) ?? [])
   const [question, setQuestion] = useState('')
   const [busy, setBusy] = useState(false)
@@ -460,7 +491,7 @@ function EmailChat({ pasta, uid }: { pasta: string; uid: number }) {
       setBusy(true)
       setError(null)
       try {
-        const r = await api<{ text: string }>('/email/ia', { method: 'POST', body: { pasta, uid, history, question: q } })
+        const r = await api<{ text: string }>('/email/ia', { method: 'POST', body: { conta, pasta, uid, history, question: q } })
         const next = [...shown, { role: 'ia' as const, text: r.text }]
         chats.set(key, next)
         setTurns(next)
@@ -470,7 +501,7 @@ function EmailChat({ pasta, uid }: { pasta: string; uid: number }) {
         setBusy(false)
       }
     },
-    [pasta, uid, key],
+    [conta, pasta, uid, key],
   )
 
   useEffect(() => {

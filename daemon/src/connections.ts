@@ -24,7 +24,7 @@ const LOGIN_TIMEOUT_MS = 15 * 60_000
 const INHERITED = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'OPENAI_API_KEY', 'CODEX_API_KEY', 'GH_TOKEN', 'GITHUB_TOKEN']
 
 type Owner = { id: string; admin: boolean }
-type CredentialKind = 'anthropic' | 'github' | 'openproject' | 'email'
+type CredentialKind = 'anthropic' | 'github' | 'openproject'
 type Env = Record<string, string>
 
 // O admin usa as pastas padrão da máquina (o login que já existe nela); os outros, uma pasta própria.

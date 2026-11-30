@@ -32,6 +32,8 @@ await esbuild.build({
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
 })
 fs.copyFileSync(path.join(ROOT, 'daemon/src/mcp-bridge.mjs'), path.join(OUT, 'daemon/mcp-bridge.mjs'))
+// IDs do aplicativo da Microsoft (Entra), fora do git: vão junto do daemon se existirem.
+if (fs.existsSync(path.join(ROOT, 'microsoft.txt'))) fs.copyFileSync(path.join(ROOT, 'microsoft.txt'), path.join(OUT, 'daemon/microsoft.txt'))
 for (const f of ['main.mjs', 'trayTemplate.png', 'trayTemplate@2x.png']) fs.copyFileSync(path.join(HERE, f), path.join(OUT, f))
 
 fs.writeFileSync(

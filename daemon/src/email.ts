@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import dns from 'node:dns/promises'
 import { ImapFlow, type FetchMessageObject, type MessageStructureObject } from 'imapflow'
 import { simpleParser, type AddressObject, type ParsedMail } from 'mailparser'
@@ -7,32 +7,35 @@ import MailComposer from 'nodemailer/lib/mail-composer'
 import type { EmailAddress, EmailFolder, EmailMessage, EmailOutgoing, EmailPage, EmailRef, EmailServer, EmailStatus, EmailSummary, User } from '@studio/shared'
 import { run as draftWithClaude } from './comment-draft.ts'
 import { parseInvite } from './ics.ts'
-import { credential, dropCredential, saveCredential } from './connections.ts'
 import { db } from './db.ts'
+import * as microsoft from './email-microsoft.ts'
 import { HttpError } from './http-error.ts'
 import { guessType } from './preview.ts'
 import * as notifications from './notifications.ts'
+import { open as unseal, seal } from './secrets.ts'
 
 type Owner = { id: string; admin: boolean }
-type Conf = { password: string; imap: EmailServer; smtp: EmailServer }
+// password nas contas com senha; refreshToken nas da Microsoft.
+type Conf = { imap: EmailServer; smtp: EmailServer; password?: string; refreshToken?: string }
+export type Account = { id: string; userId: string; address: string; conf: Conf }
 
-// --- Conexão ---
+// --- Contas ---
 
 // Provedores conhecidos pelo MX do domínio; o resto tenta imap./smtp. do próprio domínio.
 const PRESETS: { mx: RegExp; imap: EmailServer; smtp: EmailServer }[] = [
   { mx: /locaweb\.com\.br\.?$/i, imap: { host: 'email-ssl.com.br', port: 993 }, smtp: { host: 'email-ssl.com.br', port: 465 } },
   { mx: /(google|googlemail)\.com\.?$/i, imap: { host: 'imap.gmail.com', port: 993 }, smtp: { host: 'smtp.gmail.com', port: 465 } },
-  { mx: /outlook\.com\.?$/i, imap: { host: 'outlook.office365.com', port: 993 }, smtp: { host: 'smtp.office365.com', port: 587 } },
+  { mx: /outlook\.com\.?$/i, imap: microsoft.IMAP, smtp: microsoft.SMTP },
   { mx: /zoho\.(com|eu)\.?$/i, imap: { host: 'imap.zoho.com', port: 993 }, smtp: { host: 'smtp.zoho.com', port: 465 } },
   { mx: /hostinger\.com\.?$/i, imap: { host: 'imap.hostinger.com', port: 993 }, smtp: { host: 'smtp.hostinger.com', port: 465 } },
 ]
 
 // Endereço da mensagem no webmail, pelo servidor IMAP conectado.
-function webLink(imapHost: string, address: string, pasta: string, uid: number, messageId: string | undefined): EmailMessage['web'] {
-  if (imapHost === 'email-ssl.com.br')
+function webLink(acc: Account, pasta: string, uid: number, messageId: string | undefined): EmailMessage['web'] {
+  if (acc.conf.imap.host === 'email-ssl.com.br')
     return { name: 'Locaweb', url: `https://webmail-seguro.com.br/?_task=mail&_action=show&_uid=${uid}&_mbox=${encodeURIComponent(pasta)}` }
-  if (imapHost === 'imap.gmail.com' && messageId)
-    return { name: 'Gmail', url: `https://mail.google.com/mail/u/${encodeURIComponent(address)}/#search/${encodeURIComponent(`rfc822msgid:${messageId.replace(/^<|>$/g, '')}`)}` }
+  if (acc.conf.imap.host === 'imap.gmail.com' && messageId)
+    return { name: 'Gmail', url: `https://mail.google.com/mail/u/${encodeURIComponent(acc.address)}/#search/${encodeURIComponent(`rfc822msgid:${messageId.replace(/^<|>$/g, '')}`)}` }
   return null
 }
 
@@ -42,26 +45,99 @@ async function detect(domain: string): Promise<{ imap: EmailServer; smtp: EmailS
   return hit ?? { imap: { host: `imap.${domain}`, port: 993 }, smtp: { host: `smtp.${domain}`, port: 465 } }
 }
 
-function conf(user: Owner) {
-  const c = credential(user.id, 'email')
-  if (!c) throw new HttpError(400, 'Conecte o seu e-mail na tela Conexões')
-  return { address: c.account, ...(JSON.parse(c.secret) as Conf) }
+type Row = { id: string; user_id: string; address: string; secret: string }
+const toAccount = (r: Row): Account => ({ id: r.id, userId: r.user_id, address: r.address, conf: JSON.parse(unseal(r.secret)) })
+
+const accountsOf = (userId: string) => (db.prepare('SELECT * FROM email_accounts WHERE user_id = ? ORDER BY created_at, rowid').all(userId) as Row[]).map(toAccount)
+
+function byId(id: string): Account | null {
+  const r = db.prepare('SELECT * FROM email_accounts WHERE id = ?').get(id) as Row | undefined
+  return r ? toAccount(r) : null
+}
+
+// Sem conta indicada (links antigos, um e-mail só), a primeira conectada.
+export function account(user: Owner, conta?: string): Account {
+  const all = accountsOf(user.id)
+  if (!all.length) throw new HttpError(400, 'Conecte um e-mail na tela Conexões')
+  if (!conta) return all[0]
+  const acc = all.find((a) => a.id === conta)
+  if (!acc) throw new HttpError(404, 'Conta de e-mail não encontrada')
+  return acc
+}
+
+const writeConf = (acc: Account) => db.prepare('UPDATE email_accounts SET secret = ? WHERE id = ?').run(seal(JSON.stringify(acc.conf)), acc.id)
+
+// Conectar de novo um endereço que já está no studio troca a senha ou o login dele.
+function draftAccount(userId: string, address: string, conf: Conf): Account {
+  const found = db.prepare('SELECT id FROM email_accounts WHERE user_id = ? AND address = ?').get(userId, address) as { id: string } | undefined
+  return { id: found?.id ?? randomBytes(4).toString('hex'), userId, address, conf }
+}
+
+function store(acc: Account) {
+  db.prepare('INSERT INTO email_accounts (id, user_id, address, secret) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET secret = excluded.secret').run(
+    acc.id,
+    acc.userId,
+    acc.address,
+    seal(JSON.stringify(acc.conf)),
+  )
+  close(acc.id)
+  watch(acc)
 }
 
 export function emailStatus(user: Owner): EmailStatus {
-  const c = credential(user.id, 'email')
-  if (!c) return { connected: false, address: null, imap: null, smtp: null }
-  const { imap, smtp } = JSON.parse(c.secret) as Conf
-  return { connected: true, address: c.account, imap, smtp }
+  return {
+    accounts: accountsOf(user.id).map((a) => ({
+      id: a.id,
+      address: a.address,
+      login: a.conf.refreshToken ? 'microsoft' : 'senha',
+      imap: a.conf.imap,
+      smtp: a.conf.smtp,
+      unread: watchers.get(a.id)?.unread ?? 0,
+    })),
+    microsoft: { available: microsoft.available(), login: microsoft.loginState(user.id) },
+  }
 }
 
 const server = (s: EmailServer | undefined) => (s?.host?.trim() ? { host: s.host.trim(), port: Number(s.port) || 0 } : undefined)
 
-const newImap = (address: string, c: Conf) =>
-  new ImapFlow({ host: c.imap.host, port: c.imap.port, secure: c.imap.port === 993, auth: { user: address, pass: c.password }, logger: false })
+async function auth(acc: Account) {
+  if (!acc.conf.refreshToken) return { user: acc.address, pass: acc.conf.password ?? '' }
+  const accessToken = await microsoft.accessToken(acc.id, acc.conf.refreshToken, (refreshToken) => {
+    acc.conf.refreshToken = refreshToken
+    writeConf(acc)
+  })
+  return { user: acc.address, accessToken }
+}
 
-const transport = (address: string, c: Conf) =>
-  nodemailer.createTransport({ host: c.smtp.host, port: c.smtp.port, secure: c.smtp.port === 465, auth: { user: address, pass: c.password } })
+const newImap = async (acc: Account) =>
+  new ImapFlow({ host: acc.conf.imap.host, port: acc.conf.imap.port, secure: acc.conf.imap.port === 993, auth: await auth(acc), logger: false })
+
+async function transport(acc: Account) {
+  const a = await auth(acc)
+  const { host, port } = acc.conf.smtp
+  return nodemailer.createTransport({ host, port, secure: port === 465, auth: 'accessToken' in a ? { type: 'OAuth2', user: a.user, accessToken: a.accessToken } : a })
+}
+
+// Lê e envia de verdade antes de gravar. smtpOptional: grava mesmo sem envio e devolve o motivo como aviso.
+async function test(acc: Account, smtpOptional = false): Promise<string | null> {
+  const imap = await newImap(acc)
+  imap.on('error', () => {})
+  try {
+    await imap.connect()
+    await imap.logout()
+  } catch (e) {
+    const err = e as { authenticationFailed?: boolean; message?: string }
+    throw new HttpError(400, err.authenticationFailed ? 'O servidor recusou o e-mail ou a senha' : `Não conectou em ${acc.conf.imap.host}:${acc.conf.imap.port} (${err.message ?? 'erro'})`)
+  }
+  try {
+    await (await transport(acc)).verify()
+  } catch (e) {
+    const msg = `A leitura funcionou, mas o envio não: ${acc.conf.smtp.host}:${acc.conf.smtp.port} (${(e as Error).message})`
+    if (!smtpOptional) throw new HttpError(400, msg)
+    return msg
+  }
+  return null
+}
 
 export async function saveEmail(user: Owner, input: { address?: string; password?: string; imap?: EmailServer; smtp?: EmailServer }) {
   const address = input.address?.trim().toLowerCase() ?? ''
@@ -69,69 +145,72 @@ export async function saveEmail(user: Owner, input: { address?: string; password
   if (!domain) throw new HttpError(400, 'Endereço de e-mail inválido')
   if (!input.password) throw new HttpError(400, 'Digite a senha')
   const found = await detect(domain)
-  const c: Conf = { password: input.password, imap: server(input.imap) ?? found.imap, smtp: server(input.smtp) ?? found.smtp }
-
-  const imap = newImap(address, c)
-  imap.on('error', () => {})
-  try {
-    await imap.connect()
-    await imap.logout()
-  } catch (e) {
-    const err = e as { authenticationFailed?: boolean; message?: string }
-    throw new HttpError(400, err.authenticationFailed ? 'O servidor recusou o e-mail ou a senha' : `Não conectou em ${c.imap.host}:${c.imap.port} (${err.message ?? 'erro'})`)
-  }
-  try {
-    await transport(address, c).verify()
-  } catch (e) {
-    throw new HttpError(400, `A leitura funcionou, mas o envio não: ${c.smtp.host}:${c.smtp.port} (${(e as Error).message})`)
-  }
-  saveCredential(user.id, 'email', JSON.stringify(c), address)
-  close(user)
-  watch(user.id)
+  const conf: Conf = { password: input.password, imap: server(input.imap) ?? found.imap, smtp: server(input.smtp) ?? found.smtp }
+  if (conf.imap.host === microsoft.IMAP.host && !input.imap)
+    throw new HttpError(400, 'Esse e-mail é do Microsoft 365, que não aceita senha: use "Entrar com Microsoft"')
+  const acc = draftAccount(user.id, address, conf)
+  await test(acc)
+  store(acc)
 }
 
-export function removeEmail(user: Owner) {
-  dropCredential(user.id, 'email')
-  close(user)
-  unwatch(user.id)
+export function startMicrosoft(user: Owner) {
+  return microsoft.startLogin(user.id, async (address, refreshToken) => {
+    const acc = draftAccount(user.id, address, { imap: microsoft.IMAP, smtp: microsoft.SMTP, refreshToken })
+    microsoft.forget(acc.id)
+    const warning = await test(acc, true)
+    store(acc)
+    return warning
+  })
 }
 
-// Uma conexão IMAP aberta por pessoa; os pedidos esperam a vez na trava da pasta.
+export const cancelMicrosoft = (user: Owner) => microsoft.cancelLogin(user.id)
+
+export function removeEmail(user: Owner, conta: string) {
+  const acc = account(user, conta)
+  db.prepare('DELETE FROM email_accounts WHERE id = ?').run(acc.id)
+  db.prepare("DELETE FROM notifications WHERE user_id = ? AND source = 'email' AND substr(external_id, 1, ?) = ?").run(user.id, acc.id.length + 1, `${acc.id}:`)
+  close(acc.id)
+  unwatch(acc.id)
+  microsoft.forget(acc.id)
+  notifications.refresh(user.id)
+}
+
+// Uma conexão IMAP aberta por conta; os pedidos esperam a vez na trava da pasta.
 const clients = new Map<string, Promise<ImapFlow>>()
 
-function close(user: Owner) {
-  clients.get(user.id)?.then((c) => c.logout().catch(() => {})).catch(() => {})
-  clients.delete(user.id)
+function close(accountId: string) {
+  clients.get(accountId)?.then((c) => c.logout().catch(() => {})).catch(() => {})
+  clients.delete(accountId)
 }
 
-async function imap(user: Owner): Promise<ImapFlow> {
-  const open = clients.get(user.id)
+async function imap(acc: Account): Promise<ImapFlow> {
+  const open = clients.get(acc.id)
   if (open) {
     const c = await open.catch(() => null)
     if (c?.usable) return c
-    if (clients.get(user.id) === open) clients.delete(user.id)
+    if (clients.get(acc.id) === open) clients.delete(acc.id)
   }
-  const { address, ...c } = conf(user)
   const p = (async () => {
-    const client = newImap(address, c)
+    const client = await newImap(acc)
     client.on('error', () => {})
-    client.on('close', () => clients.get(user.id) === p && clients.delete(user.id))
+    client.on('close', () => clients.get(acc.id) === p && clients.delete(acc.id))
     await client.connect()
     return client
   })()
-  clients.set(user.id, p)
+  clients.set(acc.id, p)
   try {
     return await p
   } catch (e) {
-    clients.delete(user.id)
+    clients.delete(acc.id)
+    if (e instanceof HttpError) throw e
     const err = e as { authenticationFailed?: boolean }
-    throw new HttpError(400, err.authenticationFailed ? 'O servidor recusou a senha do e-mail; conecte de novo em Conexões' : 'Não foi possível falar com o servidor de e-mail')
+    throw new HttpError(400, err.authenticationFailed ? `O servidor recusou o acesso a ${acc.address}; conecte de novo em Conexões` : 'Não foi possível falar com o servidor de e-mail')
   }
 }
 
-async function inFolder<T>(user: Owner, path: string, fn: (c: ImapFlow) => Promise<T>): Promise<T> {
+async function inFolder<T>(acc: Account, path: string, fn: (c: ImapFlow) => Promise<T>): Promise<T> {
   if (!path) throw new HttpError(400, 'Diga a pasta')
-  const c = await imap(user)
+  const c = await imap(acc)
   let lock
   try {
     lock = await c.getMailboxLock(path)
@@ -159,8 +238,8 @@ const BY_NAME: [RegExp, NonNullable<EmailFolder['special']>][] = [
 ]
 const ORDER = ['inbox', 'drafts', 'sent', 'archive', 'junk', 'trash']
 
-export async function listFolders(user: Owner): Promise<EmailFolder[]> {
-  const c = await imap(user)
+export async function listFolders(acc: Account): Promise<EmailFolder[]> {
+  const c = await imap(acc)
   const all = await c.list({ statusQuery: { messages: true, unseen: true } })
   const taken = new Set<string>()
   const folders = all
@@ -181,8 +260,8 @@ export async function listFolders(user: Owner): Promise<EmailFolder[]> {
   return folders.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'pt-BR'))
 }
 
-async function folderOf(user: Owner, special: NonNullable<EmailFolder['special']>) {
-  return (await listFolders(user)).find((f) => f.special === special)?.path ?? null
+async function folderOf(acc: Account, special: NonNullable<EmailFolder['special']>) {
+  return (await listFolders(acc)).find((f) => f.special === special)?.path ?? null
 }
 
 // --- Mensagens ---
@@ -212,10 +291,10 @@ function summary(m: FetchMessageObject): EmailSummary {
   }
 }
 
-export async function listMessages(user: Owner, q: { pasta: string; pagina?: string; q?: string }): Promise<EmailPage> {
+export async function listMessages(acc: Account, q: { pasta: string; pagina?: string; q?: string }): Promise<EmailPage> {
   const page = Math.max(1, Number(q.pagina) || 1)
   const text = q.q?.trim()
-  return inFolder(user, q.pasta, async (c) => {
+  return inFolder(acc, q.pasta, async (c) => {
     const exists = c.mailbox ? c.mailbox.exists : 0
     let range: string | null = null
     let total = exists
@@ -264,21 +343,20 @@ function inline(p: ParsedMail) {
   return { html, used }
 }
 
-export async function getMessage(user: Owner, pasta: string, uid: number | string): Promise<EmailMessage> {
-  return inFolder(user, pasta, async (c) => {
+export async function getMessage(acc: Account, pasta: string, uid: number | string): Promise<EmailMessage> {
+  return inFolder(acc, pasta, async (c) => {
     const { m, parsed } = await fetchParsed(c, uid)
     if (!m.flags?.has('\\Seen')) {
       await c.messageFlagsAdd(uidOf(uid), ['\\Seen'], { uid: true })
       m.flags?.add('\\Seen')
     }
-    if (c.mailbox && c.mailbox.path.toUpperCase() === 'INBOX' && notifications.markReadExternal(user.id, 'email', [`${c.mailbox.uidValidity}:${m.uid}`])) notifications.refresh(user.id)
+    if (c.mailbox && c.mailbox.path.toUpperCase() === 'INBOX' && notifications.markReadExternal(acc.userId, 'email', [`${acc.id}:${c.mailbox.uidValidity}:${m.uid}`])) notifications.refresh(acc.userId)
     const { html, used } = inline(parsed)
-    const { address, imap: server } = conf(user)
     const cal = parsed.attachments.findIndex((a) => a.contentType === 'text/calendar' || /\.ics$/i.test(a.filename ?? ''))
     const invite = cal >= 0 ? parseInvite(parsed.attachments[cal].content.toString('utf8')) : null
     return {
       ...summary(m),
-      web: webLink(server.host, address, pasta, m.uid, parsed.messageId),
+      web: webLink(acc, pasta, m.uid, parsed.messageId),
       cc: list(parsed.cc),
       replyTo: list(parsed.replyTo),
       html,
@@ -291,16 +369,16 @@ export async function getMessage(user: Owner, pasta: string, uid: number | strin
   })
 }
 
-export async function getAttachment(user: Owner, pasta: string, uid: number | string, index: number) {
-  return inFolder(user, pasta, async (c) => {
+export async function getAttachment(acc: Account, pasta: string, uid: number | string, index: number) {
+  return inFolder(acc, pasta, async (c) => {
     const a = (await fetchParsed(c, uid)).parsed.attachments[index]
     if (!a) throw new HttpError(404, 'Anexo não encontrado')
     return { fileName: a.filename || (a.contentType === 'text/calendar' ? 'convite.ics' : `anexo-${index + 1}`), contentType: guessType(a.filename ?? '', a.contentType), content: a.content }
   })
 }
 
-export async function updateMessage(user: Owner, pasta: string, uid: number | string, p: { seen?: boolean; flagged?: boolean }) {
-  await inFolder(user, pasta, async (c) => {
+export async function updateMessage(acc: Account, pasta: string, uid: number | string, p: { seen?: boolean; flagged?: boolean }) {
+  await inFolder(acc, pasta, async (c) => {
     for (const [flag, on] of [['\\Seen', p.seen], ['\\Flagged', p.flagged]] as const) {
       if (on === true) await c.messageFlagsAdd(uidOf(uid), [flag], { uid: true })
       if (on === false) await c.messageFlagsRemove(uidOf(uid), [flag], { uid: true })
@@ -309,9 +387,9 @@ export async function updateMessage(user: Owner, pasta: string, uid: number | st
 }
 
 // Vai para a Lixeira; quem já está nela é apagado de vez.
-export async function deleteMessage(user: Owner, pasta: string, uid: number | string) {
-  const trash = await folderOf(user, 'trash')
-  await inFolder(user, pasta, async (c) => {
+export async function deleteMessage(acc: Account, pasta: string, uid: number | string) {
+  const trash = await folderOf(acc, 'trash')
+  await inFolder(acc, pasta, async (c) => {
     if (!trash || trash === pasta) await c.messageDelete(uidOf(uid), { uid: true })
     else await c.messageMove(uidOf(uid), trash, { uid: true })
   })
@@ -323,12 +401,12 @@ const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 const who = (a: EmailAddress | null | undefined) => (a ? (a.name ? `${a.name} <${a.address}>` : a.address) : 'alguém')
 const when = (d: Date | undefined) => (d ?? new Date()).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 
-async function original(user: Owner, ref: EmailRef) {
-  return inFolder(user, ref.pasta, async (c) => (await fetchParsed(c, ref.uid)).parsed)
+async function original(acc: Account, ref: EmailRef) {
+  return inFolder(acc, ref.pasta, async (c) => (await fetchParsed(c, ref.uid)).parsed)
 }
 
-export async function sendMessage(user: User, out: EmailOutgoing) {
-  const { address, ...c } = conf(user)
+export async function sendMessage(user: User, acc: Account, out: EmailOutgoing) {
+  const { address } = acc
   if (!out.to?.trim() && !out.cc?.trim() && !out.bcc?.trim()) throw new HttpError(400, 'Diga para quem vai o e-mail')
   const body = out.text ?? ''
   let text = body
@@ -338,7 +416,7 @@ export async function sendMessage(user: User, out: EmailOutgoing) {
 
   const ref = out.reply ?? out.forward
   if (ref) {
-    const o = await original(user, ref)
+    const o = await original(acc, ref)
     const from = o.from?.value[0] ? one(o.from.value[0]) : null
     const quotedHtml = o.html || `<div style="white-space:pre-wrap">${escapeHtml(o.text ?? '')}</div>`
     if (out.reply) {
@@ -372,27 +450,27 @@ export async function sendMessage(user: User, out: EmailOutgoing) {
     ...headers,
   }
   try {
-    await transport(address, c).sendMail(mail)
+    await (await transport(acc)).sendMail(mail)
   } catch (e) {
     throw new HttpError(400, `O servidor não enviou: ${(e as Error).message}`)
   }
 
-  // O Gmail guarda sozinho em Enviados; os outros (Locaweb incluída) não.
-  if (!/gmail\.com$/i.test(c.smtp.host)) {
-    const sent = await folderOf(user, 'sent')
+  // O Gmail e o Microsoft 365 guardam sozinhos em Enviados; os outros (Locaweb incluída) não.
+  if (!/gmail\.com$|office365\.com$/i.test(acc.conf.smtp.host)) {
+    const sent = await folderOf(acc, 'sent')
     if (sent) {
       const composer = new MailComposer(mail)
       const node = composer.compile()
       ;(node as unknown as { keepBcc: boolean }).keepBcc = true
       const raw = await node.build()
-      await (await imap(user)).append(sent, raw, ['\\Seen']).catch(() => {})
+      await (await imap(acc)).append(sent, raw, ['\\Seen']).catch(() => {})
     }
   }
-  if (out.reply) await updateFlag(user, out.reply, '\\Answered').catch(() => {})
+  if (out.reply) await updateFlag(acc, out.reply, '\\Answered').catch(() => {})
 }
 
-async function updateFlag(user: Owner, ref: EmailRef, flag: string) {
-  await inFolder(user, ref.pasta, (c) => c.messageFlagsAdd(uidOf(ref.uid), [flag], { uid: true }))
+async function updateFlag(acc: Account, ref: EmailRef, flag: string) {
+  await inFolder(acc, ref.pasta, (c) => c.messageFlagsAdd(uidOf(ref.uid), [flag], { uid: true }))
 }
 
 // --- Escrever com IA ---
@@ -405,13 +483,13 @@ const INSTRUCTIONS = [
   'Termine com uma despedida curta e o primeiro nome de quem envia.',
 ].join('\n')
 
-export async function draftEmail(user: User, input: { hint?: string; subject?: string; reply?: EmailRef; forward?: EmailRef }): Promise<{ subject?: string; text: string }> {
+export async function draftEmail(user: User, acc: Account, input: { hint?: string; subject?: string; reply?: EmailRef; forward?: EmailRef }): Promise<{ subject?: string; text: string }> {
   const ref = input.reply ?? input.forward
   const hint = input.hint?.trim() ?? ''
   if (!ref && !hint) throw new HttpError(400, 'Escreva no corpo a ideia do e-mail')
-  const o = ref ? await original(user, ref) : null
+  const o = ref ? await original(acc, ref) : null
   const parts = [
-    `Quem envia: ${user.name} <${conf(user).address}>`,
+    `Quem envia: ${user.name} <${acc.address}>`,
     o && `E-mail original (de ${who(o.from?.value[0] ? one(o.from.value[0]) : null)}, ${when(o.date)}), assunto "${o.subject ?? ''}":\n${(o.text ?? '').slice(0, 8000)}`,
     !o && input.subject?.trim() && `Assunto já escolhido: ${input.subject.trim()}`,
     hint ? `O que o e-mail deve dizer (pode ser um rascunho para melhorar):\n${hint}` : 'Sem orientação: escreva uma resposta adequada ao original.',
@@ -425,48 +503,54 @@ export async function draftEmail(user: User, input: { hint?: string; subject?: s
 
 // --- Aviso de e-mail novo ---
 
-// Conexão própria, parada na Caixa de entrada em IDLE: o servidor avisa na hora quando chega algo.
-type Watcher = { client: ImapFlow | null; timer?: ReturnType<typeof setTimeout>; poll?: ReturnType<typeof setInterval>; lastUid: number; unread: number; primed: boolean; stopped: boolean }
+// Conexão própria por conta, parada na Caixa de entrada em IDLE: o servidor avisa na hora quando chega algo.
+type Watcher = { userId: string; client: ImapFlow | null; timer?: ReturnType<typeof setTimeout>; poll?: ReturnType<typeof setInterval>; lastUid: number; unread: number; primed: boolean; stopped: boolean }
 const watchers = new Map<string, Watcher>()
 const CATCH_UP_DAYS = 7
 
 export function startWatching() {
-  for (const { user_id } of db.prepare("SELECT user_id FROM credentials WHERE kind = 'email'").all() as { user_id: string }[]) watch(user_id)
+  for (const { id } of db.prepare('SELECT id FROM email_accounts').all() as { id: string }[]) {
+    const acc = byId(id)
+    if (acc) watch(acc)
+  }
 }
 
-export const inboxUnread = (userId: string) => watchers.get(userId)?.unread ?? 0
+export const inboxUnread = (userId: string) => [...watchers.values()].filter((w) => w.userId === userId).reduce((n, w) => n + w.unread, 0)
 
-function unwatch(userId: string) {
-  const w = watchers.get(userId)
+function unwatch(accountId: string) {
+  const w = watchers.get(accountId)
   if (!w) return
   w.stopped = true
   clearTimeout(w.timer)
   clearInterval(w.poll)
   w.client?.logout().catch(() => {})
-  watchers.delete(userId)
+  watchers.delete(accountId)
 }
 
-function watch(userId: string) {
-  unwatch(userId)
-  const w: Watcher = { client: null, lastUid: 0, unread: 0, primed: false, stopped: false }
-  watchers.set(userId, w)
-  connectWatcher(userId, w)
+function watch(acc: Account) {
+  unwatch(acc.id)
+  const w: Watcher = { userId: acc.userId, client: null, lastUid: 0, unread: 0, primed: false, stopped: false }
+  watchers.set(acc.id, w)
+  connectWatcher(acc.id, w)
 }
 
-async function connectWatcher(userId: string, w: Watcher) {
+async function connectWatcher(accountId: string, w: Watcher) {
   const retry = () => {
     if (w.stopped) return
     clearInterval(w.poll)
     w.client = null
-    w.timer = setTimeout(() => connectWatcher(userId, w), 60_000)
+    w.timer = setTimeout(() => connectWatcher(accountId, w), 60_000)
   }
-  let address: string, c: Conf
+  // Lida de novo a cada conexão: o login da Microsoft troca o refresh token.
+  const acc = byId(accountId)
+  if (!acc) return
+  let client: ImapFlow
   try {
-    ;({ address, ...c } = conf({ id: userId, admin: false }))
-  } catch {
-    return
+    client = await newImap(acc)
+  } catch (e) {
+    // Login da Microsoft recusado não volta sozinho; falha de rede, sim.
+    return e instanceof HttpError ? undefined : retry()
   }
-  const client = newImap(address, c)
   client.on('error', () => {})
   client.on('close', retry)
   let busy = false
@@ -474,7 +558,7 @@ async function connectWatcher(userId: string, w: Watcher) {
     if (busy || w.stopped) return
     busy = true
     try {
-      await checkInbox(userId, w, client)
+      await checkInbox(acc, w, client)
     } catch {
       // Falha passageira; a próxima chegada ou a próxima volta tenta de novo.
     } finally {
@@ -500,15 +584,17 @@ async function connectWatcher(userId: string, w: Watcher) {
   await check()
 }
 
-async function checkInbox(userId: string, w: Watcher, c: ImapFlow) {
+async function checkInbox(acc: Account, w: Watcher, c: ImapFlow) {
   const box = c.mailbox
   if (!box) return
+  const userId = acc.userId
   const since = new Date(Date.now() - CATCH_UP_DAYS * 86_400_000)
   const unseen = ((await c.search({ seen: false }, { uid: true })) || []).sort((a, b) => a - b)
-  const key = (uid: number) => `${box.uidValidity}:${uid}`
-  // Primeira vez que este e-mail é vigiado: o que já está na caixa não vira aviso.
-  const first = !w.primed && !notifications.hasAny(userId, 'email')
-  let changed = notifications.syncRead(userId, 'email', unseen.map(key))
+  const prefix = `${acc.id}:`
+  const key = (uid: number) => `${prefix}${box.uidValidity}:${uid}`
+  // Primeira vez que esta conta é vigiada: o que já está na caixa não vira aviso.
+  const first = !w.primed && !notifications.hasAny(userId, 'email', prefix)
+  let changed = notifications.syncRead(userId, 'email', unseen.map(key), prefix)
 
   const fresh = unseen.filter((u) => u > w.lastUid)
   if (fresh.length) {
@@ -522,7 +608,7 @@ async function checkInbox(userId: string, w: Watcher, c: ImapFlow) {
         externalId: key(m.uid),
         title: from ? from.name || from.address || 'E-mail novo' : 'E-mail novo',
         body: m.envelope?.subject || '(sem assunto)',
-        link: `/email?pasta=INBOX&uid=${m.uid}`,
+        link: `/email?conta=${acc.id}&pasta=INBOX&uid=${m.uid}`,
         createdAt: date ? new Date(date).toISOString() : undefined,
         read: old,
       })
@@ -538,12 +624,18 @@ async function checkInbox(userId: string, w: Watcher, c: ImapFlow) {
   if (changed) notifications.refresh(userId)
 }
 
-// Lida no sino do studio: lida no servidor também.
+// Lida no sino do studio: lida no servidor também. Os ids são "conta:uidValidity:uid".
 export async function markSeen(user: Owner, externalIds: string[]) {
-  await inFolder(user, 'INBOX', async (c) => {
-    const uids = externalIds.filter((id) => id.split(':')[0] === String(c.mailbox && c.mailbox.uidValidity)).map((id) => id.split(':')[1])
-    if (uids.length) await c.messageFlagsAdd(uids.join(','), ['\\Seen'], { uid: true })
-  })
+  const byAccount = new Map<string, string[]>()
+  for (const id of externalIds) byAccount.set(id.split(':')[0], [...(byAccount.get(id.split(':')[0]) ?? []), id])
+  for (const [conta, ids] of byAccount) {
+    const acc = accountsOf(user.id).find((a) => a.id === conta)
+    if (!acc) continue
+    await inFolder(acc, 'INBOX', async (c) => {
+      const uids = ids.map((id) => id.split(':')).filter(([, validity]) => validity === String(c.mailbox && c.mailbox.uidValidity)).map(([, , uid]) => uid)
+      if (uids.length) await c.messageFlagsAdd(uids.join(','), ['\\Seen'], { uid: true })
+    })
+  }
 }
 
 // --- Resumo e conversa sobre um e-mail ---
@@ -564,11 +656,11 @@ const SUMMARY = [
   '**Quem está envolvido:** pessoas e empresas, com o papel de cada uma quando der para saber.',
 ].join('\n')
 
-export async function askEmail(user: User, input: { pasta: string; uid: number; history?: EmailChatTurn[]; question?: string }) {
-  const o = await inFolder(user, input.pasta, async (c) => (await fetchParsed(c, input.uid)).parsed)
+export async function askEmail(user: User, acc: Account, input: { pasta: string; uid: number; history?: EmailChatTurn[]; question?: string }) {
+  const o = await inFolder(acc, input.pasta, async (c) => (await fetchParsed(c, input.uid)).parsed)
   const question = input.question?.trim()
   const parts = [
-    `Quem lê: ${user.name} <${conf(user).address}>`,
+    `Quem lê: ${user.name} <${acc.address}>`,
     `E-mail de ${who(o.from?.value[0] ? one(o.from.value[0]) : null)}, ${when(o.date)}`,
     `Para: ${list(o.to).map(who).join(', ')}`,
     list(o.cc).length ? `Cc: ${list(o.cc).map(who).join(', ')}` : '',
