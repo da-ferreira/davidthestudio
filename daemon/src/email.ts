@@ -343,14 +343,15 @@ function inline(p: ParsedMail) {
   return { html, used }
 }
 
-export async function getMessage(acc: Account, pasta: string, uid: number | string): Promise<EmailMessage> {
+// markSeen false: o Claude Code da pessoa lê sem tirar o "não lido" nem o aviso.
+export async function getMessage(acc: Account, pasta: string, uid: number | string, markSeen = true): Promise<EmailMessage> {
   return inFolder(acc, pasta, async (c) => {
     const { m, parsed } = await fetchParsed(c, uid)
-    if (!m.flags?.has('\\Seen')) {
+    if (markSeen && !m.flags?.has('\\Seen')) {
       await c.messageFlagsAdd(uidOf(uid), ['\\Seen'], { uid: true })
       m.flags?.add('\\Seen')
     }
-    if (c.mailbox && c.mailbox.path.toUpperCase() === 'INBOX' && notifications.markReadExternal(acc.userId, 'email', [`${acc.id}:${c.mailbox.uidValidity}:${m.uid}`])) notifications.refresh(acc.userId)
+    if (markSeen && c.mailbox && c.mailbox.path.toUpperCase() === 'INBOX' && notifications.markReadExternal(acc.userId, 'email', [`${acc.id}:${c.mailbox.uidValidity}:${m.uid}`])) notifications.refresh(acc.userId)
     const { html, used } = inline(parsed)
     const cal = parsed.attachments.findIndex((a) => a.contentType === 'text/calendar' || /\.ics$/i.test(a.filename ?? ''))
     const invite = cal >= 0 ? parseInvite(parsed.attachments[cal].content.toString('utf8')) : null

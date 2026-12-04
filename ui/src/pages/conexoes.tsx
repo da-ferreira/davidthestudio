@@ -420,6 +420,35 @@ function GithubKanbansCard() {
   )
 }
 
+function ClaudeCodeCard() {
+  const [connected, setConnected] = useState<boolean | null>(null)
+  const load = () => api<{ connected: boolean }>('/me/claude-code').then((s) => setConnected(s.connected))
+  const { busy, error, act } = useAct(load)
+  useEffect(() => {
+    load()
+  }, [])
+
+  if (connected === null) return null
+  return (
+    <Section
+      title="E-mail no Claude Code"
+      badge={connected ? <Connected text="Conectado" /> : <Disconnected />}
+      action={
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => act(() => api('/me/claude-code', { method: connected ? 'DELETE' : 'POST' }))}>
+          {connected ? 'Desconectar' : 'Conectar'}
+        </Button>
+      }
+    >
+      <span className="text-[13px] text-muted-foreground">
+        {connected
+          ? 'O Claude Code desta máquina lê o seu e-mail pelo servidor MCP "david": pode pedir, por exemplo, "analisa meu último e-mail". Só leitura, sem marcar como lido. Abra uma sessão nova do Claude Code para ele aparecer.'
+          : 'Deixa o Claude Code desta máquina, fora do studio, ler os e-mails conectados aqui. Só leitura.'}
+      </span>
+      <ErrorText text={error} />
+    </Section>
+  )
+}
+
 export function Conexoes() {
   const [c, setC] = useState<Connections | null>(null)
   const load = () => api<Connections>('/me/connections').then(setC)
@@ -451,6 +480,7 @@ export function Conexoes() {
             {c.github.connected && <GithubKanbansCard />}
             <OpenProjectCard />
             <EmailCard />
+            <ClaudeCodeCard />
           </>
         )}
       </div>

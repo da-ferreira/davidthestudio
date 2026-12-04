@@ -1,0 +1,177 @@
+import { randomBytes, timingSafeEqual } from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import type { EmailAddress, EmailSummary } from '@studio/shared'
+import { claudeCli, credential, dropCredential, saveCredential } from './connections.ts'
+import { CONTAINERS, RUN_DIR } from './containers.ts'
+import { db } from './db.ts'
+import * as email from './email.ts'
+import { HttpError } from './http-error.ts'
+import { BRIDGE, listenTools, type Tool } from './studio-tools.ts'
+
+// Servidor MCP que o Claude Code da pessoa (fora do studio) usa para ler o e-mail conectado aqui.
+// Só leitura. O token gravado no registro do Claude Code diz de quem é o e-mail.
+const NAME = 'david'
+const SOCKET = path.join(RUN_DIR, 'claude-code.sock')
+const BRIDGE_COPY = path.join(RUN_DIR, 'mcp-bridge.mjs')
+const ATTACHMENTS = path.join(os.tmpdir(), 'david-anexos')
+const MAX_BODY = 100_000
+
+type Owner = { id: string; admin: boolean }
+type Args = Record<string, unknown>
+
+const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
+const who = (a: EmailAddress | null) => (a ? (a.name ? `${a.name} <${a.address}>` : a.address) : '(sem remetente)')
+const when = (iso: string) => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+
+// Aceita o endereço ou o id da conta; sem nenhum, a primeira.
+function account(user: Owner, conta: unknown) {
+  const c = str(conta)
+  const found = c && email.emailStatus(user).accounts.find((a) => a.address.toLowerCase() === c.toLowerCase())
+  return email.account(user, found ? found.id : c)
+}
+
+function line(m: EmailSummary) {
+  const marks = [!m.seen && 'não lido', m.flagged && 'com estrela', m.hasAttachments && 'com anexo'].filter(Boolean).join(', ')
+  return `- uid ${m.uid} · ${when(m.date)} · ${who(m.from)}\n  ${m.subject || '(sem assunto)'}${marks ? ` [${marks}]` : ''}`
+}
+
+function htmlToText(html: string) {
+  return html
+    .replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, '')
+    .replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d)>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&')
+    .replace(/\n\s*\n\s*\n+/g, '\n\n')
+    .trim()
+}
+
+const CONTA = { type: 'string', description: 'Endereço ou id da conta. Sem ela, a primeira conectada.' }
+const PASTA = { type: 'string', description: 'Caminho da pasta (veja listar_pastas_email). Padrão: INBOX.' }
+
+const TOOLS: Tool<Owner>[] = [
+  {
+    name: 'listar_pastas_email',
+    description: 'Lista as contas de e-mail conectadas no david the studio e as pastas de uma delas, com não lidos e total.',
+    inputSchema: { type: 'object', properties: { conta: CONTA } },
+    run: async (a, user) => {
+      const accounts = email.emailStatus(user).accounts
+      const acc = account(user, a.conta)
+      const folders = await email.listFolders(acc)
+      return [
+        `Contas: ${accounts.map((x) => `${x.address} (id ${x.id})`).join(', ')}`,
+        `Pastas de ${acc.address}:`,
+        ...folders.map((f) => `- ${f.path}${f.name !== f.path ? ` (${f.name})` : ''} · ${f.unread} não lidos de ${f.total}`),
+      ].join('\n')
+    },
+  },
+  {
+    name: 'listar_emails',
+    description:
+      'Lista e-mails de uma pasta, os mais recentes primeiro, 50 por página. ' +
+      'busca procura no assunto, no remetente e no destinatário (não no corpo). Use o uid em ler_email.',
+    inputSchema: {
+      type: 'object',
+      properties: { conta: CONTA, pasta: PASTA, busca: { type: 'string' }, pagina: { type: 'number' } },
+    },
+    run: async (a, user) => {
+      const acc = account(user, a.conta)
+      const pasta = str(a.pasta) ?? 'INBOX'
+      const page = await email.listMessages(acc, { pasta, pagina: String(a.pagina ?? 1), q: str(a.busca) })
+      const pages = Math.max(1, Math.ceil(page.total / page.pageSize))
+      const head = `${acc.address} · ${pasta} · página ${Number(a.pagina) || 1} de ${pages} · ${page.total} e-mails${str(a.busca) ? ` com "${str(a.busca)}"` : ''}`
+      return page.items.length ? `${head}\n${page.items.map(line).join('\n')}` : `${head}\nNenhum e-mail.`
+    },
+  },
+  {
+    name: 'ler_email',
+    description: 'Lê um e-mail inteiro: cabeçalhos, corpo em texto e lista de anexos. Não marca como lido.',
+    inputSchema: { type: 'object', properties: { conta: CONTA, pasta: PASTA, uid: { type: 'number' } }, required: ['uid'] },
+    run: async (a, user) => {
+      const acc = account(user, a.conta)
+      const m = await email.getMessage(acc, str(a.pasta) ?? 'INBOX', Number(a.uid), false)
+      let body = m.text.trim() || (m.html ? htmlToText(m.html) : '')
+      if (body.length > MAX_BODY) body = `${body.slice(0, MAX_BODY)}\n\n[corpo cortado em ${MAX_BODY} caracteres]`
+      const list = (xs: EmailAddress[]) => xs.map(who).join(', ')
+      return [
+        `De: ${who(m.from)}`,
+        `Para: ${list(m.to)}`,
+        m.cc.length > 0 && `Cc: ${list(m.cc)}`,
+        m.replyTo.length > 0 && `Responder para: ${list(m.replyTo)}`,
+        `Data: ${when(m.date)}`,
+        `Assunto: ${m.subject || '(sem assunto)'}`,
+        m.invite && `Convite: ${m.invite.title} · ${when(m.invite.start)}${m.invite.location ? ` · ${m.invite.location}` : ''}${m.invite.link ? ` · ${m.invite.link}` : ''}`,
+        m.attachments.length > 0 && `Anexos (use ler_anexo com o índice):\n${m.attachments.map((x) => `- ${x.index}: ${x.fileName} (${x.contentType}, ${Math.ceil(x.size / 1024)} KB)`).join('\n')}`,
+        '',
+        body || '(sem corpo)',
+      ]
+        .filter((x) => typeof x === 'string')
+        .join('\n')
+    },
+  },
+  {
+    name: 'ler_anexo',
+    description: 'Salva um anexo num arquivo temporário e devolve o caminho, para abrir com a leitura de arquivos (PDF, imagem, planilha…).',
+    inputSchema: {
+      type: 'object',
+      properties: { conta: CONTA, pasta: PASTA, uid: { type: 'number' }, indice: { type: 'number' } },
+      required: ['uid', 'indice'],
+    },
+    run: async (a, user) => {
+      const acc = account(user, a.conta)
+      const file = await email.getAttachment(acc, str(a.pasta) ?? 'INBOX', Number(a.uid), Number(a.indice))
+      const dir = path.join(ATTACHMENTS, `${acc.id}-${Number(a.uid)}-${Number(a.indice)}`)
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+      const out = path.join(dir, path.basename(file.fileName).replace(/[/\\]/g, '_') || 'anexo')
+      fs.writeFileSync(out, file.content, { mode: 0o600 })
+      return `${out}\n${file.contentType}, ${Math.ceil(file.content.length / 1024)} KB`
+    },
+  },
+]
+
+function userOfToken(token: unknown): Owner | null {
+  if (typeof token !== 'string' || !token) return null
+  const got = Buffer.from(token)
+  for (const { user_id } of db.prepare("SELECT user_id FROM credentials WHERE kind = 'claude-code'").all() as { user_id: string }[]) {
+    const want = Buffer.from(credential(user_id, 'claude-code')?.secret ?? '')
+    if (want.length === got.length && timingSafeEqual(want, got)) {
+      const u = db.prepare('SELECT id, admin FROM users WHERE id = ? AND disabled_at IS NULL').get(user_id) as { id: string; admin: number } | undefined
+      return u ? { id: u.id, admin: !!u.admin } : null
+    }
+  }
+  return null
+}
+
+export async function serve() {
+  fs.mkdirSync(RUN_DIR, { recursive: true, mode: 0o700 })
+  fs.rmSync(SOCKET, { force: true })
+  // A cópia fica num caminho fixo: o registro no Claude Code sobrevive a reinstalar o app.
+  fs.copyFileSync(BRIDGE, BRIDGE_COPY)
+  await listenTools(SOCKET, NAME, TOOLS, (first) => userOfToken(first.token))
+}
+
+export const claudeCodeStatus = (user: Owner) => ({ connected: !!credential(user.id, 'claude-code') })
+
+export async function connect(user: Owner) {
+  if (CONTAINERS) throw new HttpError(400, 'Disponível só no studio rodando na própria máquina')
+  const token = randomBytes(32).toString('hex')
+  // O daemon do app é o binário do Electron; ELECTRON_RUN_AS_NODE o faz rodar como node.
+  const config = { type: 'stdio', command: process.execPath, args: [BRIDGE_COPY, SOCKET], env: { ELECTRON_RUN_AS_NODE: '1', STUDIO_TOKEN: token } }
+  await claudeCli(user, ['mcp', 'remove', NAME, '--scope', 'user'])
+  const { code, out } = await claudeCli(user, ['mcp', 'add-json', NAME, JSON.stringify(config), '--scope', 'user'])
+  if (code !== 0) throw new HttpError(500, `O Claude Code não aceitou o registro: ${out}`)
+  saveCredential(user.id, 'claude-code', token, '')
+  return claudeCodeStatus(user)
+}
+
+export async function disconnect(user: Owner) {
+  if (!CONTAINERS) await claudeCli(user, ['mcp', 'remove', NAME, '--scope', 'user'])
+  dropCredential(user.id, 'claude-code')
+  return claudeCodeStatus(user)
+}

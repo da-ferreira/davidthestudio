@@ -12,6 +12,7 @@ import { HttpError } from './http-error.ts'
 import * as images from './images.ts'
 import * as notifications from './notifications.ts'
 import * as demandas from './demandas/index.ts'
+import * as claudeCode from './claude-code-mcp.ts'
 import * as email from './email.ts'
 import { nativelyViewable, quickLook } from './preview.ts'
 import * as githubKanbans from './demandas/github.ts'
@@ -141,6 +142,9 @@ app.delete('/api/me/github', async (req) => {
   conn.removeGithubToken(req.user)
   return conn.githubStatus(req.user)
 })
+app.get('/api/me/claude-code', async (req) => claudeCode.claudeCodeStatus(req.user))
+app.post('/api/me/claude-code', async (req) => claudeCode.connect(req.user))
+app.delete('/api/me/claude-code', async (req) => claudeCode.disconnect(req.user))
 app.get('/api/me/openproject', async (req) => openproject.openprojectStatus(req.user))
 app.put<{ Body: { url: string; token: string } }>('/api/me/openproject', async (req) => {
   await openproject.saveOpenProject(req.user, req.body ?? {})
@@ -542,6 +546,7 @@ if (CONTAINERS) {
   await ensureImage()
 }
 tickets.adoptTerminalSessions()
+await claudeCode.serve()
 await app.listen({ port: PORT, host: HOST })
 startBackups()
 demandas.startNotificationPolling()
