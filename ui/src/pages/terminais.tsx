@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { Archive, ArchiveRestore, Copy, ExternalLink, Link2, Maximize2, Minimize2, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Play, Plus, Power, X } from 'lucide-react'
+import { Archive, ArchiveRestore, Code, Copy, ExternalLink, Link2, Maximize2, Minimize2, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Play, Plus, Power, X } from 'lucide-react'
 import type { DemandaDetail, StudioTerminal, TerminalList, TerminalProject } from '@studio/shared'
 import { Topbar } from '@/components/topbar'
 import { TerminalPanel } from '@/components/terminal-panel'
@@ -274,6 +274,10 @@ export function Terminais() {
                         Copiar demanda
                       </DropdownMenuItem>
                     )}
+                    <DropdownMenuItem onSelect={() => window.open(`vscode://file${encodeURI(selected.folder)}`)}>
+                      <Code />
+                      Abrir no VS Code
+                    </DropdownMenuItem>
                     {(!selected.ticket || selected.running) && <DropdownMenuSeparator />}
                     {!selected.ticket && (
                       <DropdownMenuItem onSelect={() => act(api(`/terminais/${selected.id}`, { method: 'PATCH', body: { archived: true } }).then(() => select(selected.folder)))}>
