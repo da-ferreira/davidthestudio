@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useMatch } from 'react-router'
-import { ArrowLeft, Bell, BookOpen, FolderGit2, FolderKanban, LayoutGrid, Lightbulb, LogOut, Mail, MessagesSquare, Monitor, Moon, Plug, Sun, Ticket, Users } from 'lucide-react'
+import { ArrowLeft, Bell, BookOpen, FolderGit2, FolderKanban, LayoutGrid, Lightbulb, LogOut, Mail, MessagesSquare, Monitor, Moon, Plug, Sun, Ticket, Users, type LucideIcon } from 'lucide-react'
 import type { Workspace } from '@studio/shared'
 import {
   Sidebar,
@@ -42,6 +42,121 @@ export function AppSidebar() {
   )
 }
 
+type NavItem = { id: string; to: string; end?: boolean; icon: LucideIcon; label: string; count?: number }
+
+// A ordem fica salva neste aparelho; item novo (ou que a pessoa ainda não arrastou) entra no fim.
+function useOrder(key: string, items: NavItem[]) {
+  const [order, setOrder] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(key) ?? '[]') as string[]
+    } catch {
+      return []
+    }
+  })
+  const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length + items.findIndex((i) => i.id === id))
+  const sorted = [...items].sort((a, b) => rank(a.id) - rank(b.id))
+  const move = (from: string, to: string) => {
+    const ids = sorted.map((i) => i.id).filter((id) => id !== from)
+    ids.splice(ids.indexOf(to) + (sorted.findIndex((i) => i.id === from) < sorted.findIndex((i) => i.id === to) ? 1 : 0), 0, from)
+    localStorage.setItem(key, JSON.stringify(ids))
+    setOrder(ids)
+  }
+  return [sorted, move] as const
+}
+
+type Drag = { id: string; from: number; to: number; dy: number; step: number; tops: number[]; dropping: boolean }
+
+const EASE = 'transform 200ms cubic-bezier(0.2, 0, 0, 1)'
+
+// Arrasto por ponteiro (não o drag nativo, que só mostra um fantasma): o item segue o mouse e os outros deslizam.
+function SortableMenu({ storageKey, items }: { storageKey: string; items: NavItem[] }) {
+  const [sorted, move] = useOrder(storageKey, items)
+  const [drag, setDrag] = useState<Drag | null>(null)
+  const refs = useRef(new Map<string, HTMLLIElement>())
+  const justDragged = useRef(false)
+
+  const onPointerDown = (e: React.PointerEvent, id: string, from: number) => {
+    if (e.button !== 0 || drag) return
+    const startY = e.clientY
+    const tops = sorted.map((i) => refs.current.get(i.id)!.getBoundingClientRect().top)
+    const step = tops.length > 1 ? tops[1] - tops[0] : refs.current.get(id)!.offsetHeight
+    let current: Drag | null = null
+    const onMove = (ev: PointerEvent) => {
+      const dy = ev.clientY - startY
+      // Alguns pixels de folga: um clique com a mão tremendo continua sendo clique.
+      if (!current && Math.abs(dy) < 4) return
+      const to = Math.max(0, Math.min(tops.length - 1, Math.round(from + dy / step)))
+      current = { id, from, to, dy, step, tops, dropping: false }
+      setDrag(current)
+    }
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+      if (!current) return
+      justDragged.current = true
+      const done = current
+      // Desliza até a vaga e só então grava a ordem, para não pular.
+      setDrag({ ...done, dy: done.tops[done.to] - done.tops[done.from], dropping: true })
+      setTimeout(() => {
+        if (done.to !== done.from) move(done.id, sorted[done.to].id)
+        setDrag(null)
+        justDragged.current = false
+      }, 200)
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+  }
+
+  const styleFor = (id: string, index: number): React.CSSProperties | undefined => {
+    if (!drag) return undefined
+    if (id === drag.id)
+      return {
+        transform: `translateY(${drag.dy}px) scale(${drag.dropping ? 1 : 1.02})`,
+        transition: drag.dropping ? `${EASE}, box-shadow 200ms` : 'box-shadow 200ms',
+        zIndex: 10,
+        boxShadow: drag.dropping ? 'none' : '0 6px 16px -6px rgb(0 0 0 / 0.18)',
+        borderRadius: 8,
+        background: 'var(--sidebar)',
+        cursor: 'grabbing',
+      }
+    const shift = drag.from < drag.to && index > drag.from && index <= drag.to ? -drag.step : drag.from > drag.to && index < drag.from && index >= drag.to ? drag.step : 0
+    return { transform: `translateY(${shift}px)`, transition: EASE }
+  }
+
+  return (
+    <SidebarMenu className={cn(drag && 'select-none')}>
+      {sorted.map((item, index) => (
+        <SidebarMenuItem
+          key={item.id}
+          ref={(el) => {
+            if (el) refs.current.set(item.id, el)
+            else refs.current.delete(item.id)
+          }}
+          style={styleFor(item.id, index)}
+          onPointerDown={(e) => onPointerDown(e, item.id, index)}
+          onClickCapture={(e) => {
+            if (!justDragged.current) return
+            e.preventDefault()
+            e.stopPropagation()
+          }}
+        >
+          <NavLink to={item.to} end={item.end} draggable={false}>
+            {({ isActive }) => (
+              <SidebarMenuButton isActive={isActive}>
+                <item.icon />
+                {item.label}
+                {!!item.count && <span className="ml-auto text-[12px] text-muted-foreground tabular-nums">{item.count}</span>}
+              </SidebarMenuButton>
+            )}
+          </NavLink>
+        </SidebarMenuItem>
+      ))}
+    </SidebarMenu>
+  )
+}
+
 function GlobalNav() {
   const { user } = useAuth()
   const { unread, items } = useNotifications()
@@ -52,85 +167,19 @@ function GlobalNav() {
       .then((r) => setMail(r.unread))
       .catch(() => {})
   }, [items])
+  const nav: NavItem[] = [
+    { id: 'workspaces', to: '/', end: true, icon: LayoutGrid, label: 'Workspaces' },
+    { id: 'demandas', to: '/demandas', icon: FolderKanban, label: 'Demandas' },
+    { id: 'tutoriais', to: '/tutoriais', icon: BookOpen, label: 'Tutoriais' },
+    { id: 'email', to: '/email', icon: Mail, label: 'E-mail', count: mail },
+    { id: 'notificacoes', to: '/notificacoes', icon: Bell, label: 'Notificações', count: unread },
+    { id: 'conexoes', to: '/conexoes', icon: Plug, label: 'Conexões' },
+    ...(user.admin ? [{ id: 'usuarios', to: '/usuarios', icon: Users, label: 'Usuários' }] : []),
+  ]
   return (
     <SidebarGroup>
       <SidebarGroupContent>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <NavLink to="/" end>
-              {({ isActive }) => (
-                <SidebarMenuButton isActive={isActive}>
-                  <LayoutGrid />
-                  Workspaces
-                </SidebarMenuButton>
-              )}
-            </NavLink>
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <NavLink to="/demandas">
-              {({ isActive }) => (
-                <SidebarMenuButton isActive={isActive}>
-                  <FolderKanban />
-                  Demandas
-                </SidebarMenuButton>
-              )}
-            </NavLink>
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <NavLink to="/tutoriais">
-              {({ isActive }) => (
-                <SidebarMenuButton isActive={isActive}>
-                  <BookOpen />
-                  Tutoriais
-                </SidebarMenuButton>
-              )}
-            </NavLink>
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <NavLink to="/email">
-              {({ isActive }) => (
-                <SidebarMenuButton isActive={isActive}>
-                  <Mail />
-                  E-mail
-                  {mail > 0 && <span className="ml-auto text-[12px] text-muted-foreground tabular-nums">{mail}</span>}
-                </SidebarMenuButton>
-              )}
-            </NavLink>
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <NavLink to="/notificacoes">
-              {({ isActive }) => (
-                <SidebarMenuButton isActive={isActive}>
-                  <Bell />
-                  Notificações
-                  {unread > 0 && <span className="ml-auto text-[12px] text-muted-foreground tabular-nums">{unread}</span>}
-                </SidebarMenuButton>
-              )}
-            </NavLink>
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <NavLink to="/conexoes">
-              {({ isActive }) => (
-                <SidebarMenuButton isActive={isActive}>
-                  <Plug />
-                  Conexões
-                </SidebarMenuButton>
-              )}
-            </NavLink>
-          </SidebarMenuItem>
-          {user.admin && (
-            <SidebarMenuItem>
-              <NavLink to="/usuarios">
-                {({ isActive }) => (
-                  <SidebarMenuButton isActive={isActive}>
-                    <Users />
-                    Usuários
-                  </SidebarMenuButton>
-                )}
-              </NavLink>
-            </SidebarMenuItem>
-          )}
-        </SidebarMenu>
+        <SortableMenu storageKey="studio.menu.global" items={nav} />
       </SidebarGroupContent>
     </SidebarGroup>
   )
@@ -144,6 +193,13 @@ function WorkspaceNav({ id }: { id: string }) {
       .then((all) => setWs(all.find((w) => w.id === id) ?? null))
       .catch(() => setWs(null))
   }, [id])
+
+  const nav: NavItem[] = [
+    { id: 'tickets', to: `/w/${id}/tickets`, icon: Ticket, label: 'Tickets' },
+    { id: 'conversar', to: `/w/${id}/conversar`, icon: MessagesSquare, label: 'Conversar' },
+    { id: 'melhorias', to: `/w/${id}/melhorias`, icon: Lightbulb, label: 'Melhorias' },
+    { id: 'repos', to: `/w/${id}/repos`, icon: FolderGit2, label: 'Repositórios' },
+  ]
 
   return (
     <SidebarGroup className="gap-3">
@@ -160,48 +216,7 @@ function WorkspaceNav({ id }: { id: string }) {
         </Link>
       </div>
       <SidebarGroupContent>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <NavLink to={`/w/${id}/tickets`}>
-              {({ isActive }) => (
-                <SidebarMenuButton isActive={isActive}>
-                  <Ticket />
-                  Tickets
-                </SidebarMenuButton>
-              )}
-            </NavLink>
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <NavLink to={`/w/${id}/conversar`}>
-              {({ isActive }) => (
-                <SidebarMenuButton isActive={isActive}>
-                  <MessagesSquare />
-                  Conversar
-                </SidebarMenuButton>
-              )}
-            </NavLink>
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <NavLink to={`/w/${id}/melhorias`}>
-              {({ isActive }) => (
-                <SidebarMenuButton isActive={isActive}>
-                  <Lightbulb />
-                  Melhorias
-                </SidebarMenuButton>
-              )}
-            </NavLink>
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <NavLink to={`/w/${id}/repos`}>
-              {({ isActive }) => (
-                <SidebarMenuButton isActive={isActive}>
-                  <FolderGit2 />
-                  Repositórios
-                </SidebarMenuButton>
-              )}
-            </NavLink>
-          </SidebarMenuItem>
-        </SidebarMenu>
+        <SortableMenu storageKey="studio.menu.workspace" items={nav} />
       </SidebarGroupContent>
     </SidebarGroup>
   )
