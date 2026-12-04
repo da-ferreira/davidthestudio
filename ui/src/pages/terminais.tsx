@@ -152,17 +152,11 @@ export function Terminais() {
           const running = runningIn(p.folder)
           const current = p.folder === project?.folder
           return (
-            <div key={p.folder} className={cn('group flex h-10 shrink-0 items-center border-b-2 border-transparent pr-1 text-muted-foreground', current && 'border-foreground text-foreground')}>
+            <div key={p.folder} className={cn('flex h-10 shrink-0 items-center border-b-2 border-transparent pr-2 text-muted-foreground', current && 'border-foreground text-foreground')}>
               <button type="button" title={p.path} onClick={() => select(p.folder)} className={cn('flex h-full items-center gap-1.5 pr-1 pl-3 hover:text-foreground', current && 'font-medium')}>
                 {p.name}
                 {running > 0 && <Badge className="bg-green-500/15 px-1.5 text-green-700 tabular-nums dark:text-green-400">{running}</Badge>}
               </button>
-              {/* O span segura a dica quando o botão está desabilitado. */}
-              <span className={cn('opacity-0 group-hover:opacity-100 focus-within:opacity-100', current && 'opacity-100')} title={running ? 'Encerre os terminais abertos para remover' : 'Remover da lista (pasta e conversas ficam guardadas)'}>
-                <Button size="sm" variant="ghost" className="size-5 rounded p-0 text-muted-foreground" disabled={running > 0} aria-label={`Remover ${p.name} da lista`} onClick={() => remove(p.folder)}>
-                  <X className="size-3" />
-                </Button>
-              </span>
             </div>
           )
         })}
@@ -278,6 +272,11 @@ export function Terminais() {
                       <Code />
                       Abrir no VS Code
                     </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem disabled={runningIn(selected.folder) > 0} onSelect={() => remove(selected.folder)}>
+                      <X />
+                      {runningIn(selected.folder) > 0 ? 'Encerre os terminais para remover o projeto' : `Remover ${project?.name} da lista`}
+                    </DropdownMenuItem>
                     {(!selected.ticket || selected.running) && <DropdownMenuSeparator />}
                     {!selected.ticket && (
                       <DropdownMenuItem onSelect={() => act(api(`/terminais/${selected.id}`, { method: 'PATCH', body: { archived: true } }).then(() => select(selected.folder)))}>
@@ -307,7 +306,14 @@ export function Terminais() {
               )}
             </div>
           ) : (
-            <div className="flex flex-1 items-center justify-center text-muted-foreground">{data ? 'Nenhum terminal neste projeto ainda.' : 'Carregando…'}</div>
+            <div className="flex flex-1 flex-col items-center justify-center gap-2 text-muted-foreground">
+              {data ? 'Nenhum terminal neste projeto ainda.' : 'Carregando…'}
+              {data && project && (
+                <button type="button" className="text-[12px] underline-offset-2 hover:text-foreground hover:underline" onClick={() => remove(project.folder)}>
+                  Remover {project.name} da lista
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}

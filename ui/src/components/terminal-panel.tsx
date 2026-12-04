@@ -188,8 +188,9 @@ export function TerminalPanel({ query, className, bare, onState }: { query: stri
   if (bare)
     return (
       <div className={cn('flex min-h-0 flex-1 flex-col bg-black', className)}>
-        <div className="min-h-0 flex-1 overflow-hidden py-1.5 pl-2">
-          <div ref={box} className="size-full" />
+        {/* Absoluto: o canvas do xterm não pode ditar a altura, senão o terminal não encolhe ao sair da tela cheia. */}
+        <div className="relative min-h-0 flex-1 overflow-hidden">
+          <div ref={box} className="absolute inset-y-1.5 right-0 left-2" />
         </div>
         {state !== 'open' && (
           <div className="flex items-center gap-3 border-t border-white/15 px-3 py-2 text-[13px] text-neutral-400">
@@ -234,8 +235,8 @@ export function TerminalPanel({ query, className, bare, onState }: { query: stri
           )}
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-hidden rounded-[14px] border border-line bg-black p-2.5">
-        <div ref={box} className="size-full" />
+      <div className="relative min-h-0 flex-1 overflow-hidden rounded-[14px] border border-line bg-black">
+        <div ref={box} className="absolute inset-2.5" />
       </div>
     </div>
   )
