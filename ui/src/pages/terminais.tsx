@@ -66,9 +66,10 @@ export function Terminais() {
     if (!selected) return
     localStorage.setItem(LAST_PROJECT, selected.folder)
     localStorage.setItem(LAST_TERMINAL + selected.folder, selected.id)
-    if (selected.running) setOpened(selected.id)
+    // Escolher um terminal já o abre (retomando a conversa); os de ticket esperam o "Continuar".
+    if (selected.running || !selected.ticket) setOpened(selected.id)
     else setOpened((cur) => (cur === selected.id ? cur : null))
-  }, [selected?.id, selected?.folder, selected?.running])
+  }, [selected?.id, selected?.folder])
 
   // Vindo da demanda: abre o "Novo terminal" já ligado a ela.
   const novo = params.get('novo')
@@ -96,6 +97,11 @@ export function Terminais() {
     localStorage.setItem(LAST_PROJECT, folder)
     setParams(id ? { p: folder, t: id } : { p: folder }, { replace: true })
   }
+  // Clicar de novo num terminal encerrado também o reabre.
+  const pick = (t: StudioTerminal) => {
+    select(t.folder, t.id)
+    if (!t.ticket) setOpened(t.id)
+  }
   const toggleList = () => {
     localStorage.setItem(COLLAPSED, collapsed ? '0' : '1')
     setCollapsed(!collapsed)
@@ -114,7 +120,7 @@ export function Terminais() {
     <button
       key={t.id}
       type="button"
-      onClick={() => select(t.folder, t.id)}
+      onClick={() => pick(t)}
       className={cn('flex shrink-0 items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-muted', t.id === selected?.id && 'bg-muted')}
     >
       <span className="flex h-5 items-center">
@@ -185,7 +191,7 @@ export function Terminais() {
                 <Plus />
               </Button>
               {active.map((t) => (
-                <button key={t.id} type="button" title={t.title} aria-label={t.title} onClick={() => select(t.folder, t.id)} className={cn('flex size-8 shrink-0 items-center justify-center rounded-lg hover:bg-muted', t.id === selected?.id && 'bg-muted')}>
+                <button key={t.id} type="button" title={t.title} aria-label={t.title} onClick={() => pick(t)} className={cn('flex size-8 shrink-0 items-center justify-center rounded-lg hover:bg-muted', t.id === selected?.id && 'bg-muted')}>
                   <Dot running={t.running} />
                 </button>
               ))}
@@ -276,7 +282,7 @@ export function Terminais() {
                       </DropdownMenuItem>
                     )}
                     {selected.running && (
-                      <DropdownMenuItem variant="destructive" onSelect={() => act(api(`/terminais/${selected.id}/encerrar`, { method: 'POST' }))}>
+                      <DropdownMenuItem variant="destructive" onSelect={() => act(api(`/terminais/${selected.id}/encerrar`, { method: 'POST' }).then(() => setOpened(null)))}>
                         <Power />
                         Encerrar
                       </DropdownMenuItem>
