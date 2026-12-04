@@ -202,12 +202,71 @@ function createTray() {
       Menu.buildFromTemplate([
         { label: 'Abrir studio', click: () => openInMain('/') },
         { label: 'Busca rápida', accelerator: SHORTCUT, click: () => showQuick(tray.getBounds()) },
+        ...(pending ? [{ label: 'Atualizar studio…', click: confirmUpdate }] : []),
         { type: 'separator' },
         { label: 'Sair do studio', click: () => app.quit() },
       ]),
     ),
   )
   globalShortcut.register(SHORTCUT, () => showQuick())
+}
+
+// Atualização: o `pnpm app` grava dist/pronto.json no repo ao terminar o build. Quando é uma versão
+// diferente da que está rodando, avisa; a troca só acontece depois que a pessoa confirma.
+const VERSION = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(HERE, 'versao.json'), 'utf8'))
+  } catch {
+    return null
+  }
+})()
+let pending = null
+let notice = null
+
+function readReady() {
+  try {
+    const v = JSON.parse(fs.readFileSync(path.join(VERSION.repo, 'app/dist/pronto.json'), 'utf8'))
+    return v.id !== VERSION.id ? v : null
+  } catch {
+    return null
+  }
+}
+
+function checkUpdate() {
+  const v = readReady()
+  if (v?.id === pending?.id) return
+  pending = v
+  if (!v || !Notification.isSupported()) return
+  // Guardada em variável: sem referência, o Electron pode descartar a notificação e o clique some.
+  notice = new Notification({ title: 'Atualização do studio pronta', body: v.commit || 'Clique para atualizar' })
+  notice.on('click', confirmUpdate)
+  notice.show()
+}
+
+async function confirmUpdate() {
+  if (!pending) return
+  app.focus({ steal: true })
+  const { response } = await dialog.showMessageBox({
+    type: 'question',
+    message: 'Atualizar o david the studio?',
+    detail: `${pending.commit}\n\nO app fecha e abre de novo; os terminais abertos são encerrados.`,
+    buttons: ['Atualizar agora', 'Depois'],
+    defaultId: 0,
+    cancelId: 1,
+  })
+  if (response !== 0 || !pending) return
+  const built = path.join(VERSION.repo, 'app/dist/mac-arm64/david the studio.app')
+  const target = path.resolve(process.execPath, '../../..')
+  // A troca roda fora do app: espera ele fechar, substitui o .app e abre o novo.
+  const script = `while kill -0 ${process.pid} 2>/dev/null; do sleep 0.3; done; rm -rf "$2" && ditto "$1" "$2" && open "$2"`
+  spawn('/bin/sh', ['-c', script, 'atualizar', built, target], { detached: true, stdio: 'ignore' }).unref()
+  app.quit()
+}
+
+function watchUpdates() {
+  if (!app.isPackaged || !VERSION?.repo) return
+  fs.watchFile(path.join(VERSION.repo, 'app/dist/pronto.json'), { interval: 3000 }, checkUpdate)
+  checkUpdate()
 }
 
 let quitting = false
@@ -240,4 +299,5 @@ app.whenReady().then(async () => {
   openWindow()
   createTray()
   createQuick()
+  watchUpdates()
 })

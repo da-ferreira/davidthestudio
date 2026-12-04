@@ -35,6 +35,9 @@ fs.copyFileSync(path.join(ROOT, 'daemon/src/mcp-bridge.mjs'), path.join(OUT, 'da
 // IDs do aplicativo da Microsoft (Entra), fora do git: vão junto do daemon se existirem.
 if (fs.existsSync(path.join(ROOT, 'microsoft.txt'))) fs.copyFileSync(path.join(ROOT, 'microsoft.txt'), path.join(OUT, 'daemon/microsoft.txt'))
 for (const f of ['main.mjs', 'trayTemplate.png', 'trayTemplate@2x.png']) fs.copyFileSync(path.join(HERE, f), path.join(OUT, f))
+// O app instalado compara a própria versão com a do último build e oferece atualizar.
+const VERSION = { id: `${Date.now()}`, commit: execSync('git log -1 --format=%s', { cwd: ROOT, encoding: 'utf8' }).trim(), repo: ROOT }
+fs.writeFileSync(path.join(OUT, 'versao.json'), JSON.stringify(VERSION))
 
 fs.writeFileSync(
   path.join(OUT, 'package.json'),
@@ -61,4 +64,5 @@ run(
 const APP = path.join(HERE, 'dist/mac-arm64/david the studio.app')
 // Sem certificado, o binário vem assinado como "Electron"; o macOS só registra as notificações com a assinatura no id do app.
 run(`codesign --force --deep --sign - "${APP}"`, HERE)
+fs.writeFileSync(path.join(HERE, 'dist/pronto.json'), JSON.stringify(VERSION))
 console.log(`\nPronto: ${APP}`)
