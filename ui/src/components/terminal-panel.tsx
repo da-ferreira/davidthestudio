@@ -79,7 +79,10 @@ export function TerminalPanel({ query, className, bare, onState }: { query: stri
   const [attempt, setAttempt] = useState(0)
   const notify = useRef(onState)
   notify.current = onState
-  useEffect(() => notify.current?.(state), [state])
+  // Com chaves: o aviso pode devolver uma promise, e o React a trataria como limpeza do efeito.
+  useEffect(() => {
+    notify.current?.(state)
+  }, [state])
 
   useEffect(() => {
     const term = new Terminal({
