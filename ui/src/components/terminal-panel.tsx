@@ -55,7 +55,11 @@ function terminalLook() {
       }
       for (const [i, name] of fonts.entries()) {
         const family = `studio-terminal-${i}`
-        const faces = [new FontFace(family, `local("${name}")`), new FontFace(family, `local("${name.replace(/-Regular$/, '-Bold')}")`, { weight: 'bold' })]
+        const faces = [
+          new FontFace(family, `local("${name}")`),
+          new FontFace(family, `local("${name.replace(/-Regular$/, '-Light')}")`, { weight: '300' }),
+          new FontFace(family, `local("${name.replace(/-Regular$/, '-Bold')}")`, { weight: 'bold' }),
+        ]
         const loaded = await Promise.allSettled(faces.map((face) => face.load()))
         loaded.forEach((r, j) => r.status === 'fulfilled' && document.fonts.add(faces[j]))
         if (loaded[0].status === 'fulfilled') families.push(`"${family}"`)
@@ -153,7 +157,8 @@ export function TerminalPanel({ query, className, bare, onState }: { query: stri
       await document.fonts.ready
       if (disposed) return
       term.options.theme = theme
-      if (font) Object.assign(term.options, { fontFamily: font.family, fontSize: font.size, lineHeight: font.lineHeight })
+      // O canvas do WebGL engrossa o traço; com o Light o texto normal fica como o do iTerm (thin strokes) e o negrito se destaca.
+      if (font) Object.assign(term.options, { fontFamily: font.family, fontSize: font.size, lineHeight: font.lineHeight, fontWeight: '300', fontWeightBold: 'bold' })
       fit.fit()
     })
 
