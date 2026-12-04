@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { Archive, ArchiveRestore, Copy, ExternalLink, FolderMinus, Link2, Maximize2, Minimize2, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Play, Plus, Power } from 'lucide-react'
+import { Archive, ArchiveRestore, Copy, ExternalLink, Link2, Maximize2, Minimize2, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Play, Plus, Power, X } from 'lucide-react'
 import type { DemandaDetail, StudioTerminal, TerminalList, TerminalProject } from '@studio/shared'
 import { Topbar } from '@/components/topbar'
 import { TerminalPanel } from '@/components/terminal-panel'
@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils'
 const LAST_PROJECT = 'studio.terminais.projeto'
 const LAST_TERMINAL = 'studio.terminais.ultimo:'
 const COLLAPSED = 'studio.terminais.lista-recolhida'
+const HIDDEN = 'studio.terminais.removidos'
 
 type DialogState = { kind: 'new'; folder: string; demanda: string | null } | { kind: 'project' } | { kind: 'rename' | 'link'; terminal: StudioTerminal } | null
 
@@ -28,6 +29,7 @@ export function Terminais() {
   const [dialog, setDialog] = useState<DialogState>(null)
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED) === '1')
   const [showArchived, setShowArchived] = useState(false)
+  const [hidden, setHidden] = useState<string[]>(() => JSON.parse(localStorage.getItem(HIDDEN) ?? '[]'))
   const [full, setFull] = useState(false)
   // O terminal que está montado continua na tela depois de encerrado, até trocar de terminal.
   const [opened, setOpened] = useState<string | null>(null)
@@ -47,8 +49,11 @@ export function Terminais() {
     return () => clearInterval(timer)
   }, [load])
 
-  const projects = data?.projects ?? []
   const asked = data?.terminals.find((t) => t.id === params.get('t'))
+  const runningIn = (folder: string) => data?.terminals.filter((t) => t.folder === folder && t.running).length ?? 0
+  const all = data?.projects ?? []
+  // Removido da lista volta sozinho se tiver terminal aberto ou se alguém pedir um terminal dele.
+  const projects = all.filter((p) => !hidden.includes(p.folder) || p.folder === asked?.folder || runningIn(p.folder) > 0)
   const remembered = params.get('p') ?? asked?.folder ?? localStorage.getItem(LAST_PROJECT)
   const project: TerminalProject | undefined = projects.find((p) => p.folder === remembered) ?? projects.find((p) => data?.terminals.some((t) => t.folder === p.folder && t.running)) ?? projects[0]
   const ofProject = data?.terminals.filter((t) => t.folder === project?.folder) ?? []
@@ -73,7 +78,21 @@ export function Terminais() {
     setParams({}, { replace: true })
   }, [novo, project?.folder])
 
+  const saveHidden = (next: string[]) => {
+    localStorage.setItem(HIDDEN, JSON.stringify(next))
+    setHidden(next)
+  }
+  const unhide = (folder: string) => hidden.includes(folder) && saveHidden(hidden.filter((f) => f !== folder))
+  const remove = (folder: string) => {
+    saveHidden([...hidden, folder])
+    if (folder === project?.folder) setParams({}, { replace: true })
+  }
+  useEffect(() => {
+    if (asked) unhide(asked.folder)
+  }, [asked?.id])
+
   const select = (folder: string, id?: string) => {
+    unhide(folder)
     localStorage.setItem(LAST_PROJECT, folder)
     setParams(id ? { p: folder, t: id } : { p: folder }, { replace: true })
   }
@@ -124,18 +143,21 @@ export function Terminais() {
       />
       <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b px-3">
         {projects.map((p) => {
-          const running = data!.terminals.filter((t) => t.folder === p.folder && t.running).length
+          const running = runningIn(p.folder)
+          const current = p.folder === project?.folder
           return (
-            <button
-              key={p.folder}
-              type="button"
-              title={p.path}
-              onClick={() => select(p.folder)}
-              className={cn('flex h-10 shrink-0 items-center gap-1.5 border-b-2 border-transparent px-3 text-muted-foreground hover:text-foreground', p.folder === project?.folder && 'border-foreground font-medium text-foreground')}
-            >
-              {p.name}
-              {running > 0 && <Badge className="bg-green-500/15 px-1.5 text-green-700 tabular-nums dark:text-green-400">{running}</Badge>}
-            </button>
+            <div key={p.folder} className={cn('group flex h-10 shrink-0 items-center border-b-2 border-transparent pr-1 text-muted-foreground', current && 'border-foreground text-foreground')}>
+              <button type="button" title={p.path} onClick={() => select(p.folder)} className={cn('flex h-full items-center gap-1.5 pr-1 pl-3 hover:text-foreground', current && 'font-medium')}>
+                {p.name}
+                {running > 0 && <Badge className="bg-green-500/15 px-1.5 text-green-700 tabular-nums dark:text-green-400">{running}</Badge>}
+              </button>
+              {/* O span segura a dica quando o botão está desabilitado. */}
+              <span className={cn('opacity-0 group-hover:opacity-100 focus-within:opacity-100', current && 'opacity-100')} title={running ? 'Encerre os terminais abertos para remover' : 'Remover da lista (pasta e conversas ficam guardadas)'}>
+                <Button size="sm" variant="ghost" className="size-5 rounded p-0 text-muted-foreground" disabled={running > 0} aria-label={`Remover ${p.name} da lista`} onClick={() => remove(p.folder)}>
+                  <X className="size-3" />
+                </Button>
+              </span>
+            </div>
           )
         })}
         <Button size="sm" variant="ghost" className="shrink-0 text-muted-foreground" onClick={() => setDialog({ kind: 'project' })}>
@@ -172,19 +194,7 @@ export function Terminais() {
             <div className="flex w-[286px] shrink-0 flex-col gap-1 overflow-y-auto border-r p-2.5">
               <div className="flex items-center gap-1 pb-1 pl-1">
                 <span className="truncate font-mono text-[12px] text-muted-foreground">{project?.path}</span>
-                {project?.removable && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="ml-auto size-7 shrink-0 p-0 text-muted-foreground"
-                    title="Remover projeto da lista (a pasta fica no disco)"
-                    aria-label="Remover projeto"
-                    onClick={() => act(api(`/terminais/pastas?folder=${encodeURIComponent(project.folder)}`, { method: 'DELETE' }))}
-                  >
-                    <FolderMinus />
-                  </Button>
-                )}
-                <Button size="sm" variant="ghost" className={cn('size-7 shrink-0 p-0 text-muted-foreground', !project?.removable && 'ml-auto')} aria-label="Recolher a lista" onClick={toggleList}>
+                <Button size="sm" variant="ghost" className="ml-auto size-7 shrink-0 p-0 text-muted-foreground" aria-label="Recolher a lista" onClick={toggleList}>
                   <PanelLeftClose />
                 </Button>
               </div>
@@ -293,7 +303,7 @@ export function Terminais() {
       )}
       {dialog?.kind === 'new' && (
         <NewTerminalDialog
-          projects={projects}
+          projects={all}
           folder={dialog.folder}
           demandaId={dialog.demanda}
           onClose={() => setDialog(null)}
@@ -308,6 +318,7 @@ export function Terminais() {
       )}
       {dialog?.kind === 'project' && (
         <AddProjectDialog
+          removed={all.filter((p) => !projects.includes(p))}
           onClose={() => setDialog(null)}
           onAdded={(folder) => {
             setDialog(null)

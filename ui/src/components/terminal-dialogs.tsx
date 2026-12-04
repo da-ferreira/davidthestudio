@@ -161,7 +161,24 @@ export function NewTerminalDialog({
   )
 }
 
-export function AddProjectDialog({ onClose, onAdded }: { onClose: () => void; onAdded: (folder: string) => void }) {
+function FolderRow({ folder, note, busy, onAdd }: { folder: TerminalFolder; note?: string; busy?: boolean; onAdd: () => void }) {
+  return (
+    <div className="flex shrink-0 items-center gap-3 border-b border-line py-2 last:border-0">
+      <div className="min-w-0">
+        <div className="truncate">
+          {folder.name}
+          {note && <span className="text-[12px] text-muted-foreground"> · {note}</span>}
+        </div>
+        <div className="truncate font-mono text-[12px] text-muted-foreground">{folder.path}</div>
+      </div>
+      <Button size="sm" variant="outline" className="ml-auto" disabled={busy} onClick={onAdd}>
+        Adicionar
+      </Button>
+    </div>
+  )
+}
+
+export function AddProjectDialog({ removed, onClose, onAdded }: { removed: TerminalProject[]; onClose: () => void; onAdded: (folder: string) => void }) {
   const [recent, setRecent] = useState<TerminalFolder[] | null>(null)
   const [path, setPath] = useState('')
   const { busy, error, submit } = useSubmit(() => {})
@@ -173,20 +190,15 @@ export function AddProjectDialog({ onClose, onAdded }: { onClose: () => void; on
   const add = (folder: string) => submit(() => api<TerminalFolder>('/terminais/pastas', { method: 'POST', body: { folder } }).then((f) => onAdded(f.folder)))
 
   return (
-    <Shell title="Adicionar projeto" description="Pastas onde você já usou o Claude nesta máquina." onClose={onClose}>
+    <Shell title="Adicionar projeto" description="Projetos removidos e pastas onde você já usou o Claude nesta máquina." onClose={onClose}>
       <div className="flex max-h-64 min-w-0 flex-col overflow-y-auto">
+        {removed.map((p) => (
+          <FolderRow key={p.folder} folder={p} note="removido da lista" onAdd={() => onAdded(p.folder)} />
+        ))}
         {!recent && <span className="text-[13px] text-muted-foreground">Procurando…</span>}
-        {recent?.length === 0 && <span className="text-[13px] text-muted-foreground">Nenhuma pasta nova encontrada.</span>}
+        {recent?.length === 0 && removed.length === 0 && <span className="text-[13px] text-muted-foreground">Nenhuma pasta nova encontrada.</span>}
         {recent?.map((f) => (
-          <div key={f.folder} className="flex shrink-0 items-center gap-3 border-b border-line py-2 last:border-0">
-            <div className="min-w-0">
-              <div className="truncate">{f.name}</div>
-              <div className="truncate font-mono text-[12px] text-muted-foreground">{f.path}</div>
-            </div>
-            <Button size="sm" variant="outline" className="ml-auto" disabled={busy} onClick={() => add(f.folder)()}>
-              Adicionar
-            </Button>
-          </div>
+          <FolderRow key={f.folder} folder={f} busy={busy} onAdd={() => add(f.folder)()} />
         ))}
       </div>
       <form onSubmit={add(path)} className="flex flex-col gap-2">

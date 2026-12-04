@@ -66,7 +66,7 @@ export function listTerminals(user: User): TerminalList {
   const added = (db.prepare('SELECT folder FROM terminal_folders WHERE user_id = ?').all(user.id) as { folder: string }[]).map((r) => r.folder)
   const used = new Set(terminals.map((t) => t.folder))
   const projects = [...new Set([...names.keys(), ...added, ...used])]
-    .map((folder) => ({ folder, path: short(folder), name: names.get(folder) ?? path.basename(folder), removable: added.includes(folder) && !used.has(folder) && !names.has(folder) }))
+    .map((folder) => ({ folder, path: short(folder), name: names.get(folder) ?? path.basename(folder) }))
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
   return { projects, terminals }
 }
@@ -75,10 +75,6 @@ export function addFolder(user: User, input: string): TerminalFolder {
   const folder = folderPath(input)
   db.prepare('INSERT OR IGNORE INTO terminal_folders (user_id, folder) VALUES (?, ?)').run(user.id, folder)
   return { folder, path: short(folder), name: path.basename(folder) }
-}
-
-export function removeFolder(user: User, folder: string) {
-  db.prepare('DELETE FROM terminal_folders WHERE user_id = ? AND folder = ?').run(user.id, folder)
 }
 
 // Pastas onde o Claude já rodou nesta máquina. O nome da pasta de sessões perde as barras; o caminho vem de dentro do arquivo.

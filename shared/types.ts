@@ -486,8 +486,8 @@ export type StudioTerminal = {
   updatedAt: string
 }
 
-// path é a pasta com ~ no lugar da pasta pessoal; removable: adicionada à mão e sem terminais.
-export type TerminalProject = { folder: string; path: string; name: string; removable: boolean }
+// path é a pasta com ~.
+export type TerminalProject = { folder: string; path: string; name: string }
 export type TerminalList = { projects: TerminalProject[]; terminals: StudioTerminal[] }
 export type TerminalFolder = { folder: string; path: string; name: string }
 export type NewTerminal = { folder: string; demanda?: string; name?: string }

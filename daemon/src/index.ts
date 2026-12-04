@@ -175,10 +175,6 @@ app.post<{ Params: { id: string } }>('/api/terminais/:id/encerrar', async (req) 
   return { ok: true }
 })
 app.post<{ Body: { folder: string } }>('/api/terminais/pastas', async (req) => sessions.addFolder(req.user, req.body.folder ?? ''))
-app.delete<{ Querystring: { folder: string } }>('/api/terminais/pastas', async (req) => {
-  sessions.removeFolder(req.user, req.query.folder)
-  return { ok: true }
-})
 app.get<{ Params: { id: string } }>('/api/demandas/:id/opcoes', async (req) => demandas.demandaEditOptions(req.user, req.params.id))
 app.patch<{ Params: { id: string }; Body: DemandaPatch }>('/api/demandas/:id', async (req) => demandas.updateDemanda(req.user, req.params.id, req.body))
 app.post<{ Params: { id: string }; Body: { hint?: string } }>('/api/demandas/:id/rascunho', async (req) => ({ text: await draftComment(req.user, req.params.id, req.body?.hint ?? '') }))
