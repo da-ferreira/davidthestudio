@@ -364,7 +364,8 @@ export async function getMessage(acc: Account, pasta: string, uid: number | stri
       text: parsed.text ?? '',
       attachments: parsed.attachments
         .map((a, index) => ({ index, fileName: a.filename || `anexo-${index + 1}`, contentType: guessType(a.filename ?? '', a.contentType), size: a.size }))
-        .filter((a) => !used.has(a.index) && !(invite && a.index === cal)),
+        // related: imagem do corpo (assinatura, print), que o mailparser já põe no HTML.
+        .filter((a) => !used.has(a.index) && !parsed.attachments[a.index].related && !(invite && a.index === cal)),
       invite: invite && { ...invite, index: cal },
     }
   })
