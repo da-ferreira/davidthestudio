@@ -1,13 +1,15 @@
 import { useEffect } from 'react'
-import { Outlet, useNavigate } from 'react-router'
+import { Outlet, useLocation, useNavigate } from 'react-router'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { AppSidebar } from '@/components/app-sidebar'
 import { ChatBubble } from '@/components/chat-bubble'
+import { ErrorBoundary } from '@/components/error-boundary'
 import { NotificationsProvider } from '@/lib/notifications'
 
 export function Layout() {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   // Item escolhido na janelinha do ícone no topo do Mac: o app traz esta janela e manda o link.
   useEffect(() => {
     const onOpen = (e: Event) => navigate((e as CustomEvent<string>).detail)
@@ -21,7 +23,9 @@ export function Layout() {
         <SidebarProvider>
           <AppSidebar />
           <SidebarInset className="min-w-0">
-            <Outlet />
+            <ErrorBoundary resetKey={pathname}>
+              <Outlet />
+            </ErrorBoundary>
           </SidebarInset>
           <ChatBubble />
         </SidebarProvider>

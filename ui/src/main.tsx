@@ -25,6 +25,7 @@ import { Tutorial } from '@/pages/tutorial'
 import { Terminais } from '@/pages/terminais'
 import { Rapido } from '@/pages/rapido'
 import { AuthGate } from '@/components/auth-gate'
+import { ErrorBoundary } from '@/components/error-boundary'
 
 // No app do Mac a janela não tem barra de título: o CSS abre espaço para os botões da janela.
 if (navigator.userAgent.includes('Electron') && location.pathname !== '/rapido') document.documentElement.dataset.app = 'mac'
@@ -37,46 +38,48 @@ function RedirectPerguntar() {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <BrowserRouter>
-      <Routes>
-        <Route path="convite/:token" element={<Convite />} />
-        <Route
-          path="rapido"
-          element={
-            <AuthGate>
-              <Rapido />
-            </AuthGate>
-          }
-        />
-        <Route
-          element={
-            <AuthGate>
-              <Layout />
-            </AuthGate>
-          }
-        >
-          <Route index element={<Workspaces />} />
-          <Route path="conexoes" element={<Conexoes />} />
-          <Route path="usuarios" element={<Usuarios />} />
-          <Route path="conta" element={<Conta />} />
-          <Route path="notificacoes" element={<Notificacoes />} />
-          <Route path="terminais" element={<Terminais />} />
-          <Route path="demandas" element={<Demandas />} />
-          <Route path="demandas/:demandaId" element={<Demanda />} />
-          <Route path="email" element={<Email />} />
-          <Route path="tutoriais" element={<Tutoriais />} />
-          <Route path="tutoriais/novo" element={<NovoTutorial />} />
-          <Route path="tutoriais/:tutorialId" element={<Tutorial />} />
-          <Route path="w/:id/tickets" element={<Tickets />} />
-          <Route path="w/:id/tickets/novo" element={<NovoTicket />} />
-          <Route path="w/:id/tickets/:ticketId" element={<Ticket />} />
-          <Route path="w/:id/conversar" element={<Conversar />} />
-          <Route path="w/:id/conversar/:conversationId" element={<Conversar />} />
-          <Route path="w/:id/perguntar/:conversationId?" element={<RedirectPerguntar />} />
-          <Route path="w/:id/melhorias" element={<Melhorias />} />
-          <Route path="w/:id/repos" element={<Repositorios />} />
-        </Route>
-      </Routes>
-    </BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <Routes>
+          <Route path="convite/:token" element={<Convite />} />
+          <Route
+            path="rapido"
+            element={
+              <AuthGate>
+                <Rapido />
+              </AuthGate>
+            }
+          />
+          <Route
+            element={
+              <AuthGate>
+                <Layout />
+              </AuthGate>
+            }
+          >
+            <Route index element={<Workspaces />} />
+            <Route path="conexoes" element={<Conexoes />} />
+            <Route path="usuarios" element={<Usuarios />} />
+            <Route path="conta" element={<Conta />} />
+            <Route path="notificacoes" element={<Notificacoes />} />
+            <Route path="terminais" element={<Terminais />} />
+            <Route path="demandas" element={<Demandas />} />
+            <Route path="demandas/:demandaId" element={<Demanda />} />
+            <Route path="email" element={<Email />} />
+            <Route path="tutoriais" element={<Tutoriais />} />
+            <Route path="tutoriais/novo" element={<NovoTutorial />} />
+            <Route path="tutoriais/:tutorialId" element={<Tutorial />} />
+            <Route path="w/:id/tickets" element={<Tickets />} />
+            <Route path="w/:id/tickets/novo" element={<NovoTicket />} />
+            <Route path="w/:id/tickets/:ticketId" element={<Ticket />} />
+            <Route path="w/:id/conversar" element={<Conversar />} />
+            <Route path="w/:id/conversar/:conversationId" element={<Conversar />} />
+            <Route path="w/:id/perguntar/:conversationId?" element={<RedirectPerguntar />} />
+            <Route path="w/:id/melhorias" element={<Melhorias />} />
+            <Route path="w/:id/repos" element={<Repositorios />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </ErrorBoundary>
   </StrictMode>,
 )

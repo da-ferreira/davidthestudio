@@ -13,6 +13,8 @@ app.setName('david the studio')
 app.setPath('userData', path.join(app.getPath('appData'), 'david the studio'))
 const DATA = path.join(app.getPath('userData'), 'dados')
 const LOG = path.join(app.getPath('userData'), 'daemon.log')
+const UI_LOG = path.join(app.getPath('userData'), 'tela.log')
+const logUi = (text) => fs.appendFileSync(UI_LOG, `${new Date().toISOString()} ${text}\n`)
 
 if (!app.requestSingleInstanceLock()) app.quit()
 
@@ -116,6 +118,7 @@ function openWindow(link) {
   win.on('enter-full-screen', fullscreen)
   win.on('leave-full-screen', fullscreen)
   win.webContents.on('did-finish-load', fullscreen)
+  watchWindow(win, 'janela')
   win.on('closed', () => (win = null))
   win.loadURL(link ? ORIGIN + link : ORIGIN)
 }
@@ -165,6 +168,7 @@ function createQuick() {
     quick.hide()
     if (!win?.isFocused()) app.hide()
   })
+  watchWindow(quick, 'rapido')
   quick.on('closed', () => (quick = null))
   quick.loadURL(`${ORIGIN}/rapido`)
 }
@@ -268,6 +272,24 @@ function watchUpdates() {
   fs.watchFile(path.join(VERSION.repo, 'app/dist/pronto.json'), { interval: 3000 }, checkUpdate)
   checkUpdate()
 }
+
+// Erros da tela e quedas do processo da janela vão para o tela.log; sem isso a tela branca não deixa rastro.
+let lastReload = 0
+function watchWindow(w, name) {
+  w.webContents.on('console-message', (e, ...old) => {
+    const level = e.level ?? old[0]
+    if (level === 'error' || level === 3) logUi(`[${name}] ${e.message ?? old[1]} (${e.sourceId ?? old[3]}:${e.lineNumber ?? old[2]})`)
+  })
+  w.webContents.on('render-process-gone', (_e, d) => {
+    logUi(`[${name}] processo da janela caiu: ${d.reason} (código ${d.exitCode})`)
+    // Recarrega sozinho, mas não em loop se a página cair logo de novo.
+    if (d.reason === 'clean-exit' || w.isDestroyed() || Date.now() - lastReload < 10_000) return
+    lastReload = Date.now()
+    w.webContents.reload()
+  })
+  w.on('unresponsive', () => logUi(`[${name}] janela sem responder`))
+}
+app.on('child-process-gone', (_e, d) => logUi(`[app] processo ${d.type} caiu: ${d.reason} (código ${d.exitCode})`))
 
 let quitting = false
 app.on('before-quit', () => {
