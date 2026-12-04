@@ -1,23 +1,18 @@
 import { execFileSync } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import * as pty from 'node-pty'
-import type { TerminalLook, TerminalOut, User } from '@studio/shared'
-import { claudeEnv } from './connections.ts'
+import type { TerminalLook, TerminalOut } from '@studio/shared'
 import { CONTAINERS } from './containers.ts'
-import { db } from './db.ts'
 import { HttpError } from './http-error.ts'
-import * as demandas from './demandas/index.ts'
-import { workspaceRoot } from './workspaces.ts'
 
 // O Claude interativo de verdade num pty. O processo sobrevive a sair da tela;
 // quem volta recebe o que já tinha saído e segue dali.
 type Term = { proc: pty.IPty; buffer: string; clients: Set<(m: TerminalOut) => void> }
 export type Size = { cols: number; rows: number }
-export type Spec = { cwd: string; args: string[]; env?: Record<string, string>; onExit?: () => void }
+export type Spec = { cwd: string; args: string[]; env?: Record<string, string>; onExit?: () => void; onTitle?: (title: string) => void }
 
 const MAX_BUFFER = 1024 * 1024
 const terms = new Map<string, Term>()
@@ -84,6 +79,11 @@ export function openTerminal(key: string, spec: Spec, size: Size) {
   const term: Term = { proc, buffer: '', clients: new Set() }
   terms.set(key, term)
   proc.onData((data) => {
+    // O Claude manda o assunto da conversa como título da janela, com um símbolo de status na frente.
+    for (const m of spec.onTitle ? data.matchAll(/\x1b\][02];([^\x07\x1b]*)(?:\x07|\x1b\\)/g) : []) {
+      const title = m[1].replace(/^[^\p{L}\p{N}#]+/u, '').trim()
+      if (title && title !== 'Claude Code') spec.onTitle!(title)
+    }
     term.buffer = (term.buffer + data).slice(-MAX_BUFFER)
     for (const send of term.clients) send({ type: 'data', data })
   })
@@ -127,45 +127,6 @@ export function kill(key: string) {
 export function sessionExists(sessionId: string, env?: Record<string, string>) {
   const dir = path.join(env?.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude'), 'projects')
   return fs.existsSync(dir) && fs.readdirSync(dir).some((p) => fs.existsSync(path.join(dir, p, `${sessionId}.jsonl`)))
-}
-
-// Terminal na raiz do workspace, um por demanda: a sessão fica guardada para reabrir a mesma conversa.
-const rootKey = (workspaceId: string, demandaId: string) => `raiz:${workspaceId}:${demandaId}`
-
-// Workspace onde a demanda já foi trabalhada: o último terminal na raiz ou, sem ele, o último ticket.
-export function demandaWorkspace(demandaId: string): string | null {
-  const term = db.prepare('SELECT workspace_id FROM root_terminals WHERE demanda_id = ? ORDER BY updated_at DESC LIMIT 1').get(demandaId) as { workspace_id: string } | undefined
-  if (term) return term.workspace_id
-  const ticket = db.prepare("SELECT workspace_id FROM tickets WHERE json_extract(demanda, '$.id') = ? ORDER BY num DESC LIMIT 1").get(demandaId) as { workspace_id: string } | undefined
-  return ticket?.workspace_id ?? null
-}
-
-export async function rootTerminal(workspaceId: string, demandaId: string, user: User, size: Size): Promise<string> {
-  const key = rootKey(workspaceId, demandaId)
-  const cwd = workspaceRoot(workspaceId)
-  if (terms.has(key)) return key
-  const d = await demandas.getDemanda(user, demandaId)
-  const env = claudeEnv(user)
-  const row = db.prepare('SELECT session_id FROM root_terminals WHERE workspace_id = ? AND demanda_id = ?').get(workspaceId, demandaId) as { session_id: string } | undefined
-  const resume = row && sessionExists(row.session_id, env) ? row.session_id : null
-  const sessionId = resume ?? randomUUID()
-  // Só a referência: o conteúdo da demanda o usuário cola no terminal pelo "Copiar demanda".
-  const context = `Você está trabalhando na demanda ${d.label} do ${demandas.NOME[d.origem]}: ${d.subject}\n${d.url}`
-  openTerminal(key, { cwd, env, args: [...(resume ? ['--resume', resume] : ['--session-id', sessionId]), '--append-system-prompt', context] }, size)
-  db.prepare(
-    `INSERT INTO root_terminals (workspace_id, demanda_id, session_id, created_by) VALUES (?, ?, ?, ?)
-     ON CONFLICT (workspace_id, demanda_id) DO UPDATE SET session_id = excluded.session_id, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
-  ).run(workspaceId, demandaId, sessionId, user.id)
-  return key
-}
-
-// Demandas com o Claude aberto no terminal na raiz.
-export const rootTerminalDemandas = () => [...terms.keys()].filter((k) => k.startsWith('raiz:')).map((k) => k.slice(k.lastIndexOf(':') + 1))
-
-// "Nova sessão": esquece a conversa guardada; o próximo terminal da demanda começa do zero.
-export function resetRootSession(workspaceId: string, demandaId: string) {
-  if (terms.has(rootKey(workspaceId, demandaId))) throw new HttpError(409, 'Encerre o terminal antes de começar uma sessão nova')
-  db.prepare('DELETE FROM root_terminals WHERE workspace_id = ? AND demanda_id = ?').run(workspaceId, demandaId)
 }
 
 const ANSI = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white', 'brightBlack', 'brightRed', 'brightGreen', 'brightYellow', 'brightBlue', 'brightMagenta', 'brightCyan', 'brightWhite']

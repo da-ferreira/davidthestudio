@@ -22,7 +22,7 @@ import { Email } from '@/pages/email'
 import { Tutoriais } from '@/pages/tutoriais'
 import { NovoTutorial } from '@/pages/novo-tutorial'
 import { Tutorial } from '@/pages/tutorial'
-import { RootTerminal } from '@/pages/terminal'
+import { Terminais } from '@/pages/terminais'
 import { Rapido } from '@/pages/rapido'
 import { AuthGate } from '@/components/auth-gate'
 
@@ -60,6 +60,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="usuarios" element={<Usuarios />} />
           <Route path="conta" element={<Conta />} />
           <Route path="notificacoes" element={<Notificacoes />} />
+          <Route path="terminais" element={<Terminais />} />
           <Route path="demandas" element={<Demandas />} />
           <Route path="demandas/:demandaId" element={<Demanda />} />
           <Route path="email" element={<Email />} />
@@ -69,7 +70,6 @@ createRoot(document.getElementById('root')!).render(
           <Route path="w/:id/tickets" element={<Tickets />} />
           <Route path="w/:id/tickets/novo" element={<NovoTicket />} />
           <Route path="w/:id/tickets/:ticketId" element={<Ticket />} />
-          <Route path="w/:id/terminal/:demanda" element={<RootTerminal />} />
           <Route path="w/:id/conversar" element={<Conversar />} />
           <Route path="w/:id/conversar/:conversationId" element={<Conversar />} />
           <Route path="w/:id/perguntar/:conversationId?" element={<RedirectPerguntar />} />

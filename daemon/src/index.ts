@@ -3,7 +3,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify'
 import websocket from '@fastify/websocket'
-import type { AgentKind, ApiError, DemandaOrigem, DemandaPatch, DemandaPerson, DemandaQuery, DocStage, EmailOutgoing, EmailRef, EmailServer, NewDemanda, Health, ImprovementPatch, NewConversation, NewImprovement, NewTicket, NewTutorial, NewUser, Reply, TerminalIn, TerminalOut, UploadedImage, User, WsMessage } from '@studio/shared'
+import type { AgentKind, ApiError, DemandaOrigem, DemandaPatch, DemandaPerson, DemandaQuery, DocStage, EmailOutgoing, EmailRef, EmailServer, NewDemanda, NewTerminal, Health, ImprovementPatch, NewConversation, NewImprovement, NewTicket, NewTutorial, NewUser, Reply, TerminalIn, TerminalOut, TerminalPatch, UploadedImage, User, WsMessage } from '@studio/shared'
 import * as auth from './auth.ts'
 import { startBackups } from './backup.ts'
 import * as conn from './connections.ts'
@@ -21,6 +21,7 @@ import * as tests from './tests.ts'
 import * as conversations from './conversations.ts'
 import * as improvements from './improvements.ts'
 import * as terminals from './terminals.ts'
+import * as sessions from './terminal-sessions.ts'
 import * as tickets from './tickets.ts'
 import * as tutorials from './tutorials.ts'
 import * as usage from './usage.ts'
@@ -160,13 +161,24 @@ app.get('/api/demandas/nova/opcoes', async (req) => githubKanbans.createOptions(
 app.post<{ Body: { kanban: string; repo: string | null; idea: string } }>('/api/demandas/nova/rascunho', async (req) => draftDemanda(req.user, req.body))
 app.post<{ Body: NewDemanda }>('/api/demandas', async (req) => githubKanbans.createDemanda(req.user, req.body))
 app.get<{ Params: { id: string } }>('/api/demandas/:id', async (req) => demandas.getDemanda(req.user, req.params.id))
-app.get<{ Params: { id: string } }>('/api/demandas/:id/terminal', async (req) => ({ workspaceId: terminals.demandaWorkspace(req.params.id) }))
-app.post<{ Params: { id: string }; Body: { workspaceId: string } }>('/api/demandas/:id/terminal/nova', async (req) => {
-  terminals.resetRootSession(req.body.workspaceId, req.params.id)
-  return { ok: true }
-})
 app.get('/api/demandas/ativas', async () => tickets.activeDemandas())
 app.get('/api/terminal/aparencia', async () => terminals.itermLook())
+app.get('/api/terminais', async (req) => sessions.listTerminals(req.user))
+app.get('/api/terminais/pastas', async (req) => sessions.recentFolders(req.user))
+app.post<{ Body: NewTerminal }>('/api/terminais', async (req) => sessions.createTerminal(req.user, req.body))
+app.patch<{ Params: { id: string }; Body: TerminalPatch }>('/api/terminais/:id', async (req) => {
+  await sessions.updateTerminal(req.user, req.params.id, req.body ?? {})
+  return { ok: true }
+})
+app.post<{ Params: { id: string } }>('/api/terminais/:id/encerrar', async (req) => {
+  sessions.stopTerminal(req.user, req.params.id)
+  return { ok: true }
+})
+app.post<{ Body: { folder: string } }>('/api/terminais/pastas', async (req) => sessions.addFolder(req.user, req.body.folder ?? ''))
+app.delete<{ Querystring: { folder: string } }>('/api/terminais/pastas', async (req) => {
+  sessions.removeFolder(req.user, req.query.folder)
+  return { ok: true }
+})
 app.get<{ Params: { id: string } }>('/api/demandas/:id/opcoes', async (req) => demandas.demandaEditOptions(req.user, req.params.id))
 app.patch<{ Params: { id: string }; Body: DemandaPatch }>('/api/demandas/:id', async (req) => demandas.updateDemanda(req.user, req.params.id, req.body))
 app.post<{ Params: { id: string }; Body: { hint?: string } }>('/api/demandas/:id/rascunho', async (req) => ({ text: await draftComment(req.user, req.params.id, req.body?.hint ?? '') }))
@@ -474,9 +486,9 @@ app.get<{ Params: { id: string } }>('/ws/tickets/:id', { websocket: true }, (soc
   socket.on('close', off)
 })
 
-// ?ticket=STU-N abre na pasta da tarefa; ?workspace=&demanda= abre na raiz do workspace.
+// ?ticket=STU-N abre na pasta da tarefa; ?id= é um terminal da tela de Terminais.
 // O listener de mensagens entra antes do await: o que chegar enquanto o terminal abre não se perde.
-app.get<{ Querystring: { ticket?: string; workspace?: string; demanda?: string; cols?: string; rows?: string } }>('/ws/terminal', { websocket: true }, async (socket, req) => {
+app.get<{ Querystring: { ticket?: string; id?: string; cols?: string; rows?: string } }>('/ws/terminal', { websocket: true }, async (socket, req) => {
   const send = (m: TerminalOut) => socket.readyState === socket.OPEN && socket.send(JSON.stringify(m))
   const size = { cols: Number(req.query.cols) || 120, rows: Number(req.query.rows) || 32 }
   let key: string | null = null
@@ -499,10 +511,10 @@ app.get<{ Querystring: { ticket?: string; workspace?: string; demanda?: string; 
   let off = () => {}
   socket.on('close', () => off())
   try {
-    const { ticket, workspace, demanda } = req.query
+    const { ticket, id } = req.query
     if (ticket) key = tickets.ticketTerminal(ticket, size)
-    else if (workspace && demanda) key = await terminals.rootTerminal(workspace, demanda, req.user, size)
-    else throw new HttpError(400, 'Diga o ticket ou o workspace e a demanda')
+    else if (id) key = await sessions.startTerminal(req.user, id, size)
+    else throw new HttpError(400, 'Diga o ticket ou o terminal')
   } catch (err) {
     send({ type: 'error', message: err instanceof Error ? err.message : 'Falha ao abrir o terminal' })
     return socket.close()

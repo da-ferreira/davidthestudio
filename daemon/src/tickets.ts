@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import type { AgentEvent, AgentKind, Ask, DocStage, NewTicket, Prompt, RepoDiff, Reply, Stage, Ticket, TicketDetail, TicketDocs, TicketEvent, TicketStatus, User, WsMessage } from '@studio/shared'
+import type { DemandaLink, AgentEvent, AgentKind, Ask, DocStage, NewTicket, Prompt, RepoDiff, Reply, Stage, Ticket, TicketDetail, TicketDocs, TicketEvent, TicketStatus, User, WsMessage } from '@studio/shared'
 import * as claude from './agents/claude.ts'
 import * as codex from './agents/codex.ts'
 import { agentModels, agentStatus, claudeEnv, codexEnv, gitEnv } from './connections.ts'
@@ -16,6 +16,7 @@ import { checkImages, IMAGES_DIR } from './images.ts'
 import { notify } from './notifications.ts'
 import * as demandas from './demandas/index.ts'
 import * as term from './terminals.ts'
+import { openTerminalDemandas } from './terminal-sessions.ts'
 import { runTests, testableRepos, testsRunning } from './tests.ts'
 import { isUnified, workspaceRepos, workspaceRoot } from './workspaces.ts'
 
@@ -891,11 +892,34 @@ export async function closeTicket(id: string, discard: boolean) {
   setStatus(id, status)
 }
 
+// Tickets não encerrados que já usaram o terminal; aparecem na tela de Terminais, na pasta do workspace.
+export function terminalTickets() {
+  const rows = db.prepare(
+    `SELECT t.id, t.workspace_id, t.title, t.demanda, w.path AS folder,
+       (SELECT max(e.at) FROM events e WHERE e.ticket_id = t.id AND json_extract(e.data, '$.text') LIKE 'terminal %') AS used_at
+     FROM tickets t JOIN workspaces w ON w.id = t.workspace_id
+     WHERE t.status NOT IN ('closed', 'discarded')`,
+  ).all() as { id: string; workspace_id: string; title: string; demanda: string | null; folder: string; used_at: string | null }[]
+  return rows
+    .filter((r) => r.used_at || term.hasTerminal(termKey(r.id)))
+    .map((r) => ({
+      id: r.id,
+      workspaceId: r.workspace_id,
+      title: r.title,
+      folder: r.folder,
+      demanda: r.demanda ? (JSON.parse(r.demanda) as DemandaLink) : null,
+      running: term.hasTerminal(termKey(r.id)),
+      updatedAt: r.used_at ?? new Date().toISOString(),
+    }))
+}
+
+export const stopTicketTerminal = (id: string) => term.kill(termKey(id))
+
 // Para a lista de demandas: onde há um Claude rodando agora, com uma descrição curta de cada um.
 export function activeDemandas(): Record<string, string[]> {
   const out: Record<string, string[]> = {}
   const add = (demanda: string, what: string) => (out[demanda] ??= []).push(what)
-  for (const d of term.rootTerminalDemandas()) add(d, 'terminal na raiz aberto')
+  for (const d of openTerminalDemandas()) add(d, 'terminal aberto')
   const rows = db.prepare("SELECT id, status, json_extract(demanda, '$.id') AS demanda FROM tickets WHERE demanda IS NOT NULL").all() as { id: string; status: TicketStatus; demanda: string | number }[]
   for (const r of rows) {
     if (term.hasTerminal(termKey(r.id))) add(String(r.demanda), `${r.id} aberto no terminal`)

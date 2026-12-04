@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { BookOpen, Check, ChevronDown, Copy, Eye, EyeOff, ExternalLink, FileText, Loader2, MessageSquare, MoreHorizontal, Paperclip, Pencil, Plus, Sparkles, Terminal } from 'lucide-react'
-import type { DemandaActivity, DemandaAttachment, DemandaDetail, DemandaEditOptions, DemandaPatch, DemandaPerson, DemandasMeta, Workspace } from '@studio/shared'
+import type { DemandaActivity, DemandaAttachment, DemandaDetail, DemandaEditOptions, DemandaPatch, DemandaPerson, DemandasMeta, TerminalList, Workspace } from '@studio/shared'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
@@ -260,7 +260,6 @@ export function Demanda() {
   const fileInput = useRef<HTMLInputElement>(null)
   const [viewing, setViewing] = useState<DemandaAttachment | null>(null)
   const [workspaces, setWorkspaces] = useState<Workspace[]>([])
-  const [termWs, setTermWs] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [editingDescription, setEditingDescription] = useState(false)
   const navigate = useNavigate()
@@ -276,13 +275,6 @@ export function Demanda() {
       .catch((e) => setError(e instanceof ApiError ? e.message : 'Falhou'))
     api<DemandasMeta>('/demandas/meta')
       .then(setMeta)
-      .catch(() => {})
-  }, [demandaId])
-
-  useEffect(() => {
-    setTermWs(null)
-    api<{ workspaceId: string | null }>(`/demandas/${demandaId}/terminal`)
-      .then((r) => setTermWs(r.workspaceId))
       .catch(() => {})
   }, [demandaId])
 
@@ -412,16 +404,7 @@ export function Demanda() {
                   ))}
                 </DropdownMenuContent>
               </DropdownMenu>
-              <RootTerminalButton
-                workspaces={workspaces}
-                current={workspaces.find((w) => w.id === termWs) ?? null}
-                onOpen={(w) => navigate(`/w/${w}/terminal/${d.id}`)}
-                onNew={(w) =>
-                  api(`/demandas/${d.id}/terminal/nova`, { method: 'POST', body: { workspaceId: w } })
-                    .then(() => navigate(`/w/${w}/terminal/${d.id}`))
-                    .catch((e) => setActionError(e instanceof ApiError ? e.message : 'Falhou'))
-                }
-              />
+              <TerminalButton demandaId={d.id} />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button size="sm" variant="outline" className="px-2" aria-label="Mais ações">
@@ -734,61 +717,48 @@ export function Demanda() {
   )
 }
 
-// Primeira vez escolhe o workspace; depois abre direto no último usado, e a setinha troca.
-function RootTerminalButton({
-  workspaces,
-  current,
-  onOpen,
-  onNew,
-}: {
-  workspaces: Workspace[]
-  current: Workspace | null
-  onOpen: (workspaceId: string) => void
-  onNew: (workspaceId: string) => void
-}) {
-  const menu = (
-    <DropdownMenuContent align="end">
-      {current && (
-        <>
-          <DropdownMenuItem onSelect={() => onNew(current.id)}>Nova sessão em {current.name}</DropdownMenuItem>
-          <DropdownMenuSeparator />
-        </>
-      )}
-      <DropdownMenuLabel className="text-muted-foreground">{current ? 'Trocar de workspace' : 'Em qual workspace?'}</DropdownMenuLabel>
-      {workspaces.length === 0 && <DropdownMenuItem disabled>Nenhum workspace cadastrado</DropdownMenuItem>}
-      {workspaces.map((w) => (
-        <DropdownMenuItem key={w.id} onSelect={() => onOpen(w.id)}>
-          {w.name}
-        </DropdownMenuItem>
-      ))}
-    </DropdownMenuContent>
+// Com terminal ligado à demanda, abre direto o mais recente; sem nenhum, a tela de Terminais pergunta o projeto.
+function TerminalButton({ demandaId }: { demandaId: string }) {
+  const navigate = useNavigate()
+  const [list, setList] = useState<TerminalList | null>(null)
+  useEffect(() => {
+    setList(null)
+    api<TerminalList>('/terminais')
+      .then(setList)
+      .catch(() => {})
+  }, [demandaId])
+  const linked = list?.terminals.filter((t) => !t.archived && t.demanda?.id === demandaId) ?? []
+  const novo = () => navigate(`/terminais?novo=${encodeURIComponent(demandaId)}`)
+  const open = (id: string) => navigate(`/terminais?t=${id}`)
+  const button = (
+    <Button size="sm" variant="outline" className={cn(linked.length > 0 && 'rounded-r-none')} disabled={!list} onClick={() => (linked.length ? open(linked[0].id) : novo())}>
+      <Terminal className="size-3.5" />
+      Abrir terminal
+    </Button>
   )
-  const title = 'Abre o Claude Code na raiz do workspace, com o contexto desta demanda'
-  if (!current)
-    return (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button size="sm" variant="outline" title={title}>
-            <Terminal className="size-3.5" />
-            Terminal na raiz
-          </Button>
-        </DropdownMenuTrigger>
-        {menu}
-      </DropdownMenu>
-    )
+  if (!linked.length) return button
   return (
     <div className="flex">
-      <Button size="sm" variant="outline" className="rounded-r-none" title={title} onClick={() => onOpen(current.id)}>
-        <Terminal className="size-3.5" />
-        <span className="max-w-[160px] truncate">Terminal na raiz · {current.name}</span>
-      </Button>
+      {button}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button size="sm" variant="outline" className="-ml-px rounded-l-none px-1.5" aria-label="Trocar de workspace">
+          <Button size="sm" variant="outline" className="-ml-px rounded-l-none px-1.5" aria-label="Terminais desta demanda">
             <ChevronDown className="size-3.5" />
           </Button>
         </DropdownMenuTrigger>
-        {menu}
+        <DropdownMenuContent align="end">
+          <DropdownMenuLabel className="text-muted-foreground">Terminais desta demanda</DropdownMenuLabel>
+          {linked.map((t) => (
+            <DropdownMenuItem key={t.id} onSelect={() => open(t.id)}>
+              <span className={cn('size-1.5 shrink-0 rounded-full', t.running ? 'bg-green-500' : 'bg-line-strong')} />
+              <span className="max-w-[260px] truncate">
+                {list?.projects.find((p) => p.folder === t.folder)?.name} · {t.title}
+              </span>
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={novo}>Novo terminal</DropdownMenuItem>
+        </DropdownMenuContent>
       </DropdownMenu>
     </div>
   )

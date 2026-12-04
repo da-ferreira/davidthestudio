@@ -472,6 +472,28 @@ export type Tutorial = {
 
 export type NewTutorial = { title: string; prompt: string; model: string; demanda?: string }
 
+export type TerminalDemanda = { id: string; label: string; subject: string; url: string }
+
+// Um Claude guardado pelo studio: avulso numa pasta qualquer ou o terminal de um ticket.
+export type StudioTerminal = {
+  id: string
+  folder: string
+  title: string
+  demanda: TerminalDemanda | null
+  ticket: { id: string; workspaceId: string } | null
+  running: boolean
+  archived: boolean
+  updatedAt: string
+}
+
+// path é a pasta com ~ no lugar da pasta pessoal; removable: adicionada à mão e sem terminais.
+export type TerminalProject = { folder: string; path: string; name: string; removable: boolean }
+export type TerminalList = { projects: TerminalProject[]; terminals: StudioTerminal[] }
+export type TerminalFolder = { folder: string; path: string; name: string }
+export type NewTerminal = { folder: string; demanda?: string; name?: string }
+// demanda null desliga.
+export type TerminalPatch = { name?: string; demanda?: string | null; archived?: boolean }
+
 // Cores no formato do tema do xterm.js (background, foreground, black…brightWhite).
 export type TerminalTheme = Record<string, string>
 

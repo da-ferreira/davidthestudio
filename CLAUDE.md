@@ -27,6 +27,7 @@ Pacotes com pnpm workspaces. `pnpm dev` na raiz sobe daemon e UI juntos.
 - **Workspace**: pasta registrada no studio. Os repos são subpastas; a lista fica em `workspace.json` na raiz do workspace (nome, remote, branch padrão). O SQLite guarda só onde está cada workspace, não duplica o manifesto.
 - **Ticket**: pedido ao agente. Tem repos afetados, modelo, status, `sessionId` do Claude e todos os eventos persistidos (o log sobrevive a reload e reinício do daemon).
 - **Pasta da tarefa**: `~/.studio/tasks/<ticket>/` espelha o layout do workspace, com uma git worktree por repo afetado na branch `studio/<ticket>-<slug>`. O agente roda com `cwd` nela, então os caminhos citados no CLAUDE.md do workspace continuam válidos.
+- **Terminal** (tela Terminais): Claude interativo num pty, em qualquer pasta (projeto), com demanda opcional. O studio guarda o `sessionId` e retoma com `--resume`; o processo morre quando o daemon fecha. Os de ticket aparecem no projeto do workspace. Fundo sempre preto (#000) com Nerd Font, inclusive no tema claro. Protótipo em `docs/design/terminais.html`.
 - **Adaptador de agente**: não reimplementamos o agente. `daemon/src/agents/claude.ts` embrulha o Claude Code (Agent SDK) com a interface `start`, `onEvent`, `sendMessage`, `stop`, `resume`. Um adaptador Codex entra na fase 3 com a mesma interface; até lá não criar abstração extra.
 
 ## Git

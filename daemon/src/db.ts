@@ -160,13 +160,22 @@ db.exec(`
     title TEXT NOT NULL,
     PRIMARY KEY (user_id, project_id)
   );
-  CREATE TABLE IF NOT EXISTS root_terminals (
-    workspace_id TEXT NOT NULL REFERENCES workspaces(id),
-    demanda_id TEXT NOT NULL,
+  CREATE TABLE IF NOT EXISTS terminals (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id),
+    folder TEXT NOT NULL,
+    name TEXT,
+    auto_title TEXT,
+    demanda TEXT,
     session_id TEXT NOT NULL,
-    created_by TEXT NOT NULL REFERENCES users(id),
-    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    PRIMARY KEY (workspace_id, demanda_id)
+    archived_at TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE TABLE IF NOT EXISTS terminal_folders (
+    user_id TEXT NOT NULL REFERENCES users(id),
+    folder TEXT NOT NULL,
+    PRIMARY KEY (user_id, folder)
   );
   CREATE TABLE IF NOT EXISTS email_accounts (
     id TEXT PRIMARY KEY,
@@ -187,6 +196,20 @@ db.transaction(() => {
   }
   db.prepare("DELETE FROM credentials WHERE kind = 'email'").run()
 })()
+
+// O antigo terminal na raiz (um por demanda e workspace) vira um terminal comum na pasta do workspace.
+if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'root_terminals'").get()) {
+  db.transaction(() => {
+    db.exec(`
+      INSERT INTO terminals (id, user_id, folder, demanda, session_id, created_at, updated_at)
+      SELECT lower(hex(randomblob(4))), r.created_by, w.path,
+        json_object('id', r.demanda_id, 'label', '#' || r.demanda_id, 'subject', '', 'url', ''),
+        r.session_id, r.updated_at, r.updated_at
+      FROM root_terminals r JOIN workspaces w ON w.id = r.workspace_id;
+      DROP TABLE root_terminals;
+    `)
+  })()
+}
 
 // Colunas acrescentadas depois da criação da tabela.
 const ticketCols = (db.prepare('PRAGMA table_info(tickets)').all() as { name: string }[]).map((c) => c.name)

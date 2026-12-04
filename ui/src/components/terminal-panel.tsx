@@ -13,17 +13,32 @@ import { cn } from '@/lib/utils'
 type State = 'connecting' | 'open' | 'exited' | 'error'
 
 const STUDIO_FONT = "'Geist Mono', ui-monospace, monospace"
-const STUDIO_THEME: TerminalTheme = { background: '#0a0a0a', foreground: '#e5e5e5', cursor: '#e5e5e5', selectionBackground: '#404040' }
-const darkMode = window.matchMedia('(prefers-color-scheme: dark)')
+const ANSI = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white', 'brightBlack', 'brightRed', 'brightGreen', 'brightYellow', 'brightBlue', 'brightMagenta', 'brightCyan', 'brightWhite']
+const COLORS = '14191e b43c2a 00c200 c7c400 2744c7 c040be 00c5c7 c7c7c7 686868 dd7975 58e790 ece100 a7abf2 e17ee1 60fdff ffffff'.split(' ')
+// O terminal é sempre preto, inclusive no tema claro; as demais cores vêm do modo escuro do iTerm2.
+const BLACK = '#000000'
+const STUDIO_THEME: TerminalTheme = {
+  background: BLACK,
+  foreground: '#dcdcdc',
+  cursor: '#ffffff',
+  cursorAccent: BLACK,
+  selectionBackground: '#b3d7ff',
+  selectionForeground: BLACK,
+  ...Object.fromEntries(ANSI.map((name, i) => [name, `#${COLORS[i]}`])),
+}
+const DEFAULT_FONTS = ['JetBrainsMonoNF-Regular', 'JetBrainsMono-Regular']
+const isNerd = (name: string) => /NF|Nerd/.test(name)
 
-type Look = { font: { family: string; size: number; lineHeight: number } | null; theme: { light: TerminalTheme; dark: TerminalTheme } | null }
+type Look = { font: { family: string; size: number; lineHeight: number } | null; theme: TerminalTheme }
 
 // A fonte do iTerm2 vem em nome PostScript; local() acha a fonte instalada por ele. O negrito segue o mesmo padrão de nome.
 let lookLoad: Promise<Look> | null = null
 function terminalLook() {
   lookLoad ??= api<TerminalLook>('/terminal/aparencia')
+    .catch(() => null)
     .then(async (f): Promise<Look> => {
-      if (!f) return { font: null, theme: null }
+      // A Nerd Font vem primeiro, mesmo que no iTerm2 ela seja só a de caracteres fora do ASCII.
+      const fonts = [...(f?.fonts ?? DEFAULT_FONTS)].sort((x, y) => Number(isNerd(y)) - Number(isNerd(x)))
       const families: string[] = []
       // Com o nome de família de verdade, o addon de ligaduras acha o arquivo da fonte e usa as ligaduras dela.
       try {
@@ -31,35 +46,40 @@ function terminalLook() {
         const query = (window as unknown as { queryLocalFonts: () => Promise<LocalFont[]> }).queryLocalFonts()
         // No navegador ela pede permissão e pode ficar esperando; no app do Mac responde na hora.
         const local = await Promise.race([query, new Promise<LocalFont[]>((resolve) => setTimeout(() => resolve([]), 1500))])
-        for (const name of f.fonts) {
+        for (const name of fonts) {
           const family = local.find((x) => x.postscriptName === name)?.family
           if (family && !families.includes(`"${family}"`)) families.push(`"${family}"`)
         }
       } catch {
         // Sem acesso à lista de fontes; fica o apelido via local().
       }
-      for (const [i, name] of f.fonts.entries()) {
+      for (const [i, name] of fonts.entries()) {
         const family = `studio-terminal-${i}`
         const faces = [new FontFace(family, `local("${name}")`), new FontFace(family, `local("${name.replace(/-Regular$/, '-Bold')}")`, { weight: 'bold' })]
         const loaded = await Promise.allSettled(faces.map((face) => face.load()))
         loaded.forEach((r, j) => r.status === 'fulfilled' && document.fonts.add(faces[j]))
         if (loaded[0].status === 'fulfilled') families.push(`"${family}"`)
       }
-      return { font: families.length ? { family: [...families, STUDIO_FONT].join(', '), size: f.size, lineHeight: 1 } : null, theme: f.theme }
+      return {
+        font: families.length ? { family: [...families, STUDIO_FONT].join(', '), size: f?.size ?? 13, lineHeight: 1 } : null,
+        theme: { ...STUDIO_THEME, ...f?.theme?.dark, background: BLACK },
+      }
     })
-    .catch(() => ({ font: null, theme: null }))
   return lookLoad
 }
 
 // O Claude interativo de verdade, rodando no daemon. Sair da tela não fecha o processo;
 // ao voltar, o daemon reenvia o que já tinha saído.
-export function TerminalPanel({ query, className }: { query: string; className?: string }) {
+// bare: ocupa a área toda, sem a barra e a moldura; os controles ficam com quem usa.
+export function TerminalPanel({ query, className, bare, onState }: { query: string; className?: string; bare?: boolean; onState?: (s: State) => void }) {
   const box = useRef<HTMLDivElement>(null)
   const sock = useRef<WebSocket | null>(null)
   const [state, setState] = useState<State>('connecting')
   const [error, setError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
-  const [background, setBackground] = useState(STUDIO_THEME.background)
+  const notify = useRef(onState)
+  notify.current = onState
+  useEffect(() => notify.current?.(state), [state])
 
   useEffect(() => {
     const term = new Terminal({
@@ -125,21 +145,12 @@ export function TerminalPanel({ query, className }: { query: string; className?:
     const observer = new ResizeObserver(() => fit.fit())
     observer.observe(box.current!)
     let disposed = false
-    let applyTheme = () => {}
     // A fonte pode chegar depois da primeira medida; refaz com a largura certa do caractere.
     terminalLook().then(async ({ font, theme }) => {
       await document.fonts.ready
       if (disposed) return
+      term.options.theme = theme
       if (font) Object.assign(term.options, { fontFamily: font.family, fontSize: font.size, lineHeight: font.lineHeight })
-      if (theme) {
-        // Como o iTerm2: as cores do modo claro ou escuro, acompanhando o macOS.
-        applyTheme = () => {
-          term.options.theme = darkMode.matches ? theme.dark : theme.light
-          setBackground(term.options.theme.background!)
-        }
-        applyTheme()
-        darkMode.addEventListener('change', applyTheme)
-      }
       fit.fit()
     })
 
@@ -162,7 +173,6 @@ export function TerminalPanel({ query, className }: { query: string; className?:
 
     return () => {
       disposed = true
-      darkMode.removeEventListener('change', applyTheme)
       observer.disconnect()
       input.dispose()
       resized.dispose()
@@ -171,6 +181,28 @@ export function TerminalPanel({ query, className }: { query: string; className?:
       term.dispose()
     }
   }, [query, attempt])
+
+  if (bare)
+    return (
+      <div className={cn('flex min-h-0 flex-1 flex-col bg-black', className)}>
+        <div className="min-h-0 flex-1 overflow-hidden py-1.5 pl-2">
+          <div ref={box} className="size-full" />
+        </div>
+        {state !== 'open' && (
+          <div className="flex items-center gap-3 border-t border-white/15 px-3 py-2 text-[13px] text-neutral-400">
+            {state === 'connecting' && <span>Abrindo o Claude…</span>}
+            {state === 'exited' && <span>O terminal foi fechado. A conversa continua guardada.</span>}
+            {state === 'error' && <span className="text-red-400">{error}</span>}
+            {state !== 'connecting' && (
+              <Button size="sm" className="ml-auto bg-white text-black hover:bg-neutral-200" onClick={() => setAttempt((a) => a + 1)}>
+                <RotateCw />
+                Continuar
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+    )
 
   return (
     <div className={cn('flex min-h-0 flex-1 flex-col gap-2.5', className)}>
@@ -199,7 +231,7 @@ export function TerminalPanel({ query, className }: { query: string; className?:
           )}
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-hidden rounded-[14px] border border-line p-2.5" style={{ background }}>
+      <div className="min-h-0 flex-1 overflow-hidden rounded-[14px] border border-line bg-black p-2.5">
         <div ref={box} className="size-full" />
       </div>
     </div>
