@@ -89,7 +89,8 @@ export type Demanda = {
 // Filtros da lista, iguais aos parâmetros da URL da tela.
 export type DemandaQuery = {
   origem?: DemandaOrigem
-  escopo?: 'atribuidas' | 'responsavel' | 'observando' | 'criadas' | 'todas'
+  // outras: dos projetos que vejo, sem estar atribuída a mim nem sob minha responsabilidade.
+  escopo?: 'atribuidas' | 'responsavel' | 'observando' | 'criadas' | 'todas' | 'outras'
   situacao?: 'abertas' | 'teste' | 'fechadas' | 'todas'
   status?: string
   projeto?: string
@@ -138,7 +139,8 @@ export type DemandaField = 'subject' | 'description' | 'status' | 'priority' | '
 export type DemandaEditOptions = Partial<Record<DemandaField, { options?: DemandaRef[] }>>
 
 export type DemandaPatch = {
-  lockVersion: number
+  // Sem lockVersion (mudança rápida pela lista) vale a versão atual da origem.
+  lockVersion?: number
   subject?: string
   description?: { text: string; mentions: DemandaPerson[] }
   status?: string

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { Plus, Search, X } from 'lucide-react'
-import type { DemandaOrigem, DemandaPage, DemandaQuery, DemandasMeta } from '@studio/shared'
+import { Check, Copy, ExternalLink, Loader2, MoreHorizontal, Plus, Search, X } from 'lucide-react'
+import type { Demanda, DemandaDetail, DemandaEditOptions, DemandaOrigem, DemandaPage, DemandaQuery, DemandasMeta } from '@studio/shared'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -13,6 +14,7 @@ import { timeAgo } from '@/components/notifications'
 import { NovaDemanda } from '@/components/nova-demanda'
 import { DemandaStatusBadge, DueDate, isDueDateSettled, Priority } from '@/components/demanda-badges'
 import { ApiError, api } from '@/lib/api'
+import { demandaClipboard } from '@/lib/demanda'
 import { cn } from '@/lib/utils'
 
 // Radix Select não aceita valor vazio.
@@ -68,6 +70,94 @@ function FilterSelect({ value, onChange, all, options, active }: { value: string
   )
 }
 
+// As opções vêm do formulário do OpenProject só ao abrir: os status permitidos dependem do atual.
+function StatusCell({ d, meta, onChange, onError }: { d: Demanda; meta: DemandasMeta | null; onChange: (d: Demanda) => void; onError: (m: string) => void }) {
+  const [options, setOptions] = useState<{ id: string; name: string }[] | null>(null)
+  const [saving, setSaving] = useState(false)
+  const load = (open: boolean) => {
+    if (!open) return
+    setOptions(null)
+    api<DemandaEditOptions>(`/demandas/${d.id}/opcoes`)
+      .then((o) => setOptions(o.status?.options ?? []))
+      .catch((e) => {
+        setOptions([])
+        onError(e instanceof ApiError ? e.message : 'Falhou')
+      })
+  }
+  const save = (status: string) => {
+    setSaving(true)
+    api<DemandaDetail>(`/demandas/${d.id}`, { method: 'PATCH', body: { status } })
+      .then((n) => onChange({ ...d, status: n.status, updatedAt: n.updatedAt }))
+      .catch((e) => onError(e instanceof ApiError ? e.message : 'Falhou'))
+      .finally(() => setSaving(false))
+  }
+  return (
+    <DropdownMenu onOpenChange={load}>
+      <DropdownMenuTrigger asChild disabled={saving} onClick={(e) => e.stopPropagation()}>
+        <button type="button" className="flex items-center gap-1.5 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring" title="Alterar status">
+          <DemandaStatusBadge status={d.status} meta={meta} />
+          {saving && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" onClick={(e) => e.stopPropagation()}>
+        <DropdownMenuLabel className="text-muted-foreground">Alterar status</DropdownMenuLabel>
+        {!options && (
+          <DropdownMenuItem disabled>
+            <Loader2 className="animate-spin" />
+            Carregando
+          </DropdownMenuItem>
+        )}
+        {options?.length === 0 && <DropdownMenuItem disabled>Sem permissão para alterar</DropdownMenuItem>}
+        {options?.map((o) => (
+          <DropdownMenuItem key={o.id} onSelect={() => o.id !== d.status?.id && save(o.id)}>
+            <DemandaStatusBadge status={o} meta={meta} />
+            {o.id === d.status?.id && <Check className="ml-auto" />}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+function RowActions({ d, onError }: { d: Demanda; onError: (m: string) => void }) {
+  const [state, setState] = useState<'idle' | 'copying' | 'copied'>('idle')
+  // A lista não traz descrição nem comentários; busca a demanda inteira na hora de copiar.
+  const copy = () => {
+    setState('copying')
+    api<DemandaDetail>(`/demandas/${d.id}`)
+      .then((full) => navigator.clipboard.writeText(demandaClipboard(full)))
+      .then(() => {
+        setState('copied')
+        setTimeout(() => setState('idle'), 1500)
+      })
+      .catch((e) => {
+        setState('idle')
+        onError(e instanceof ApiError ? e.message : 'Não foi possível copiar')
+      })
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+        <Button size="sm" variant="ghost" className="size-7 p-0 text-muted-foreground" aria-label="Ações da demanda">
+          {state === 'copying' ? <Loader2 className="size-4 animate-spin" /> : state === 'copied' ? <Check className="size-4" /> : <MoreHorizontal className="size-4" />}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+        <DropdownMenuItem onSelect={copy}>
+          <Copy />
+          Copiar demanda
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <a href={d.url} target="_blank" rel="noreferrer">
+            <ExternalLink />
+            Abrir no {ORIGENS[d.origem]}
+          </a>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 export function Demandas() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
@@ -105,6 +195,7 @@ export function Demandas() {
   const set = (k: (typeof FILTER_KEYS)[number], v: string) => setMany({ [k]: v })
   // No GitHub quase ninguém atribui as issues do kanban; por isso lá o padrão é ver todas.
   const escopoPadrao = origem === 'github' ? 'todas' : 'atribuidas'
+  const outras = origem === 'openproject' && get('escopo') === 'outras'
   const query = { origem, escopo: escopoPadrao, ...Object.fromEntries(FILTER_KEYS.flatMap((k) => (params.get(k) ? [[k, params.get(k)!]] : []))) }
   const queryKey = new URLSearchParams(query).toString()
   const hasFilters = FILTER_KEYS.some((k) => k !== 'situacao' && k !== 'ordem' && params.get(k))
@@ -188,7 +279,7 @@ export function Demandas() {
           <div className="flex flex-col gap-1">
             <h1 className="text-[28px] font-medium tracking-[-0.025em]">Demandas</h1>
             <span className="text-muted-foreground">
-              {origem === 'github' ? 'Dos kanbans do GitHub' : 'Do OpenProject'}
+              {origem === 'github' ? 'Dos kanbans do GitHub' : outras ? 'Dos projetos do OpenProject que você acessa, sem estar no seu nome' : 'Do OpenProject'}
               {page && ` · ${page.total} ${page.total === 1 ? 'demanda' : 'demandas'}`}
             </span>
           </div>
@@ -198,7 +289,15 @@ export function Demandas() {
               Nova demanda
             </Button>
           )}
-          <Tabs value={origem} onValueChange={switchOrigem} className={cn(!(origem === 'github' && !notConnected) && 'ml-auto')}>
+          {origem === 'openproject' && !notConnected && (
+            <Tabs value={outras ? 'outras' : 'minhas'} onValueChange={(v) => setMany({ escopo: v === 'outras' ? 'outras' : '' })} className="ml-auto">
+              <TabsList>
+                <TabsTrigger value="minhas">Minhas</TabsTrigger>
+                <TabsTrigger value="outras">Dos meus projetos</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          )}
+          <Tabs value={origem} onValueChange={switchOrigem} className={cn(notConnected && 'ml-auto')}>
             <TabsList>
               {Object.entries(ORIGENS).map(([id, name]) => (
                 <TabsTrigger key={id} value={id}>
@@ -236,20 +335,22 @@ export function Demandas() {
                 <FilterSelect value={get('ordem') || 'atualizacao'} onChange={(v) => set('ordem', v === 'atualizacao' ? '' : v)} active={false} options={ORDENS} />
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <FilterSelect value={get('escopo') || escopoPadrao} onChange={(v) => set('escopo', v === escopoPadrao ? '' : v)} active={!!get('escopo')} options={ESCOPOS.filter((e) => !meta || meta.scopes.includes(e.id))} />
+                {!outras && (
+                  <FilterSelect value={get('escopo') || escopoPadrao} onChange={(v) => set('escopo', v === escopoPadrao ? '' : v)} active={!!get('escopo')} options={ESCOPOS.filter((e) => !meta || meta.scopes.includes(e.id))} />
+                )}
                 <FilterSelect value={get('projeto')} onChange={(v) => set('projeto', v)} all={origem === 'github' ? 'Todos os kanbans' : 'Todos os projetos'} options={meta?.projects.map((p) => ({ id: p.id, label: p.name })) ?? []} />
                 <FilterSelect value={get('tipo')} onChange={(v) => set('tipo', v)} all="Todos os tipos" options={meta?.types.map((t) => ({ id: t.id, label: t.name })) ?? []} />
                 <FilterSelect value={get('status')} onChange={(v) => set('status', v)} all="Todos os status" options={statuses.map((s) => ({ id: s.id, label: s.name }))} />
                 <FilterSelect value={get('prioridade')} onChange={(v) => set('prioridade', v)} all="Qualquer prioridade" options={meta?.priorities.map((p) => ({ id: p.id, label: p.name })) ?? []} />
                 <FilterSelect value={get('prazo')} onChange={(v) => set('prazo', v)} all="Qualquer prazo" options={PRAZOS} />
-                {hasFilters && (
+                {(outras ? FILTER_KEYS.some((k) => k !== 'situacao' && k !== 'ordem' && k !== 'escopo' && params.get(k)) : hasFilters) && (
                   <Button
                     size="sm"
                     variant="ghost"
                     className="text-muted-foreground"
                     onClick={() => {
                       setSearch('')
-                      setMany({ escopo: '', status: '', projeto: '', tipo: '', prioridade: '', prazo: '', q: '' })
+                      setMany({ escopo: outras ? 'outras' : '', status: '', projeto: '', tipo: '', prioridade: '', prazo: '', q: '' })
                     }}
                   >
                     <X className="size-3.5" />
@@ -270,7 +371,9 @@ export function Demandas() {
                     <TableHead className="w-[170px]">Status</TableHead>
                     <TableHead className="w-[120px]">Prioridade</TableHead>
                     <TableHead className="w-[190px]">Prazo</TableHead>
-                    <TableHead className="w-[110px] pr-5">Atualizada</TableHead>
+                    {outras && <TableHead className="w-[170px]">Atribuída a</TableHead>}
+                    <TableHead className="w-[110px]">Atualizada</TableHead>
+                    <TableHead className="w-[52px] pr-3" />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -278,16 +381,16 @@ export function Demandas() {
                     loading &&
                     Array.from({ length: 6 }, (_, i) => (
                       <TableRow key={i}>
-                        <TableCell colSpan={6} className="px-5">
+                        <TableCell colSpan={outras ? 8 : 7} className="px-5">
                           <Skeleton className="h-5 w-full" />
                         </TableCell>
                       </TableRow>
                     ))}
                   {page?.items.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={6} className="py-12 text-center text-muted-foreground">
+                      <TableCell colSpan={outras ? 8 : 7} className="py-12 text-center text-muted-foreground">
                         Nenhuma demanda com esses filtros
-                        {!get('escopo') && escopoPadrao !== 'todas' && (
+                        {!get('escopo') && escopoPadrao !== 'todas' && !outras && (
                           <Button size="sm" variant="outline" className="ml-3" onClick={() => set('escopo', 'todas')}>
                             Ver todas que vejo
                           </Button>
@@ -319,7 +422,11 @@ export function Demandas() {
                         </span>
                       </TableCell>
                       <TableCell>
-                        <DemandaStatusBadge status={d.status} meta={meta} />
+                        {d.origem === 'openproject' ? (
+                          <StatusCell d={d} meta={meta} onError={setError} onChange={(n) => setPage((cur) => cur && { ...cur, items: cur.items.map((i) => (i.id === n.id ? n : i)) })} />
+                        ) : (
+                          <DemandaStatusBadge status={d.status} meta={meta} />
+                        )}
                       </TableCell>
                       <TableCell>
                         <Priority priority={d.priority} />
@@ -327,7 +434,11 @@ export function Demandas() {
                       <TableCell>
                         <DueDate date={d.dueDate} closed={isDueDateSettled(d.status, meta)} />
                       </TableCell>
-                      <TableCell className="pr-5 text-muted-foreground">{timeAgo(d.updatedAt)}</TableCell>
+                      {outras && <TableCell className="max-w-0 truncate text-muted-foreground">{d.assignee?.name || '—'}</TableCell>}
+                      <TableCell className="text-muted-foreground">{timeAgo(d.updatedAt)}</TableCell>
+                      <TableCell className="pr-3">
+                        <RowActions d={d} onError={setError} />
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

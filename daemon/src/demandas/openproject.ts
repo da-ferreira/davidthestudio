@@ -175,7 +175,7 @@ export async function demandasMeta(user: Owner): Promise<DemandasMeta> {
     types: types._embedded.elements.map(plain),
     priorities: priorities._embedded.elements.map(plain),
     projects: projects._embedded.elements.map(plain).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
-    scopes: ['atribuidas', 'responsavel', 'observando', 'criadas', 'todas'],
+    scopes: ['atribuidas', 'responsavel', 'observando', 'criadas', 'todas', 'outras'],
   }
   metaCache.set(user.id, { at: Date.now(), meta })
   return meta
@@ -189,6 +189,7 @@ const SCOPE: Record<NonNullable<DemandaQuery['escopo']>, string | null> = {
   observando: 'watcher',
   criadas: 'author',
   todas: null,
+  outras: null,
 }
 
 const SORT: Record<NonNullable<DemandaQuery['ordem']>, [string, 'asc' | 'desc']> = {
@@ -206,6 +207,8 @@ export async function listDemandas(user: Owner, q: DemandaQuery): Promise<Demand
   const f: Record<string, { operator: string; values: string[] | null }>[] = []
   const scope = SCOPE[q.escopo ?? 'atribuidas']
   if (scope) f.push({ [scope]: { operator: '=', values: ['me'] } })
+  // "Diferente de" no OpenProject também traz as sem ninguém no campo.
+  if (q.escopo === 'outras') f.push({ assignee: { operator: '!', values: ['me'] } }, { responsible: { operator: '!', values: ['me'] } })
   if (q.status) f.push({ status: { operator: '=', values: [q.status] } })
   else if (q.situacao === 'fechadas' || q.situacao === 'todas') f.push({ status: { operator: q.situacao === 'fechadas' ? 'c' : '*', values: null } })
   else {
@@ -392,7 +395,7 @@ const rel = (kind: string, id: string) => ({ href: `/api/v3/${kind}/${id}` })
 export async function updateDemanda(user: Owner, id: string, p: DemandaPatch): Promise<DemandaDetail> {
   const w = await op<WorkPackage>(user, `/work_packages/${numericId(id)}`)
   const milestone = 'date' in w
-  const body: Record<string, unknown> = { lockVersion: p.lockVersion }
+  const body: Record<string, unknown> = { lockVersion: p.lockVersion ?? w.lockVersion }
   const links: Record<string, { href: string | null }> = {}
   if (p.subject !== undefined) {
     const subject = p.subject.trim()
