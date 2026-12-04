@@ -676,10 +676,21 @@ function assertNoTerminal(t: Ticket) {
   if (t.terminal) throw new HttpError(409, 'O ticket está aberto no terminal; feche o terminal para usar o chat')
 }
 
+function adoptTerminalSession(id: string) {
+  const current = term.takeSession(termKey(id))
+  if (current) db.prepare('UPDATE tickets SET session_id = ? WHERE id = ?').run(current, id)
+}
+
+// Se o daemon fechou com o terminal aberto, a troca de conversa precisa entrar antes de o agente voltar a rodar.
+export function adoptTerminalSessions() {
+  for (const { id } of db.prepare('SELECT id FROM tickets').all() as { id: string }[]) adoptTerminalSession(id)
+}
+
 // Abre o Claude interativo na pasta da tarefa, retomando a sessão do ticket. Se já está aberto, só devolve a chave.
 export function ticketTerminal(id: string, size: term.Size): string {
   const key = termKey(id)
   if (term.hasTerminal(key)) return key
+  adoptTerminalSession(id)
   const t = getTicket(id)
   assertOpen(t)
   if (t.agent !== 'claude') throw new HttpError(409, 'O terminal só abre em tickets do Claude Code')
@@ -701,6 +712,7 @@ export function ticketTerminal(id: string, size: term.Size): string {
     env,
     args,
     onExit: () => {
+      adoptTerminalSession(id)
       record(id, { type: 'note', text: 'terminal fechado' })
       emit(id, { kind: 'ticket', ticket: getTicket(id) })
     },

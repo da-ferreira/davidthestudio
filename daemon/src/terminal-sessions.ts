@@ -145,7 +145,13 @@ export async function startTerminal(user: User, id: string, size: term.Size): Pr
   let demanda = row.demanda ? (JSON.parse(row.demanda) as TerminalDemanda) : null
   // Os que vieram do antigo terminal na raiz só têm o id da demanda.
   if (demanda && !demanda.url) demanda = await demandaOf(user, demanda.id).catch(() => demanda)
-  const resume = term.sessionExists(row.session_id, env)
+  const adopt = () => {
+    const current = term.takeSession(key(id))
+    if (current) db.prepare('UPDATE terminals SET session_id = ? WHERE id = ?').run(current, id)
+    return current
+  }
+  const sessionId = adopt() ?? row.session_id
+  const resume = term.sessionExists(sessionId, env)
   // Só a referência: o conteúdo da demanda o usuário cola no terminal pelo "Copiar demanda".
   const context = demanda?.url ? ['--append-system-prompt', `Você está trabalhando na demanda ${demanda.label} do ${demandas.NOME[demandas.origem(demanda.id)]}: ${demanda.subject}\n${demanda.url}`] : []
   const touch = () => db.prepare(`UPDATE terminals SET updated_at = ${NOW} WHERE id = ?`).run(id)
@@ -153,8 +159,11 @@ export async function startTerminal(user: User, id: string, size: term.Size): Pr
   term.openTerminal(key(id), {
     cwd,
     env,
-    args: [...(resume ? ['--resume', row.session_id] : ['--session-id', row.session_id]), ...context],
-    onExit: touch,
+    args: [...(resume ? ['--resume', sessionId] : ['--session-id', sessionId]), ...context],
+    onExit: () => {
+      adopt()
+      touch()
+    },
     onTitle: (t) => {
       if (t === title) return
       title = t

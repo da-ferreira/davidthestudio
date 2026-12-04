@@ -545,6 +545,7 @@ if (CONTAINERS) {
   console.log(`Preparando a imagem do agente (${IMAGE})…`)
   await ensureImage()
 }
+tickets.adoptTerminalSessions()
 await app.listen({ port: PORT, host: HOST })
 startBackups()
 demandas.startNotificationPolling()

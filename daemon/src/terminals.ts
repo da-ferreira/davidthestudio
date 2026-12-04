@@ -6,6 +6,7 @@ import path from 'node:path'
 import * as pty from 'node-pty'
 import type { TerminalLook, TerminalOut } from '@studio/shared'
 import { CONTAINERS } from './containers.ts'
+import { DATA_DIR } from './db.ts'
 import { HttpError } from './http-error.ts'
 
 // O Claude interativo de verdade num pty. O processo sobrevive a sair da tela;
@@ -69,13 +70,37 @@ function trustFolder(cwd: string, env: Record<string, string>) {
   }
 }
 
+const SESSIONS_DIR = path.join(DATA_DIR, 'sessions')
+const sessionFile = (key: string) => path.join(SESSIONS_DIR, key.replace(':', '-'))
+
+// /clear e /resume trocam a conversa por dentro; o hook deixa em disco qual é a atual, mesmo que o daemon morra antes.
+function sessionHook(key: string) {
+  fs.mkdirSync(SESSIONS_DIR, { recursive: true })
+  const command = `cat > '${sessionFile(key).replaceAll("'", "'\\''")}'`
+  return ['--settings', JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command }] }] } })]
+}
+
+// Devolve a conversa informada pelo hook, uma vez só.
+export function takeSession(key: string): string | null {
+  const file = sessionFile(key)
+  if (!fs.existsSync(file)) return null
+  try {
+    const id = (JSON.parse(fs.readFileSync(file, 'utf8')) as { session_id?: unknown }).session_id
+    return typeof id === 'string' && /^[\w-]+$/.test(id) ? id : null
+  } catch {
+    return null
+  } finally {
+    fs.rmSync(file, { force: true })
+  }
+}
+
 export function openTerminal(key: string, spec: Spec, size: Size) {
   if (terms.has(key)) return
   if (CONTAINERS) throw new HttpError(409, 'O terminal ainda não roda no modo com containers')
   ensureHelper()
   const env = terminalEnv(spec.env)
   trustFolder(spec.cwd, env)
-  const proc = pty.spawn(claudeBin(env), spec.args, { name: 'xterm-256color', cwd: spec.cwd, env, cols: size.cols, rows: size.rows })
+  const proc = pty.spawn(claudeBin(env), [...sessionHook(key), ...spec.args], { name: 'xterm-256color', cwd: spec.cwd, env, cols: size.cols, rows: size.rows })
   const term: Term = { proc, buffer: '', clients: new Set() }
   terms.set(key, term)
   proc.onData((data) => {
