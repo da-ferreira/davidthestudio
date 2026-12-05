@@ -208,3 +208,38 @@ html[data-app]:not([data-fullscreen]) [data-slot='sidebar-header'] {
 html[data-app]:not([data-fullscreen]) [data-slot='sidebar-wrapper']:has([data-slot='sidebar'][data-state='collapsed']) [data-topbar] {
   padding-left: 88px;
 }
+/* Barra fina e só visível com o mouse sobre a área, no jeito da barra flutuante do macOS. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+  background: transparent;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 9999px;
+  background-clip: padding-box;
+  background-color: transparent;
+}
+:hover::-webkit-scrollbar-thumb {
+  background-color: color-mix(in oklab, var(--muted-foreground) 35%, transparent);
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in oklab, var(--muted-foreground) 60%, transparent);
+}
+/* Painel da Oficina: ainda mais discreta, um fio que só aparece com o mouse em cima. */
+.scroll-discreto::-webkit-scrollbar {
+  width: 7px;
+}
+.scroll-discreto::-webkit-scrollbar-thumb {
+  border-width: 2px;
+}
+.scroll-discreto:hover::-webkit-scrollbar-thumb {
+  background-color: color-mix(in oklab, var(--muted-foreground) 22%, transparent);
+}
+.scroll-discreto::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in oklab, var(--muted-foreground) 45%, transparent);
+}

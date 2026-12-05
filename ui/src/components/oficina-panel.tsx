@@ -93,7 +93,7 @@ export function OficinaPanel({ terminalId, place, onClose }: { terminalId: strin
             <Docs base={base} kind={view.kind} onOpen={openFile} shown={shown} />
           </SubView>
         ) : (
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto scroll-discreto">
             <section className="flex shrink-0 flex-col px-2 pt-2.5 pb-2">
               <div className="flex h-7 items-center px-2 text-[12.5px] text-muted-foreground">
                 Ambiente
@@ -207,7 +207,7 @@ function SubView({ title, onBack, children }: { title: string; onBack: () => voi
         </Button>
         <span className="font-medium">{title}</span>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto scroll-discreto">{children}</div>
     </div>
   )
 }
@@ -353,7 +353,7 @@ function Files({ base, onOpen, onRoot }: { base: string; onOpen: (p: string) => 
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Filtrar arquivos" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground" />
       </label>
       {error && <p className="px-2 text-[12px] text-destructive">{error}</p>}
-      <div className="-mx-2 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2 pb-2">
+      <div className="-mx-2 min-h-0 flex-1 overflow-x-hidden overflow-y-auto scroll-discreto px-2 pb-2">
         {found ? (
           found.length ? (
             found.map((p) => (
@@ -748,7 +748,7 @@ function ContextDetail({ base, shown, onBack }: { base: string; shown: (p: strin
           <RotateCw className={cn(busy && 'animate-spin')} />
         </Button>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 py-3">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto scroll-discreto px-3.5 py-3">
         {error && <p className="text-[13px] text-destructive">{error}</p>}
         {!data && busy && <p className="text-[13px] text-muted-foreground">Calculando com o Claude…</p>}
         {data && (
