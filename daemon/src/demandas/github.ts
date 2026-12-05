@@ -100,7 +100,7 @@ const selectedIds = (user: Owner) => (db.prepare('SELECT project_id FROM github_
 
 // --- Boards e itens ---
 
-type Option = { id: string; name: string; color: string }
+type Option = { id: string; name: string; color: string; description?: string }
 type Field = { id: string; name: string; dataType: string; options?: Option[] }
 type Person = { login: string; name?: string | null }
 type Content = {
@@ -131,7 +131,7 @@ type Item = {
 type Project = { id: string; title: string; url: string; viewerCanUpdate: boolean; fields: { nodes: Field[] } }
 type Board = Project & { items: Item[] }
 
-const FIELDS = `fields(first: 50) { nodes { ... on ProjectV2FieldCommon { id name dataType } ... on ProjectV2SingleSelectField { options { id name color } } } }`
+const FIELDS = `fields(first: 50) { nodes { ... on ProjectV2FieldCommon { id name dataType } ... on ProjectV2SingleSelectField { options { id name color description } } } }`
 const PERSON_FIELDS = `assignees(first: 10) { nodes { login name } }`
 const ISSUE_LIKE = `id number title url state createdAt updatedAt author { login } ${PERSON_FIELDS} repository { name nameWithOwner } viewerSubscription`
 const ITEM = `id type isArchived createdAt updatedAt
@@ -257,14 +257,14 @@ export async function demandasMeta(user: Owner): Promise<DemandasMeta> {
   const priorities = new Map<string, DemandaRef>()
   for (const b of all) {
     for (const o of field(b, 'status')?.options ?? [])
-      if (!statuses.has(o.name)) statuses.set(o.name, { id: o.name, name: o.name, closed: CLOSED.test(o.name), testing: !CLOSED.test(o.name) && TESTING.test(o.name), color: COLORS[o.color] ?? null })
+      if (!statuses.has(o.name)) statuses.set(o.name, { id: o.name, name: o.name, closed: CLOSED.test(o.name), testing: !CLOSED.test(o.name) && TESTING.test(o.name), color: COLORS[o.color] ?? null, description: o.description || null })
     for (const o of field(b, 'priority')?.options ?? []) if (!priorities.has(o.name)) priorities.set(o.name, { id: o.name, name: o.name })
   }
   return {
     statuses: [...statuses.values()],
     types: TYPES,
     priorities: [...priorities.values()],
-    projects: all.map((b) => ({ id: b.id, name: b.title, url: b.url })),
+    projects: all.map((b) => ({ id: b.id, name: b.title, url: b.url, columns: field(b, 'status')?.options?.map((o) => o.name) ?? [] })),
     scopes: ['atribuidas', 'observando', 'criadas', 'todas'],
   }
 }
@@ -283,7 +283,8 @@ export async function listDemandas(user: Owner, q: DemandaQuery): Promise<Demand
   sunday.setDate(monday.getDate() + 6)
   const text = q.q?.trim().toLowerCase() ?? ''
   const number = /^#?\d+$/.test(text) ? Number(text.replace('#', '')) : null
-  const situacao = q.situacao ?? 'abertas'
+  const kanban = q.visao === 'kanban'
+  const situacao = kanban ? 'todas' : (q.situacao ?? 'abertas')
 
   const rows = all.flatMap((b) =>
     b.items
@@ -321,7 +322,9 @@ export async function listDemandas(user: Owner, q: DemandaQuery): Promise<Demand
     id: (a, b) => b.number - a.number,
     criacao: (a, b) => b.d.createdAt.localeCompare(a.d.createdAt),
   }
-  rows.sort(by[q.ordem ?? 'atualizacao'])
+  // No kanban, sem ordem escolhida, fica a ordem do próprio board.
+  if (!kanban || q.ordem) rows.sort(by[q.ordem ?? 'atualizacao'])
+  if (kanban) return { items: rows.map((r) => r.d), total: rows.length, pageSize: rows.length }
   const page = Math.max(1, Number(q.pagina) || 1)
   return { items: rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((r) => r.d), total: rows.length, pageSize: PAGE_SIZE }
 }

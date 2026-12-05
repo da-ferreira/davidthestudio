@@ -49,7 +49,7 @@ const ORIGEM_KEY = 'studio.demandas.origem'
 // Só a primeira lista depois de recarregar (F5, Ctrl+R, ⌘R) pula o cache do daemon.
 let reloaded = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload'
 
-const FILTER_KEYS = ['escopo', 'situacao', 'status', 'projeto', 'tipo', 'prioridade', 'prazo', 'q', 'ordem'] as const
+const FILTER_KEYS = ['escopo', 'situacao', 'status', 'projeto', 'tipo', 'prioridade', 'prazo', 'q', 'ordem', 'visao'] as const
 
 // Filtro em uso fica destacado para não esquecer que a lista está recortada.
 function FilterSelect({ value, onChange, all, options, active }: { value: string; onChange: (v: string) => void; all?: string; options: { id: string; label: string }[]; active?: boolean }) {
@@ -192,6 +192,60 @@ function AbrirKanban({ kanbans, atual }: { kanbans: DemandasMeta['projects']; at
   )
 }
 
+// Colunas do kanban escolhido ou, com vários, a união por nome na ordem de cada board.
+function Kanban({ page, meta, projeto, ativas }: { page: DemandaPage | null; meta: DemandasMeta | null; projeto: string; ativas: Record<string, string[]> }) {
+  const navigate = useNavigate()
+  const names = projeto ? (meta?.projects.find((p) => p.id === projeto)?.columns ?? []) : (meta?.statuses.map((s) => s.name) ?? [])
+  const items = page?.items ?? []
+  const semStatus = items.filter((d) => !d.status || !names.includes(d.status.name))
+  const columns = [...(semStatus.length ? [{ name: 'Sem status', items: semStatus }] : []), ...names.map((name) => ({ name, items: items.filter((d) => d.status?.name === name) }))]
+  if (!page) return <Skeleton className="h-[420px] w-full rounded-[14px]" />
+  return (
+    <div className="-mx-8 flex min-h-0 flex-1 gap-3 overflow-x-auto px-8 pb-2">
+      {columns.map((c) => {
+        const s = meta?.statuses.find((x) => x.name === c.name)
+        return (
+          <div key={c.name} className="flex max-h-[calc(100vh-290px)] w-[300px] shrink-0 flex-col rounded-[14px] border border-line bg-surface-2">
+            <div className="flex flex-col gap-0.5 px-3.5 pt-3 pb-2">
+              <div className="flex items-center gap-2 font-medium">
+                <span className="size-3 rounded-full border-2" style={{ borderColor: s?.color ?? 'var(--muted-foreground)' }} />
+                {c.name}
+                <span className="rounded-full bg-muted px-1.5 text-[12px] text-muted-foreground">{c.items.length}</span>
+              </div>
+              {s?.description && <span className="text-[12.5px] text-muted-foreground">{s.description}</span>}
+            </div>
+            <div className="flex min-h-0 flex-col gap-2 overflow-y-auto px-2 pb-2">
+              {c.items.map((d) => (
+                <div key={d.id} onClick={() => navigate(`/demandas/${d.id}`)} className="flex cursor-pointer flex-col gap-1 rounded-[10px] border border-line bg-background px-3 py-2.5 hover:border-foreground/20">
+                  <div className="flex items-center gap-2">
+                    <a href={d.url} target="_blank" rel="noreferrer" title="Abrir no GitHub" onClick={(e) => e.stopPropagation()} className="truncate font-mono text-[12px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+                      {d.label}
+                    </a>
+                    {ativas[d.id] && (
+                      <span title={`Claude rodando: ${ativas[d.id].join('; ')}`} className="ml-auto flex shrink-0 items-center gap-1.5 rounded-full bg-success-soft px-2 py-0.5 text-[11.5px] font-medium text-success">
+                        <span className="size-1.5 animate-pulse rounded-full bg-current" />
+                        Claude
+                      </span>
+                    )}
+                  </div>
+                  <span className="font-medium leading-snug">{d.subject}</span>
+                  {(d.priority || d.dueDate || (!projeto && d.project)) && (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-muted-foreground">
+                      {!projeto && d.project && <span className="truncate">{d.project.name}</span>}
+                      {d.priority && <Priority priority={d.priority} />}
+                      {d.dueDate && <DueDate date={d.dueDate} closed={isDueDateSettled(d.status, meta)} />}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 export function Demandas() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
@@ -232,7 +286,8 @@ export function Demandas() {
   const outras = origem === 'openproject' && get('escopo') === 'outras'
   const query = { origem, escopo: escopoPadrao, ...Object.fromEntries(FILTER_KEYS.flatMap((k) => (params.get(k) ? [[k, params.get(k)!]] : []))) }
   const queryKey = new URLSearchParams(query).toString()
-  const hasFilters = FILTER_KEYS.some((k) => k !== 'situacao' && k !== 'ordem' && params.get(k))
+  const hasFilters = FILTER_KEYS.some((k) => k !== 'situacao' && k !== 'ordem' && k !== 'visao' && params.get(k))
+  const kanban = origem === 'github' && get('visao') === 'kanban'
 
   // No app do Mac só ⌘R recarrega; F5 e Ctrl+R ficam só nesta tela para não roubar o Ctrl+R do terminal.
   useEffect(() => {
@@ -355,19 +410,33 @@ export function Demandas() {
           <>
             <div className="flex flex-col gap-3">
               <div className="flex flex-wrap items-center gap-3">
-                <Tabs value={get('situacao') || 'abertas'} onValueChange={(v) => setMany({ status: '', situacao: v === 'abertas' ? '' : v })}>
-                  <TabsList>
-                    <TabsTrigger value="abertas">Abertas</TabsTrigger>
-                    <TabsTrigger value="teste">Em teste</TabsTrigger>
-                    <TabsTrigger value="fechadas">Finalizadas</TabsTrigger>
-                    <TabsTrigger value="todas">Todas</TabsTrigger>
-                  </TabsList>
-                </Tabs>
+                {origem === 'github' && (
+                  <Tabs value={kanban ? 'kanban' : 'lista'} onValueChange={(v) => setMany({ visao: v === 'kanban' ? 'kanban' : '', status: '', ordem: '' })}>
+                    <TabsList>
+                      <TabsTrigger value="lista">Lista</TabsTrigger>
+                      <TabsTrigger value="kanban">Kanban</TabsTrigger>
+                    </TabsList>
+                  </Tabs>
+                )}
+                {!kanban && (
+                  <Tabs value={get('situacao') || 'abertas'} onValueChange={(v) => setMany({ status: '', situacao: v === 'abertas' ? '' : v })}>
+                    <TabsList>
+                      <TabsTrigger value="abertas">Abertas</TabsTrigger>
+                      <TabsTrigger value="teste">Em teste</TabsTrigger>
+                      <TabsTrigger value="fechadas">Finalizadas</TabsTrigger>
+                      <TabsTrigger value="todas">Todas</TabsTrigger>
+                    </TabsList>
+                  </Tabs>
+                )}
                 <div className="relative ml-auto w-[280px]">
                   <Search className="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
                   <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por assunto ou número" className="h-8 pl-8" />
                 </div>
-                <FilterSelect value={get('ordem') || 'atualizacao'} onChange={(v) => set('ordem', v === 'atualizacao' ? '' : v)} active={false} options={ORDENS} />
+                {kanban ? (
+                  <FilterSelect value={get('ordem')} onChange={(v) => set('ordem', v)} all="Ordem do kanban" active={false} options={ORDENS} />
+                ) : (
+                  <FilterSelect value={get('ordem') || 'atualizacao'} onChange={(v) => set('ordem', v === 'atualizacao' ? '' : v)} active={false} options={ORDENS} />
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {!outras && (
@@ -375,7 +444,7 @@ export function Demandas() {
                 )}
                 <FilterSelect value={get('projeto')} onChange={(v) => set('projeto', v)} all={origem === 'github' ? 'Todos os kanbans' : 'Todos os projetos'} options={meta?.projects.map((p) => ({ id: p.id, label: p.name })) ?? []} />
                 <FilterSelect value={get('tipo')} onChange={(v) => set('tipo', v)} all="Todos os tipos" options={meta?.types.map((t) => ({ id: t.id, label: t.name })) ?? []} />
-                <FilterSelect value={get('status')} onChange={(v) => set('status', v)} all="Todos os status" options={statuses.map((s) => ({ id: s.id, label: s.name }))} />
+                {!kanban && <FilterSelect value={get('status')} onChange={(v) => set('status', v)} all="Todos os status" options={statuses.map((s) => ({ id: s.id, label: s.name }))} />}
                 <FilterSelect value={get('prioridade')} onChange={(v) => set('prioridade', v)} all="Qualquer prioridade" options={meta?.priorities.map((p) => ({ id: p.id, label: p.name })) ?? []} />
                 <FilterSelect value={get('prazo')} onChange={(v) => set('prazo', v)} all="Qualquer prazo" options={PRAZOS} />
                 {(outras ? FILTER_KEYS.some((k) => k !== 'situacao' && k !== 'ordem' && k !== 'escopo' && params.get(k)) : hasFilters) && (
@@ -397,6 +466,9 @@ export function Demandas() {
 
             {error && <span className="text-[13px] text-destructive">{error}</span>}
 
+            {kanban ? (
+              <Kanban page={page} meta={meta} projeto={get('projeto')} ativas={ativas} />
+            ) : (
             <div className="overflow-hidden rounded-[14px] border border-line">
               <Table>
                 <TableHeader>
@@ -479,7 +551,8 @@ export function Demandas() {
                 </TableBody>
               </Table>
             </div>
-            {page && page.items.length < page.total && (
+            )}
+            {!kanban && page && page.items.length < page.total && (
               <Button variant="outline" className="self-center" disabled={loading} onClick={loadMore}>
                 Carregar mais ({page.total - page.items.length})
               </Button>

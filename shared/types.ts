@@ -58,9 +58,9 @@ export type GithubKanbans = { orgs: { login: string; kanbans: GithubKanban[] }[]
 // Quem dá para marcar com @ num comentário: membros do projeto da demanda.
 export type DemandaPerson = { id: string; name: string; type: 'user' | 'group' }
 // testing: status de teste (pelo nome); saem de Abertas e ganham aba própria.
-export type DemandaStatus = DemandaRef & { closed: boolean; testing: boolean; color: string | null }
+export type DemandaStatus = DemandaRef & { closed: boolean; testing: boolean; color: string | null; description?: string | null }
 // scopes: os recortes de "escopo" que a origem sabe filtrar.
-export type DemandasMeta = { statuses: DemandaStatus[]; types: DemandaRef[]; priorities: DemandaRef[]; projects: (DemandaRef & { url?: string })[]; scopes: NonNullable<DemandaQuery['escopo']>[] }
+export type DemandasMeta = { statuses: DemandaStatus[]; types: DemandaRef[]; priorities: DemandaRef[]; projects: (DemandaRef & { url?: string; columns?: string[] })[]; scopes: NonNullable<DemandaQuery['escopo']>[] }
 
 export type Demanda = {
   id: string
@@ -100,6 +100,8 @@ export type DemandaQuery = {
   q?: string
   ordem?: 'atualizacao' | 'prazo' | 'prioridade' | 'id' | 'criacao'
   pagina?: number
+  // kanban: todas as situações e sem paginação, para montar as colunas.
+  visao?: 'lista' | 'kanban'
   // Ignora o cache do daemon (a pessoa recarregou a tela).
   fresco?: string
 }
