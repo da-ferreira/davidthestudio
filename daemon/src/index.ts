@@ -179,6 +179,8 @@ app.post<{ Params: { id: string } }>('/api/terminais/:id/encerrar', async (req) 
   sessions.stopTerminal(req.user, req.params.id)
   return { ok: true }
 })
+app.get<{ Params: { id: string } }>('/api/terminais/:id/remoto', async (req) => terminals.remoteState(sessions.terminalKey(req.user, req.params.id)))
+app.post<{ Params: { id: string }; Body: { on: boolean } }>('/api/terminais/:id/remoto', async (req) => terminals.setRemote(sessions.terminalKey(req.user, req.params.id), !!req.body?.on))
 app.post<{ Body: { folder: string } }>('/api/terminais/pastas', async (req) => sessions.addFolder(req.user, req.body.folder ?? ''))
 type OficinaReq = { Params: { id: string }; Querystring: { path?: string; q?: string } }
 app.get<OficinaReq>('/api/terminais/:id/arquivos', async (req) => oficina.listDir(req.user, req.params.id, req.query.path))

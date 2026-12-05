@@ -86,7 +86,7 @@ const toTicket = (r: Row, summary: EventSummary): Ticket => ({
   terminal: term.hasTerminal(termKey(r.id)),
 })
 
-const termKey = (id: string) => `ticket:${id}`
+export const termKey = (id: string) => `ticket:${id}`
 
 const SELECT = 'SELECT t.*, u.name AS author FROM tickets t LEFT JOIN users u ON u.id = t.created_by'
 

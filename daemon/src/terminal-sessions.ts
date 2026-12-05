@@ -127,6 +127,12 @@ export async function updateTerminal(user: User, id: string, p: TerminalPatch) {
   }
 }
 
+export function terminalKey(user: User, id: string) {
+  if (id.startsWith('STU-')) return tickets.termKey(id)
+  getRow(user, id)
+  return key(id)
+}
+
 export function stopTerminal(user: User, id: string) {
   if (id.startsWith('STU-')) return tickets.stopTicketTerminal(id)
   getRow(user, id)

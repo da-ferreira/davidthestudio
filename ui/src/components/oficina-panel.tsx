@@ -5,13 +5,14 @@ import { LanguageDescription } from '@codemirror/language'
 import { Compartment, EditorState } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { oneDark } from '@codemirror/theme-one-dark'
-import { ArrowLeft, Brain, Pencil, ChevronRight, File, FilePlus, Folder, FolderPlus, GitBranch, GitCompare, type LucideIcon, PanelRightClose, RotateCw, ScrollText, Search, Trash2 } from 'lucide-react'
+import { ArrowLeft, Brain, Pencil, ChevronRight, File, FilePlus, Folder, FolderPlus, GitBranch, GitCompare, type LucideIcon, PanelRightClose, RotateCw, ScrollText, Search, Smartphone, Trash2 } from 'lucide-react'
 import type { OficinaContext, OficinaContextDetail, OficinaDoc, OficinaEntry, OficinaFile, OficinaRepo, OficinaRepoSummary } from '@studio/shared'
 import { FileBlock } from '@/components/diff-panel'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Progress } from '@/components/ui/progress'
+import { Switch } from '@/components/ui/switch'
 import { ApiError, api } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
@@ -105,6 +106,7 @@ export function OficinaPanel({ terminalId, place, onClose }: { terminalId: strin
               {repos?.length === 1 ? <Item icon={GitBranch} label={repos[0].branch ?? 'sem branch'} mono /> : !!repos?.length && <Item icon={GitBranch} label="Repositórios" count={repos.length} onClick={() => push({ kind: 'repos' })} />}
               <Item icon={ScrollText} label="Instruções" count={instructions?.length} onClick={() => push({ kind: 'instrucoes' })} />
               <Item icon={Brain} label="Memória" count={memories?.length} onClick={() => push({ kind: 'memorias' })} />
+              <Remote base={base} />
             </section>
             <div className="mx-4 border-t" />
             <button type="button" onClick={() => push({ kind: 'contexto' })} className="mx-2 my-1.5 flex h-8 shrink-0 items-center gap-1 rounded-md px-2 text-left text-[13px] hover:bg-muted">
@@ -142,6 +144,39 @@ export function OficinaPanel({ terminalId, place, onClose }: { terminalId: strin
       </div>
       <div onPointerDown={drag} className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize hover:bg-foreground/10" />
     </aside>
+  )
+}
+
+// Remote Control do Claude Code: continuar a conversa pelo celular ou em claude.ai/code.
+function Remote({ base }: { base: string }) {
+  const polled = usePoll<{ on: boolean; url: string | null }>(`${base}/remoto`, 5000)
+  const [state, setState] = useState<{ on: boolean; url: string | null } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => setState(polled), [polled])
+  const toggle = (on: boolean) => {
+    setBusy(true)
+    setError(null)
+    api<{ on: boolean; url: string | null }>(`${base}/remoto`, { method: 'POST', body: { on } })
+      .then(setState)
+      .catch((e) => setError(e instanceof ApiError ? e.message : 'Falhou'))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <>
+      <div className="flex h-8 min-w-0 items-center gap-2.5 rounded-md px-2 text-[13px]">
+        <Smartphone className="size-4 shrink-0 text-muted-foreground" />
+        <span className="shrink-0">Sessão remota</span>
+        {state?.url && (
+          <a href={state.url} target="_blank" rel="noreferrer" className="truncate text-[12px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" title={state.url}>
+            Abrir
+          </a>
+        )}
+        {busy && <span className="text-[12px] text-muted-foreground">{state?.on ? 'Desligando…' : 'Conectando…'}</span>}
+        <Switch size="sm" className="ml-auto" checked={!!state?.on} disabled={busy || !state} onCheckedChange={toggle} aria-label="Sessão remota" />
+      </div>
+      {error && <span className="px-2 pb-1 text-[12px] text-destructive">{error}</span>}
+    </>
   )
 }
 

@@ -11,7 +11,8 @@ import { HttpError } from './http-error.ts'
 
 // O Claude interativo de verdade num pty. O processo sobrevive a sair da tela;
 // quem volta recebe o que já tinha saído e segue dali.
-type Term = { proc: pty.IPty; buffer: string; clients: Set<(m: TerminalOut) => void>; onAttention?: (a: Attention) => void }
+// plain: fim da saída sem sequências de controle, para ler o estado do Remote Control.
+type Term = { proc: pty.IPty; buffer: string; plain: string; remote: string | null; clients: Set<(m: TerminalOut) => void>; onAttention?: (a: Attention) => void }
 export type Size = { cols: number; rows: number }
 export type Attention = { kind: 'fim' | 'permissao'; message: string }
 export type Spec = { cwd: string; args: string[]; env?: Record<string, string>; onExit?: () => void; onTitle?: (title: string) => void; onAttention?: (a: Attention) => void }
@@ -146,7 +147,7 @@ export function openTerminal(key: string, spec: Spec, size: Size) {
   const env = terminalEnv(spec.env)
   trustFolder(spec.cwd, env)
   const proc = pty.spawn(claudeBin(env), [...sessionHook(key), ...spec.args], { name: 'xterm-256color', cwd: spec.cwd, env, cols: size.cols, rows: size.rows })
-  const term: Term = { proc, buffer: '', clients: new Set(), onAttention: spec.onAttention }
+  const term: Term = { proc, buffer: '', plain: '', remote: null, clients: new Set(), onAttention: spec.onAttention }
   terms.set(key, term)
   proc.onData((data) => {
     // O Claude manda o assunto da conversa como título da janela, com um símbolo de status na frente.
@@ -155,6 +156,7 @@ export function openTerminal(key: string, spec: Spec, size: Size) {
       if (title && title !== 'Claude Code') spec.onTitle!(title)
     }
     term.buffer = (term.buffer + data).slice(-MAX_BUFFER)
+    readRemote(term, data)
     for (const send of term.clients) send({ type: 'data', data })
   })
   proc.onExit(({ exitCode }) => {
@@ -162,6 +164,39 @@ export function openTerminal(key: string, spec: Spec, size: Size) {
     for (const send of term.clients) send({ type: 'exit', code: exitCode })
     spec.onExit?.()
   })
+}
+
+// O Claude não expõe o estado do Remote Control; ele aparece só na tela, então lemos de lá.
+function readRemote(term: Term, data: string) {
+  term.plain = (term.plain + data.replace(/\x1b\[[0-9;?]*C/g, ' ').replace(/\x1b\[[0-9;?<>=]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-B]|\x1b./g, ' ')).replace(/\s+/g, ' ').slice(-4000)
+  const on = term.plain.lastIndexOf('/remote-control is active')
+  const off = term.plain.lastIndexOf('Remote Control disconnected')
+  if (on > off) term.remote = term.plain.slice(on).match(/https:\/\/claude\.ai\/code\/session_\w+/)?.[0] ?? term.remote ?? ''
+  else if (off > on) term.remote = null
+}
+
+export const remoteState = (key: string) => ({ on: terms.get(key)?.remote != null, url: terms.get(key)?.remote || null })
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+// Digita o /remote-control como a pessoa faria. Ctrl+U tira o que estava no prompt (volta com Ctrl+Y).
+// Desligar abre um menu com "Disconnect" em primeiro e o cursor no último item.
+export async function setRemote(key: string, on: boolean) {
+  const term = terms.get(key)
+  if (!term) throw new HttpError(409, 'O terminal não está aberto')
+  if ((term.remote != null) === on) return remoteState(key)
+  term.proc.write('\x15/remote-control')
+  await wait(600)
+  term.proc.write('\r')
+  if (!on) {
+    await wait(1500)
+    term.proc.write('\x1b[A\x1b[A')
+    await wait(300)
+    term.proc.write('\r')
+  }
+  for (let i = 0; i < 40 && (term.remote != null) !== on; i++) await wait(250)
+  if ((term.remote != null) !== on) throw new HttpError(504, on ? 'O Remote Control não confirmou a conexão; veja o terminal' : 'O Remote Control não confirmou a desconexão; veja o terminal')
+  return remoteState(key)
 }
 
 export function attach(key: string, send: (m: TerminalOut) => void, size: Size): () => void {
