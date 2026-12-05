@@ -5,11 +5,12 @@ import { LanguageDescription } from '@codemirror/language'
 import { Compartment, EditorState } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { oneDark } from '@codemirror/theme-one-dark'
-import { ArrowLeft, Brain, ChevronRight, File, FilePlus, Folder, FolderPlus, GitBranch, GitCompare, type LucideIcon, PanelRightClose, RotateCw, ScrollText, Search, Trash2 } from 'lucide-react'
+import { ArrowLeft, Brain, Pencil, ChevronRight, File, FilePlus, Folder, FolderPlus, GitBranch, GitCompare, type LucideIcon, PanelRightClose, RotateCw, ScrollText, Search, Trash2 } from 'lucide-react'
 import type { OficinaContext, OficinaContextDetail, OficinaDoc, OficinaEntry, OficinaFile, OficinaRepo, OficinaRepoSummary } from '@studio/shared'
 import { FileBlock } from '@/components/diff-panel'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Progress } from '@/components/ui/progress'
 import { ApiError, api } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -102,11 +103,7 @@ export function OficinaPanel({ terminalId, place, onClose }: { terminalId: strin
                 </Button>
               </div>
               <Item icon={Folder} label={place.name} hint={place.path} />
-              {repos?.length === 1 ? (
-                <Item icon={GitBranch} label={repos[0].branch ?? 'sem branch'} mono />
-              ) : (
-                !!repos?.length && <Item icon={GitBranch} label="Repositórios" count={repos.length} onClick={() => push({ kind: 'repos' })} />
-              )}
+              {repos?.length === 1 ? <Item icon={GitBranch} label={repos[0].branch ?? 'sem branch'} mono /> : !!repos?.length && <Item icon={GitBranch} label="Repositórios" count={repos.length} onClick={() => push({ kind: 'repos' })} />}
               <Item icon={ScrollText} label="Instruções" count={instructions?.length} onClick={() => push({ kind: 'instrucoes' })} />
               <Item icon={Brain} label="Memória" count={memories?.length} onClick={() => push({ kind: 'memorias' })} />
             </section>
@@ -224,6 +221,9 @@ function Files({ base, onOpen, onRoot }: { base: string; onOpen: (p: string) => 
   const [creating, setCreating] = useState<Creating | null>(null)
   // Onde foi o clique com o botão direito; null = área vazia, cria na raiz.
   const target = useRef<OficinaEntry | null>(null)
+  const [menuFor, setMenuFor] = useState<OficinaEntry | null>(null)
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const [removing, setRemoving] = useState<OficinaEntry | null>(null)
 
   const keyOf = (dir: string) => (dir === rootPath ? '' : dir)
   const load = (dir?: string) =>
@@ -291,6 +291,25 @@ function Files({ base, onOpen, onRoot }: { base: string; onOpen: (p: string) => 
       .catch((e: Error) => setError(e.message))
   }
 
+  const parentOf = (p: string) => p.slice(0, p.lastIndexOf('/'))
+  // Recarrega a pasta de cima; o que estava aberto dentro do caminho antigo deixa de existir.
+  const reloadParent = (p: string) => {
+    const parent = parentOf(p)
+    setOpen((o) => new Set([...o].filter((d) => d !== p && !d.startsWith(p + '/'))))
+    load(keyOf(parent) || undefined)
+  }
+  const rename = (e: OficinaEntry, name: string) => {
+    setRenaming(null)
+    if (!name.trim() || name.trim() === e.name) return
+    api(`${base}/arquivos/renomear`, { method: 'POST', body: { path: e.path, name: name.trim() } })
+      .then(() => reloadParent(e.path))
+      .catch((err: Error) => setError(err.message))
+  }
+  const remove = (e: OficinaEntry) =>
+    api(`${base}/arquivos?path=${encodeURIComponent(e.path)}`, { method: 'DELETE' })
+      .then(() => reloadParent(e.path))
+      .catch((err: Error) => setError(err.message))
+
   const newRow = (depth: number) =>
     creating && (
       <div style={{ paddingLeft: 8 + depth * 14 + 20 }} className="flex h-7 items-center gap-1.5 pr-2">
@@ -311,19 +330,40 @@ function Files({ base, onOpen, onRoot }: { base: string; onOpen: (p: string) => 
   const rows = (entries: OficinaEntry[] | undefined, depth: number): React.ReactNode =>
     entries?.map((e) => (
       <div key={e.path}>
-        <button
-          type="button"
-          onClick={() => (e.dir ? toggle(e.path) : onOpen(e.path))}
-          onContextMenu={() => (target.current = e)}
-          style={{ paddingLeft: 8 + depth * 14 }}
-          className={cn('flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md pr-2 text-left text-[13px] hover:bg-muted data-[state=open]:bg-muted', e.ignored && 'text-muted-foreground/60')}
-        >
-          {e.dir ? <ChevronRight className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', open.has(e.path) && 'rotate-90')} /> : <span className="w-3.5 shrink-0" />}
-          {e.dir ? <Folder className="size-3.5 shrink-0 opacity-70" /> : <File className="size-3.5 shrink-0 opacity-70" />}
-          <span className="shrink-0 truncate">{e.name}</span>
-          {e.branch && <span className="min-w-0 truncate font-mono text-[11.5px] text-muted-foreground">{e.branch}</span>}
-          {e.changed && <span className="ml-auto size-1.5 shrink-0 rounded-full bg-amber-500" title="Com mudança no git" />}
-        </button>
+        {renaming === e.path ? (
+          <div style={{ paddingLeft: 8 + depth * 14 + 20 }} className="flex h-7 items-center gap-1.5 pr-2">
+            {e.dir ? <Folder className="size-3.5 shrink-0 opacity-70" /> : <File className="size-3.5 shrink-0 opacity-70" />}
+            <input
+              autoFocus
+              defaultValue={e.name}
+              // Seleciona só o nome, sem a extensão, como no VS Code.
+              onFocus={(ev) => ev.currentTarget.setSelectionRange(0, e.dir || e.name.lastIndexOf('.') <= 0 ? e.name.length : e.name.lastIndexOf('.'))}
+              className="h-6 min-w-0 flex-1 rounded border border-line-strong bg-transparent px-1.5 text-[13px] outline-none"
+              onKeyDown={(ev) => {
+                if (ev.key === 'Enter') rename(e, ev.currentTarget.value)
+                if (ev.key === 'Escape') setRenaming(null)
+              }}
+              onBlur={(ev) => rename(e, ev.currentTarget.value)}
+            />
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => (e.dir ? toggle(e.path) : onOpen(e.path))}
+            onContextMenu={() => {
+              target.current = e
+              setMenuFor(e)
+            }}
+            style={{ paddingLeft: 8 + depth * 14 }}
+            className={cn('flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md pr-2 text-left text-[13px] hover:bg-muted data-[state=open]:bg-muted', e.ignored && 'text-muted-foreground/60')}
+          >
+            {e.dir ? <ChevronRight className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', open.has(e.path) && 'rotate-90')} /> : <span className="w-3.5 shrink-0" />}
+            {e.dir ? <Folder className="size-3.5 shrink-0 opacity-70" /> : <File className="size-3.5 shrink-0 opacity-70" />}
+            <span className="shrink-0 truncate">{e.name}</span>
+            {e.branch && <span className="min-w-0 truncate font-mono text-[11.5px] text-muted-foreground">{e.branch}</span>}
+            {e.changed && <span className="ml-auto size-1.5 shrink-0 rounded-full bg-amber-500" title="Com mudança no git" />}
+          </button>
+        )}
         {e.dir && open.has(e.path) && (
           <>
             {creating?.parent === e.path && newRow(depth + 1)}
@@ -367,7 +407,13 @@ function Files({ base, onOpen, onRoot }: { base: string; onOpen: (p: string) => 
           )
         ) : (
           <ContextMenu>
-            <ContextMenuTrigger asChild onContextMenuCapture={() => (target.current = null)}>
+            <ContextMenuTrigger
+              asChild
+              onContextMenuCapture={() => {
+                target.current = null
+                setMenuFor(null)
+              }}
+            >
               <div className="flex min-h-full flex-col">
                 {creating?.parent === rootPath && newRow(0)}
                 {rows(dirs[''], 0)}
@@ -382,9 +428,38 @@ function Files({ base, onOpen, onRoot }: { base: string; onOpen: (p: string) => 
                 <FolderPlus />
                 Nova pasta
               </ContextMenuItem>
+              {menuFor && (
+                <>
+                  <ContextMenuSeparator />
+                  <ContextMenuItem onSelect={() => setRenaming(menuFor.path)}>
+                    <Pencil />
+                    Renomear
+                  </ContextMenuItem>
+                  <ContextMenuItem variant="destructive" onSelect={() => setRemoving(menuFor)}>
+                    <Trash2 />
+                    Apagar
+                  </ContextMenuItem>
+                </>
+              )}
             </ContextMenuContent>
           </ContextMenu>
         )}
+        <AlertDialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                Apagar {removing?.dir ? 'a pasta' : 'o arquivo'} {removing?.name}?
+              </AlertDialogTitle>
+              <AlertDialogDescription>{removing?.dir ? 'A pasta e tudo o que tem dentro serão apagados.' : 'O arquivo será apagado.'} Não vai para a Lixeira e não dá para desfazer.</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancelar</AlertDialogCancel>
+              <AlertDialogAction variant="destructive" onClick={() => removing && remove(removing)}>
+                Apagar
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </section>
   )

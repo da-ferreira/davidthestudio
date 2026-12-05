@@ -186,6 +186,14 @@ app.post<{ Params: { id: string }; Body: { path: string; dir?: boolean } }>('/ap
   oficina.create(req.user, req.params.id, req.body.path ?? '', !!req.body.dir)
   return { ok: true }
 })
+app.post<{ Params: { id: string }; Body: { path: string; name: string } }>('/api/terminais/:id/arquivos/renomear', async (req) => {
+  oficina.rename(req.user, req.params.id, req.body.path ?? '', req.body.name ?? '')
+  return { ok: true }
+})
+app.delete<OficinaReq>('/api/terminais/:id/arquivos', async (req) => {
+  oficina.remove(req.user, req.params.id, req.query.path ?? '')
+  return { ok: true }
+})
 app.get<OficinaReq>('/api/terminais/:id/arquivos/busca', async (req) => oficina.search(req.user, req.params.id, req.query.q ?? ''))
 app.get<OficinaReq>('/api/terminais/:id/arquivo', async (req) => oficina.readFile(req.user, req.params.id, req.query.path ?? ''))
 app.get<OficinaReq>('/api/terminais/:id/arquivo/versao', async (req) => oficina.fileVersion(req.user, req.params.id, req.query.path ?? ''))

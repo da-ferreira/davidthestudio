@@ -138,6 +138,23 @@ export function create(user: User, id: string, input: string, dir: boolean) {
   }
 }
 
+export function rename(user: User, id: string, input: string, name: string) {
+  const p = allowed(user, id, input)
+  if (p === terminalContext(user, id).root) throw new HttpError(403, 'Não dá para renomear a pasta do projeto')
+  if (!name.trim() || name.includes('/')) throw new HttpError(400, 'Nome inválido')
+  const to = allowed(user, id, path.join(path.dirname(p), name.trim()))
+  if (to === p) return
+  if (fs.existsSync(to)) throw new HttpError(409, `Já existe ${path.basename(to)} aqui`)
+  fs.renameSync(p, to)
+}
+
+export function remove(user: User, id: string, input: string) {
+  const p = allowed(user, id, input)
+  const { root, env } = terminalContext(user, id)
+  if (p === root || p === configDir(env)) throw new HttpError(403, 'Não dá para apagar essa pasta')
+  fs.rmSync(p, { recursive: true, force: true })
+}
+
 // Repos do projeto: a própria pasta, se for repo, ou as subpastas que são (layout de workspace).
 function repos(root: string) {
   if (fs.existsSync(path.join(root, '.git'))) return [root]
