@@ -1,0 +1,242 @@
+import { execFile } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { promisify } from 'node:util'
+import type { OficinaContext, OficinaDoc, OficinaEntry, OficinaFile, OficinaRepo, User } from '@studio/shared'
+import * as g from './git.ts'
+import { HttpError } from './http-error.ts'
+import { terminalContext } from './terminal-sessions.ts'
+
+const exec = promisify(execFile)
+const MAX_FILE = 2 * 1024 * 1024
+
+// check-ignore sai com 1 quando nada é ignorado; a saída continua valendo.
+async function gitOut(cwd: string, args: string[]): Promise<string | null> {
+  try {
+    return (await exec('git', args, { cwd, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } })).stdout
+  } catch (e) {
+    const out = (e as { stdout?: string }).stdout
+    return typeof out === 'string' && out ? out : null
+  }
+}
+
+const inside = (dir: string, p: string) => p === dir || p.startsWith(dir + path.sep)
+const configDir = (env?: Record<string, string>) => env?.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude')
+// O Claude guarda sessões e memória numa pasta com o caminho do projeto trocando o que não é letra ou número por "-".
+const projectDir = (root: string, env?: Record<string, string>) => path.join(configDir(env), 'projects', root.replace(/[^a-zA-Z0-9]/g, '-'))
+
+// Arquivos do projeto e a configuração do Claude (CLAUDE.md global e memória); nada fora disso.
+function allowed(user: User, id: string, input: string) {
+  const { root, env } = terminalContext(user, id)
+  const p = path.resolve(input)
+  if (!inside(root, p) && !inside(configDir(env), p)) throw new HttpError(403, 'Arquivo fora do projeto')
+  return p
+}
+
+export async function listDir(user: User, id: string, input?: string): Promise<OficinaEntry[]> {
+  const { root } = terminalContext(user, id)
+  const dir = input ? allowed(user, id, input) : root
+  const dirents = fs.readdirSync(dir, { withFileTypes: true })
+  const isDir = (d: fs.Dirent) => d.isDirectory() || (d.isSymbolicLink() && fs.statSync(path.join(dir, d.name), { throwIfNoEntry: false })?.isDirectory() === true)
+  const items = dirents.map((d) => ({ name: d.name, dir: isDir(d) }))
+
+  const ignored = new Set<string>()
+  const changed = new Set<string>()
+  const top = (await gitOut(dir, ['rev-parse', '--show-toplevel']))?.trim()
+  if (top) {
+    const names = items.filter((i) => i.name !== '.git').map((i) => (i.dir ? `${i.name}/` : i.name))
+    const out = names.length ? await gitOut(dir, ['check-ignore', '--', ...names]) : null
+    for (const l of out?.split('\n') ?? []) if (l) ignored.add(l.replace(/\/$/, ''))
+    const prefix = path.relative(fs.realpathSync(top), fs.realpathSync(dir))
+    const status = (await gitOut(dir, ['status', '--porcelain', '-z', '--', '.'])) ?? ''
+    for (const rec of status.split('\0')) {
+      const rel = rec.slice(3).replace(/\/$/, '')
+      if (rec.length < 4) continue
+      const local = prefix ? (rel.startsWith(prefix + '/') ? rel.slice(prefix.length + 1) : null) : rel
+      if (local) changed.add(local.split('/')[0])
+    }
+  } else {
+    // Pasta que não é repo mas tem repos dentro (workspace): marca o repo que tem mudança.
+    await Promise.all(
+      items
+        .filter((i) => i.dir && fs.existsSync(path.join(dir, i.name, '.git')))
+        .map(async (i) => {
+          if ((await gitOut(path.join(dir, i.name), ['status', '--porcelain']))?.trim()) changed.add(i.name)
+        }),
+    )
+  }
+  return items
+    .map((i) => ({ name: i.name, path: path.join(dir, i.name), dir: i.dir, ignored: i.name === '.git' || ignored.has(i.name), changed: changed.has(i.name) }))
+    .sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name, 'pt-BR'))
+}
+
+// Busca por nome; .git e node_modules ficam de fora só da busca, para ela não varrer milhares de arquivos.
+export function search(user: User, id: string, q: string): string[] {
+  const { root } = terminalContext(user, id)
+  const needle = q.trim().toLowerCase()
+  if (!needle) return []
+  const found: string[] = []
+  const queue = [root]
+  let visited = 0
+  while (queue.length && found.length < 200 && visited < 20000) {
+    const dir = queue.shift()!
+    let entries: fs.Dirent[]
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true })
+    } catch {
+      continue
+    }
+    for (const d of entries) {
+      visited++
+      const full = path.join(dir, d.name)
+      if (d.isDirectory()) {
+        if (d.name !== '.git' && d.name !== 'node_modules') queue.push(full)
+      } else if (path.relative(root, full).toLowerCase().includes(needle)) found.push(full)
+    }
+  }
+  return found
+}
+
+export function readFile(user: User, id: string, input: string): OficinaFile {
+  const p = allowed(user, id, input)
+  const stat = fs.statSync(p, { throwIfNoEntry: false })
+  if (!stat?.isFile()) throw new HttpError(404, 'Arquivo não encontrado')
+  const mtime = stat.mtimeMs
+  if (stat.size > MAX_FILE) return { path: p, content: null, mtime, reason: 'too-big' }
+  const buf = fs.readFileSync(p)
+  if (buf.subarray(0, 8000).includes(0)) return { path: p, content: null, mtime, reason: 'binary' }
+  return { path: p, content: buf.toString('utf8'), mtime }
+}
+
+export function fileVersion(user: User, id: string, input: string): { mtime: number | null } {
+  return { mtime: fs.statSync(allowed(user, id, input), { throwIfNoEntry: false })?.mtimeMs ?? null }
+}
+
+// Com mtime, só grava se o arquivo ainda for o que o editor abriu; senão o Claude pode ter escrito nele no meio.
+export function writeFile(user: User, id: string, input: string, content: string, mtime?: number): { mtime: number } {
+  const p = allowed(user, id, input)
+  if (!fs.existsSync(path.dirname(p))) throw new HttpError(404, 'Pasta não encontrada')
+  const current = fs.statSync(p, { throwIfNoEntry: false })?.mtimeMs
+  if (mtime !== undefined && current !== undefined && current !== mtime) throw new HttpError(409, 'O arquivo mudou desde que você abriu')
+  fs.writeFileSync(p, content)
+  return { mtime: fs.statSync(p).mtimeMs }
+}
+
+// Repos do projeto: a própria pasta, se for repo, ou as subpastas que são (layout de workspace).
+function repos(root: string) {
+  if (fs.existsSync(path.join(root, '.git'))) return [root]
+  return fs
+    .readdirSync(root, { withFileTypes: true })
+    .filter((d) => (d.isDirectory() || d.isSymbolicLink()) && fs.existsSync(path.join(root, d.name, '.git')))
+    .map((d) => path.join(root, d.name))
+}
+
+export async function changes(user: User, id: string): Promise<OficinaRepo[]> {
+  const { root } = terminalContext(user, id)
+  const out = await Promise.all(
+    repos(root).map(async (dir) => {
+      const branch = (await gitOut(dir, ['branch', '--show-current']))?.trim() || null
+      // Repo sem nenhum commit não tem HEAD para comparar.
+      const files = await g.worktreeDiff(dir, 'HEAD').catch(() => [])
+      return { name: path.basename(dir), branch, files }
+    }),
+  )
+  return out.sort((a, b) => b.files.length - a.files.length || a.name.localeCompare(b.name, 'pt-BR'))
+}
+
+function sessionPath(sessionId: string, env?: Record<string, string>) {
+  const dir = path.join(configDir(env), 'projects')
+  if (!fs.existsSync(dir)) return null
+  for (const p of fs.readdirSync(dir)) {
+    const file = path.join(dir, p, `${sessionId}.jsonl`)
+    if (fs.existsSync(file)) return file
+  }
+  return null
+}
+
+type Usage = { input_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number; output_tokens?: number }
+
+// Quanto da janela a conversa ocupa: o uso da última resposta do Claude (a entrada dela é a conversa inteira).
+export function context(user: User, id: string): OficinaContext {
+  const { sessionId, env } = terminalContext(user, id)
+  const file = sessionId && sessionPath(sessionId, env)
+  if (!file) return null
+  const size = fs.statSync(file).size
+  const len = Math.min(size, 512 * 1024)
+  const buf = Buffer.alloc(len)
+  const fd = fs.openSync(file, 'r')
+  fs.readSync(fd, buf, 0, len, size - len)
+  fs.closeSync(fd)
+  const lines = buf.toString('utf8').split('\n').reverse()
+  for (const line of lines) {
+    if (!line.includes('"usage"')) continue
+    try {
+      const m = JSON.parse(line) as { type?: string; isSidechain?: boolean; message?: { model?: string; usage?: Usage } }
+      const u = m.message?.usage
+      if (m.type !== 'assistant' || m.isSidechain || !u) continue
+      const used = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.output_tokens ?? 0)
+      return { used, window: contextWindow(m.message?.model, used, env) }
+    } catch {
+      // Linha cortada no começo do trecho lido.
+    }
+  }
+  return null
+}
+
+// A janela vem do autoCompactWindow do settings.json do Claude; sem ele, 200 mil (ou 1 milhão se já passou disso).
+function contextWindow(model: string | undefined, used: number, env?: Record<string, string>) {
+  try {
+    const settings = JSON.parse(fs.readFileSync(path.join(configDir(env), 'settings.json'), 'utf8')) as { modelSettings?: Record<string, { autoCompactWindow?: number }> }
+    const w = model && settings.modelSettings?.[model]?.autoCompactWindow
+    if (w) return w
+  } catch {
+    // Sem settings.json.
+  }
+  return used > 200_000 || model?.includes('[1m]') ? 1_000_000 : 200_000
+}
+
+export function instructions(user: User, id: string): OficinaDoc[] {
+  const { root, env } = terminalContext(user, id)
+  const candidates: OficinaDoc[] = [
+    { label: 'Global', path: path.join(configDir(env), 'CLAUDE.md') },
+    ...['CLAUDE.md', 'CLAUDE.local.md', '.claude/CLAUDE.md', 'AGENTS.md'].map((f) => ({ label: 'Projeto', path: path.join(root, f) })),
+    ...repos(root)
+      .filter((r) => r !== root)
+      .flatMap((r) => ['CLAUDE.md', 'AGENTS.md'].map((f) => ({ label: path.basename(r), path: path.join(r, f) }))),
+  ]
+  return candidates.filter((d) => fs.existsSync(d.path))
+}
+
+const memoryDir = (user: User, id: string) => {
+  const { root, env } = terminalContext(user, id)
+  return path.join(projectDir(root, env), 'memory')
+}
+
+export function memories(user: User, id: string): OficinaDoc[] {
+  const dir = memoryDir(user, id)
+  if (!fs.existsSync(dir)) return []
+  return fs
+    .readdirSync(dir)
+    .filter((f) => f.endsWith('.md'))
+    .map((f) => {
+      const file = path.join(dir, f)
+      const head = fs.readFileSync(file, 'utf8').slice(0, 2000)
+      const description = head.match(/^description:\s*(.+)$/m)?.[1]?.trim()
+      return { label: f === 'MEMORY.md' ? 'Índice' : (head.match(/^name:\s*(.+)$/m)?.[1]?.trim() ?? f.replace(/\.md$/, '')), path: file, description }
+    })
+    .sort((a, b) => Number(b.label === 'Índice') - Number(a.label === 'Índice') || a.label.localeCompare(b.label, 'pt-BR'))
+}
+
+// Apaga a memória e tira a linha que aponta para ela no MEMORY.md.
+export function deleteMemory(user: User, id: string, input: string) {
+  const dir = memoryDir(user, id)
+  const p = path.resolve(input)
+  if (path.dirname(p) !== dir || path.basename(p) === 'MEMORY.md') throw new HttpError(403, 'Só dá para apagar arquivos de memória')
+  fs.rmSync(p, { force: true })
+  const index = path.join(dir, 'MEMORY.md')
+  if (!fs.existsSync(index)) return
+  const name = path.basename(p)
+  const lines = fs.readFileSync(index, 'utf8').split('\n')
+  fs.writeFileSync(index, lines.filter((l) => !l.includes(`(${name})`)).join('\n'))
+}

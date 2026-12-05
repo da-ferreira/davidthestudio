@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { FitAddon } from '@xterm/addon-fit'
 import { LigaturesAddon } from '@xterm/addon-ligatures'
+import { WebLinksAddon } from '@xterm/addon-web-links'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
@@ -28,6 +29,8 @@ const STUDIO_THEME: TerminalTheme = {
 }
 const DEFAULT_FONTS = ['JetBrainsMonoNF-Regular', 'JetBrainsMono-Regular']
 const isNerd = (name: string) => /NF|Nerd/.test(name)
+// O padrão do xterm pede confirmação num diálogo do navegador; o app do Mac manda o window.open para o navegador.
+const openLink = (_e: MouseEvent, uri: string) => window.open(uri, '_blank')
 
 type Look = { font: { family: string; size: number; lineHeight: number } | null; theme: TerminalTheme }
 
@@ -97,9 +100,11 @@ export function TerminalPanel({ query, className, bare, onState }: { query: stri
       allowProposedApi: true,
       scrollback: 5000,
       theme: STUDIO_THEME,
+      linkHandler: { activate: openLink },
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
+    term.loadAddon(new WebLinksAddon(openLink))
     term.open(box.current!)
     // O renderizador padrão (HTML) deixa frestas entre caracteres de bloco e afina o texto; o WebGL desenha alinhado à célula.
     try {

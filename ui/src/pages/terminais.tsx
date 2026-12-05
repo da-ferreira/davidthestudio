@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { Archive, ArchiveRestore, Code, Copy, ExternalLink, Link2, Maximize2, Minimize2, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Play, Plus, Power, X } from 'lucide-react'
+import { Archive, ArchiveRestore, Code, Copy, ExternalLink, Link2, Maximize2, Minimize2, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PanelRightOpen, Pencil, Play, Plus, Power, X } from 'lucide-react'
 import type { DemandaDetail, StudioTerminal, TerminalList, TerminalProject } from '@studio/shared'
 import { Topbar } from '@/components/topbar'
 import { TerminalPanel } from '@/components/terminal-panel'
+import { OficinaPanel } from '@/components/oficina-panel'
 import { AddProjectDialog, LinkDemandaDialog, NewTerminalDialog, RenameDialog } from '@/components/terminal-dialogs'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -17,6 +18,7 @@ const LAST_PROJECT = 'studio.terminais.projeto'
 const LAST_TERMINAL = 'studio.terminais.ultimo:'
 const COLLAPSED = 'studio.terminais.lista-recolhida'
 const HIDDEN = 'studio.terminais.removidos'
+const SIDE = 'studio.oficina.painel'
 
 type DialogState = { kind: 'new'; folder: string; demanda: string | null } | { kind: 'project' } | { kind: 'rename' | 'link'; terminal: StudioTerminal } | null
 
@@ -31,6 +33,11 @@ export function Terminais() {
   const [showArchived, setShowArchived] = useState(false)
   const [hidden, setHidden] = useState<string[]>(() => JSON.parse(localStorage.getItem(HIDDEN) ?? '[]'))
   const [full, setFull] = useState(false)
+  const [side, setSide] = useState(() => localStorage.getItem(SIDE) !== '0')
+  const toggleSide = () => {
+    localStorage.setItem(SIDE, side ? '0' : '1')
+    setSide(!side)
+  }
   // O terminal que está montado continua na tela depois de encerrado, até trocar de terminal.
   const [opened, setOpened] = useState<string | null>(null)
 
@@ -139,7 +146,7 @@ export function Terminais() {
   return (
     <>
       <Topbar
-        crumbs={['Terminais']}
+        crumbs={['Oficina']}
         actions={
           <Button size="sm" disabled={!project} onClick={newHere}>
             <Plus />
@@ -232,7 +239,12 @@ export function Terminais() {
                 <span className="min-w-0 shrink-[3] truncate text-[12px] text-muted-foreground">
                   {project?.name} · <span className="font-mono">{selected.ticket ? `pasta da tarefa ${selected.ticket.id}` : project?.path}</span>
                 </span>
-                <Button size="sm" variant="outline" className="ml-auto size-8 shrink-0 p-0" aria-label={full ? 'Recolher' : 'Expandir'} title={full ? 'Recolher' : 'Expandir'} onClick={() => setFull(!full)}>
+                {!side && (
+                  <Button size="sm" variant="outline" className="ml-auto size-8 shrink-0 p-0" aria-label="Abrir o painel" title="Arquivos, alterações, instruções e memória" onClick={toggleSide}>
+                    <PanelRightOpen />
+                  </Button>
+                )}
+                <Button size="sm" variant="outline" className={cn('size-8 shrink-0 p-0', side && 'ml-auto')} aria-label={full ? 'Recolher' : 'Expandir'} title={full ? 'Recolher' : 'Expandir'} onClick={() => setFull(!full)}>
                   {full ? <Minimize2 /> : <Maximize2 />}
                 </Button>
                 <DropdownMenu>
@@ -293,17 +305,22 @@ export function Terminais() {
                   </DropdownMenuContent>
                 </DropdownMenu>
               </header>
-              {live ? (
-                <TerminalPanel key={selected.id} bare query={selected.ticket ? `ticket=${selected.ticket.id}` : `id=${selected.id}`} onState={load} />
-              ) : (
-                <div className="flex flex-1 flex-col items-center justify-center gap-3 bg-black text-[13px] text-neutral-400">
-                  Terminal parado. A conversa continua guardada.
-                  <Button className="bg-white text-black hover:bg-neutral-200" onClick={() => setOpened(selected.id)}>
-                    <Play />
-                    Continuar
-                  </Button>
+              <div className="flex min-h-0 flex-1">
+                <div className="flex min-w-0 flex-1 flex-col">
+                  {live ? (
+                    <TerminalPanel key={selected.id} bare query={selected.ticket ? `ticket=${selected.ticket.id}` : `id=${selected.id}`} onState={load} />
+                  ) : (
+                    <div className="flex flex-1 flex-col items-center justify-center gap-3 bg-black text-[13px] text-neutral-400">
+                      Terminal parado. A conversa continua guardada.
+                      <Button className="bg-white text-black hover:bg-neutral-200" onClick={() => setOpened(selected.id)}>
+                        <Play />
+                        Continuar
+                      </Button>
+                    </div>
+                  )}
                 </div>
-              )}
+                {side && <OficinaPanel key={selected.id} terminalId={selected.id} onClose={toggleSide} />}
+              </div>
             </div>
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 text-muted-foreground">

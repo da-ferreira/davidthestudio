@@ -80,6 +80,16 @@ function sessionHook(key: string) {
   return ['--settings', JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command }] }] } })]
 }
 
+// A conversa atual sem consumir o aviso do hook (o painel lateral só consulta).
+export function peekSession(key: string): string | null {
+  try {
+    const id = (JSON.parse(fs.readFileSync(sessionFile(key), 'utf8')) as { session_id?: unknown }).session_id
+    return typeof id === 'string' && /^[\w-]+$/.test(id) ? id : null
+  } catch {
+    return null
+  }
+}
+
 // Devolve a conversa informada pelo hook, uma vez só.
 export function takeSession(key: string): string | null {
   const file = sessionFile(key)

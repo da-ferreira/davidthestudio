@@ -23,6 +23,7 @@ import * as conversations from './conversations.ts'
 import * as improvements from './improvements.ts'
 import * as terminals from './terminals.ts'
 import * as sessions from './terminal-sessions.ts'
+import * as oficina from './oficina.ts'
 import * as tickets from './tickets.ts'
 import * as tutorials from './tutorials.ts'
 import * as usage from './usage.ts'
@@ -179,6 +180,22 @@ app.post<{ Params: { id: string } }>('/api/terminais/:id/encerrar', async (req) 
   return { ok: true }
 })
 app.post<{ Body: { folder: string } }>('/api/terminais/pastas', async (req) => sessions.addFolder(req.user, req.body.folder ?? ''))
+type OficinaReq = { Params: { id: string }; Querystring: { path?: string; q?: string } }
+app.get<OficinaReq>('/api/terminais/:id/arquivos', async (req) => oficina.listDir(req.user, req.params.id, req.query.path))
+app.get<OficinaReq>('/api/terminais/:id/arquivos/busca', async (req) => oficina.search(req.user, req.params.id, req.query.q ?? ''))
+app.get<OficinaReq>('/api/terminais/:id/arquivo', async (req) => oficina.readFile(req.user, req.params.id, req.query.path ?? ''))
+app.get<OficinaReq>('/api/terminais/:id/arquivo/versao', async (req) => oficina.fileVersion(req.user, req.params.id, req.query.path ?? ''))
+app.put<{ Params: { id: string }; Body: { path: string; content: string; mtime?: number } }>('/api/terminais/:id/arquivo', async (req) =>
+  oficina.writeFile(req.user, req.params.id, req.body.path ?? '', req.body.content ?? '', req.body.mtime),
+)
+app.get<OficinaReq>('/api/terminais/:id/alteracoes', async (req) => oficina.changes(req.user, req.params.id))
+app.get<OficinaReq>('/api/terminais/:id/contexto', async (req) => oficina.context(req.user, req.params.id))
+app.get<OficinaReq>('/api/terminais/:id/instrucoes', async (req) => oficina.instructions(req.user, req.params.id))
+app.get<OficinaReq>('/api/terminais/:id/memorias', async (req) => oficina.memories(req.user, req.params.id))
+app.delete<OficinaReq>('/api/terminais/:id/memorias', async (req) => {
+  oficina.deleteMemory(req.user, req.params.id, req.query.path ?? '')
+  return { ok: true }
+})
 app.get<{ Params: { id: string } }>('/api/demandas/:id/opcoes', async (req) => demandas.demandaEditOptions(req.user, req.params.id))
 app.patch<{ Params: { id: string }; Body: DemandaPatch }>('/api/demandas/:id', async (req) => demandas.updateDemanda(req.user, req.params.id, req.body))
 app.post<{ Params: { id: string }; Body: { hint?: string } }>('/api/demandas/:id/rascunho', async (req) => ({ text: await draftComment(req.user, req.params.id, req.body?.hint ?? '') }))

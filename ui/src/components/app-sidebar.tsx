@@ -170,7 +170,7 @@ function GlobalNav() {
   const nav: NavItem[] = [
     { id: 'workspaces', to: '/', end: true, icon: LayoutGrid, label: 'Workspaces' },
     { id: 'demandas', to: '/demandas', icon: FolderKanban, label: 'Demandas' },
-    { id: 'terminais', to: '/terminais', icon: SquareTerminal, label: 'Terminais' },
+    { id: 'terminais', to: '/terminais', icon: SquareTerminal, label: 'Oficina' },
     { id: 'tutoriais', to: '/tutoriais', icon: BookOpen, label: 'Tutoriais' },
     { id: 'email', to: '/email', icon: Mail, label: 'E-mail', count: mail },
     { id: 'notificacoes', to: '/notificacoes', icon: Bell, label: 'Notificações', count: unread },

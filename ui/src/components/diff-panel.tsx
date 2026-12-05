@@ -178,8 +178,8 @@ function RepoSection({ diff }: { diff: RepoDiff }) {
 
 const STATUS_LABEL = { A: 'novo', M: 'alterado', D: 'removido' }
 
-function FileBlock({ file }: { file: FileChange }) {
-  const [open, setOpen] = useState(true)
+export function FileBlock({ file, defaultOpen = true }: { file: FileChange; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen)
   const lines = file.patch.split('\n')
   const body = lines.slice(
     Math.max(

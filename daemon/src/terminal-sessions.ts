@@ -175,3 +175,14 @@ export function openTerminalDemandas(): string[] {
   const rows = db.prepare('SELECT id, demanda FROM terminals WHERE demanda IS NOT NULL').all() as { id: string; demanda: string }[]
   return rows.filter((r) => term.hasTerminal(key(r.id))).map((r) => (JSON.parse(r.demanda) as TerminalDemanda).id)
 }
+
+// Onde o Claude do terminal trabalha e qual conversa está aberta, para o painel lateral da Oficina.
+export function terminalContext(user: User, id: string): { root: string; sessionId: string | null; env: Record<string, string> | undefined } {
+  const env = claudeEnv(user)
+  if (id.startsWith('STU-')) {
+    const t = tickets.getTicket(id)
+    return { root: t.taskDir, sessionId: t.sessionId, env }
+  }
+  const row = getRow(user, id)
+  return { root: folderPath(row.folder), sessionId: term.peekSession(key(id)) ?? row.session_id, env }
+}
