@@ -65,6 +65,10 @@ const APP = path.join(HERE, 'dist/mac-arm64/david the studio.app')
 // Sem certificado, o binário vem assinado como "Electron"; o macOS só registra as notificações com a assinatura no id do app.
 run(`codesign --force --deep --sign - "${APP}"`, HERE)
 // Com o mesmo id do de /Applications, o macOS às vezes abre esta cópia ao clicar numa notificação.
-run(`/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "${APP}"`, HERE)
+try {
+  execSync(`/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "${APP}"`, { stdio: 'ignore' })
+} catch {
+  // Já fora do registro.
+}
 fs.writeFileSync(path.join(HERE, 'dist/pronto.json'), JSON.stringify(VERSION))
 console.log(`\nPronto: ${APP}`)
