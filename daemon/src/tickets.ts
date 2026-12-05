@@ -716,6 +716,7 @@ export function ticketTerminal(id: string, size: term.Size): string {
       record(id, { type: 'note', text: 'terminal fechado' })
       emit(id, { kind: 'ticket', ticket: getTicket(id) })
     },
+    onAttention: (a) => notify(owner(t).id, { source: 'studio', title: a.message, body: `${id} ${t.title}`, link: `/terminais?t=${id}` }),
   }, size)
   if (sessionId !== t.sessionId) db.prepare('UPDATE tickets SET session_id = ? WHERE id = ?').run(sessionId, id)
   record(id, { type: 'note', text: resume ? 'terminal aberto, continuando a sessão do ticket' : 'terminal aberto' })

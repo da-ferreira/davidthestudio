@@ -11,9 +11,10 @@ import { HttpError } from './http-error.ts'
 
 // O Claude interativo de verdade num pty. O processo sobrevive a sair da tela;
 // quem volta recebe o que já tinha saído e segue dali.
-type Term = { proc: pty.IPty; buffer: string; clients: Set<(m: TerminalOut) => void> }
+type Term = { proc: pty.IPty; buffer: string; clients: Set<(m: TerminalOut) => void>; onAttention?: (a: Attention) => void }
 export type Size = { cols: number; rows: number }
-export type Spec = { cwd: string; args: string[]; env?: Record<string, string>; onExit?: () => void; onTitle?: (title: string) => void }
+export type Attention = { kind: 'fim' | 'permissao'; message: string }
+export type Spec = { cwd: string; args: string[]; env?: Record<string, string>; onExit?: () => void; onTitle?: (title: string) => void; onAttention?: (a: Attention) => void }
 
 const MAX_BUFFER = 1024 * 1024
 const terms = new Map<string, Term>()
@@ -73,11 +74,45 @@ function trustFolder(cwd: string, env: Record<string, string>) {
 const SESSIONS_DIR = path.join(DATA_DIR, 'sessions')
 const sessionFile = (key: string) => path.join(SESSIONS_DIR, key.replace(':', '-'))
 
+const quote = (s: string) => `'${s.replaceAll("'", "'\\''")}'`
+const ATTENTION = '.aviso'
+
 // /clear e /resume trocam a conversa por dentro; o hook deixa em disco qual é a atual, mesmo que o daemon morra antes.
+// Stop e pedido de permissão viram aviso, como o iTerm fazia; o daemon pega o arquivo pelo watch.
 function sessionHook(key: string) {
   fs.mkdirSync(SESSIONS_DIR, { recursive: true })
-  const command = `cat > '${sessionFile(key).replaceAll("'", "'\\''")}'`
-  return ['--settings', JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command }] }] } })]
+  watchAttention()
+  const hook = (command: string) => [{ hooks: [{ type: 'command', command }] }]
+  const notice = `cat > ${quote(sessionFile(key) + ATTENTION)}`
+  return [
+    '--settings',
+    JSON.stringify({
+      hooks: {
+        SessionStart: hook(`cat > ${quote(sessionFile(key))}`),
+        Stop: hook(notice),
+        Notification: [{ matcher: 'permission_prompt', hooks: [{ type: 'command', command: notice }] }],
+      },
+    }),
+  ]
+}
+
+let watching = false
+function watchAttention() {
+  if (watching) return
+  watching = true
+  fs.watch(SESSIONS_DIR, (_, name) => {
+    if (!name?.endsWith(ATTENTION)) return
+    const file = path.join(SESSIONS_DIR, name)
+    let hook: { hook_event_name?: string; message?: string }
+    try {
+      hook = JSON.parse(fs.readFileSync(file, 'utf8'))
+      fs.rmSync(file, { force: true })
+    } catch {
+      return
+    }
+    const term = [...terms].find(([k]) => sessionFile(k) + ATTENTION === file)?.[1]
+    term?.onAttention?.(hook.hook_event_name === 'Notification' ? { kind: 'permissao', message: hook.message || 'Claude precisa da sua permissão' } : { kind: 'fim', message: 'Claude terminou' })
+  })
 }
 
 // A conversa atual sem consumir o aviso do hook (o painel lateral só consulta).
@@ -111,7 +146,7 @@ export function openTerminal(key: string, spec: Spec, size: Size) {
   const env = terminalEnv(spec.env)
   trustFolder(spec.cwd, env)
   const proc = pty.spawn(claudeBin(env), [...sessionHook(key), ...spec.args], { name: 'xterm-256color', cwd: spec.cwd, env, cols: size.cols, rows: size.rows })
-  const term: Term = { proc, buffer: '', clients: new Set() }
+  const term: Term = { proc, buffer: '', clients: new Set(), onAttention: spec.onAttention }
   terms.set(key, term)
   proc.onData((data) => {
     // O Claude manda o assunto da conversa como título da janela, com um símbolo de status na frente.
