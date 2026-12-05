@@ -178,7 +178,7 @@ function RepoSection({ diff }: { diff: RepoDiff }) {
 
 const STATUS_LABEL = { A: 'novo', M: 'alterado', D: 'removido' }
 
-export function FileBlock({ file, defaultOpen = true }: { file: FileChange; defaultOpen?: boolean }) {
+export function FileBlock({ file, defaultOpen = true, wrap = false }: { file: FileChange; defaultOpen?: boolean; wrap?: boolean }) {
   const [open, setOpen] = useState(defaultOpen)
   const lines = file.patch.split('\n')
   const body = lines.slice(
@@ -192,7 +192,7 @@ export function FileBlock({ file, defaultOpen = true }: { file: FileChange; defa
     <div className="overflow-hidden rounded-[12px] border border-line">
       <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center gap-2.5 bg-surface px-3 py-2 text-left">
         <ChevronRight className={cn('size-3.5 text-muted-foreground transition-transform', open && 'rotate-90')} />
-        <span className="font-mono text-[12.5px]">{file.path}</span>
+        <span className={cn('font-mono text-[12.5px]', wrap && 'min-w-0 truncate')}>{file.path}</span>
         <Badge variant="outline" className="font-normal">
           {STATUS_LABEL[file.status] ?? file.status}
         </Badge>
@@ -200,7 +200,7 @@ export function FileBlock({ file, defaultOpen = true }: { file: FileChange; defa
         <span className="font-mono text-[12px] text-red-600 dark:text-red-400">−{file.deletions}</span>
       </button>
       {open && (
-        <pre className="overflow-x-auto py-1 font-mono text-[12px] leading-[1.6]">
+        <pre className={cn('py-1 font-mono text-[12px] leading-[1.6]', wrap ? 'break-all whitespace-pre-wrap' : 'overflow-x-auto')}>
           {file.patch ? (
             body.map((l, i) => (
               <div

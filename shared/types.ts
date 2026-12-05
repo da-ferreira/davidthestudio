@@ -507,3 +507,7 @@ export type OficinaFile = { path: string; content: string | null; mtime: number;
 export type OficinaRepo = { name: string; branch: string | null; files: FileChange[] }
 export type OficinaContext = { used: number; window: number } | null
 export type OficinaDoc = { label: string; path: string; description?: string }
+// Saída do /context do Claude Code: categorias e listas (ferramentas MCP, memória, agentes, skills).
+export type OficinaContextCategory = { name: string; tokens: number; deferred: boolean }
+export type OficinaContextSection = { title: string; rows: { name: string; detail: string; tokens: string }[] }
+export type OficinaContextDetail = { model: string; used: number; window: number; categories: OficinaContextCategory[]; sections: OficinaContextSection[] }

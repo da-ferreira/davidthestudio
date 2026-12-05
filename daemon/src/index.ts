@@ -182,6 +182,10 @@ app.post<{ Params: { id: string } }>('/api/terminais/:id/encerrar', async (req) 
 app.post<{ Body: { folder: string } }>('/api/terminais/pastas', async (req) => sessions.addFolder(req.user, req.body.folder ?? ''))
 type OficinaReq = { Params: { id: string }; Querystring: { path?: string; q?: string } }
 app.get<OficinaReq>('/api/terminais/:id/arquivos', async (req) => oficina.listDir(req.user, req.params.id, req.query.path))
+app.post<{ Params: { id: string }; Body: { path: string; dir?: boolean } }>('/api/terminais/:id/arquivos', async (req) => {
+  oficina.create(req.user, req.params.id, req.body.path ?? '', !!req.body.dir)
+  return { ok: true }
+})
 app.get<OficinaReq>('/api/terminais/:id/arquivos/busca', async (req) => oficina.search(req.user, req.params.id, req.query.q ?? ''))
 app.get<OficinaReq>('/api/terminais/:id/arquivo', async (req) => oficina.readFile(req.user, req.params.id, req.query.path ?? ''))
 app.get<OficinaReq>('/api/terminais/:id/arquivo/versao', async (req) => oficina.fileVersion(req.user, req.params.id, req.query.path ?? ''))
@@ -190,6 +194,7 @@ app.put<{ Params: { id: string }; Body: { path: string; content: string; mtime?:
 )
 app.get<OficinaReq>('/api/terminais/:id/alteracoes', async (req) => oficina.changes(req.user, req.params.id))
 app.get<OficinaReq>('/api/terminais/:id/contexto', async (req) => oficina.context(req.user, req.params.id))
+app.get<OficinaReq>('/api/terminais/:id/contexto/detalhes', async (req) => oficina.contextDetail(req.user, req.params.id))
 app.get<OficinaReq>('/api/terminais/:id/instrucoes', async (req) => oficina.instructions(req.user, req.params.id))
 app.get<OficinaReq>('/api/terminais/:id/memorias', async (req) => oficina.memories(req.user, req.params.id))
 app.delete<OficinaReq>('/api/terminais/:id/memorias', async (req) => {

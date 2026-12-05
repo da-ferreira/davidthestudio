@@ -32,7 +32,7 @@ function ensureHelper() {
   helperReady = true
 }
 
-function claudeBin(env: Record<string, string | undefined>) {
+export function claudeBin(env: Record<string, string | undefined>) {
   for (const dir of (env.PATH ?? '').split(':')) {
     const bin = path.join(dir, 'claude')
     if (dir && fs.existsSync(bin)) return bin
@@ -40,7 +40,7 @@ function claudeBin(env: Record<string, string | undefined>) {
   throw new HttpError(400, 'Claude Code não encontrado no PATH desta máquina; instale o claude para usar o terminal')
 }
 
-function terminalEnv(env?: Record<string, string>) {
+export function terminalEnv(env?: Record<string, string>) {
   const out: Record<string, string> = {}
   for (const [k, v] of Object.entries(env ?? process.env)) if (v !== undefined) out[k] = v
   // Variáveis do próprio daemon (app do Mac, sessão do Claude que o subiu) não podem vazar para o claude do terminal.

@@ -3,10 +3,11 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import type { OficinaContext, OficinaDoc, OficinaEntry, OficinaFile, OficinaRepo, User } from '@studio/shared'
+import type { OficinaContext, OficinaContextDetail, OficinaDoc, OficinaEntry, OficinaFile, OficinaRepo, User } from '@studio/shared'
 import * as g from './git.ts'
 import { HttpError } from './http-error.ts'
 import { terminalContext } from './terminal-sessions.ts'
+import { claudeBin, terminalEnv } from './terminals.ts'
 
 const exec = promisify(execFile)
 const MAX_FILE = 2 * 1024 * 1024
@@ -121,6 +122,16 @@ export function writeFile(user: User, id: string, input: string, content: string
   if (mtime !== undefined && current !== undefined && current !== mtime) throw new HttpError(409, 'O arquivo mudou desde que você abriu')
   fs.writeFileSync(p, content)
   return { mtime: fs.statSync(p).mtimeMs }
+}
+
+export function create(user: User, id: string, input: string, dir: boolean) {
+  const p = allowed(user, id, input)
+  if (fs.existsSync(p)) throw new HttpError(409, `Já existe ${path.basename(p)} aqui`)
+  if (dir) fs.mkdirSync(p, { recursive: true })
+  else {
+    fs.mkdirSync(path.dirname(p), { recursive: true })
+    fs.writeFileSync(p, '')
+  }
 }
 
 // Repos do projeto: a própria pasta, se for repo, ou as subpastas que são (layout de workspace).
@@ -239,4 +250,34 @@ export function deleteMemory(user: User, id: string, input: string) {
   const name = path.basename(p)
   const lines = fs.readFileSync(index, 'utf8').split('\n')
   fs.writeFileSync(index, lines.filter((l) => !l.includes(`(${name})`)).join('\n'))
+}
+
+// "84.5k", "1m", "~110", "< 20" → número aproximado.
+const parseTokens = (v: string) => {
+  const m = v.replace(/[~<\s,]/g, '').match(/^([\d.]+)([km]?)$/i)
+  return m ? Math.round(Number(m[1]) * (m[2].toLowerCase() === 'k' ? 1e3 : m[2].toLowerCase() === 'm' ? 1e6 : 1)) : 0
+}
+
+const tableRows = (block: string) =>
+  block
+    .split('\n')
+    .filter((l) => l.startsWith('|') && !/^\|[-| ]+\|$/.test(l))
+    .slice(1)
+    .map((l) => l.slice(1, -1).split('|').map((c) => c.trim()))
+
+// Roda o /context numa cópia da conversa que não é gravada: não chama a API nem mexe na conversa do terminal.
+export async function contextDetail(user: User, id: string): Promise<OficinaContextDetail> {
+  const { root, sessionId, env } = terminalContext(user, id)
+  if (!sessionId || !sessionPath(sessionId, env)) throw new HttpError(404, 'A conversa deste terminal ainda não começou')
+  const full = terminalEnv(env)
+  const { stdout } = await exec(claudeBin(full), ['-p', '--resume', sessionId, '--fork-session', '--no-session-persistence', '/context'], { cwd: root, env: full, maxBuffer: 16 * 1024 * 1024, timeout: 60_000 })
+  const tokens = stdout.match(/\*\*Tokens:\*\*\s*([\d.]+[km]?)\s*\/\s*([\d.]+[km]?)/i)
+  if (!tokens) throw new HttpError(502, 'O Claude não devolveu o uso do contexto')
+  const parts = stdout.split(/^### /m)
+  const categories = tableRows(parts.find((p) => p.startsWith('Estimated usage')) ?? '').map(([name, t]) => ({ name, tokens: parseTokens(t), deferred: name.includes('(deferred)') }))
+  const sections = parts
+    .filter((p) => !p.startsWith('Estimated usage') && !p.startsWith('#'))
+    .map((p) => ({ title: p.split('\n')[0].trim(), rows: tableRows(p).map((c) => ({ name: c[0], detail: c.length > 2 ? c[1] : '', tokens: c[c.length - 1] })) }))
+    .filter((s) => s.rows.length)
+  return { model: stdout.match(/\*\*Model:\*\*\s*(\S+)/)?.[1] ?? '', used: parseTokens(tokens[1]), window: parseTokens(tokens[2]), categories, sections }
 }

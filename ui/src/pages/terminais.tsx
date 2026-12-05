@@ -319,7 +319,7 @@ export function Terminais() {
                     </div>
                   )}
                 </div>
-                {side && <OficinaPanel key={selected.id} terminalId={selected.id} onClose={toggleSide} />}
+                {side && <OficinaPanel key={selected.id} terminalId={selected.id} place={{ name: project?.name ?? '', path: selected.ticket ? `pasta da tarefa ${selected.ticket.id}` : (project?.path ?? '') }} onClose={toggleSide} />}
               </div>
             </div>
           ) : (
