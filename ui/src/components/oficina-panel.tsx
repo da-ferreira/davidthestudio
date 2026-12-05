@@ -15,7 +15,6 @@ import { Progress } from '@/components/ui/progress'
 import { ApiError, api } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
-const DEFAULT_WIDTH = 380
 const MIN_WIDTH = 280
 
 type View = { kind: 'file'; path: string } | { kind: 'instrucoes' | 'memorias' | 'alteracoes' | 'contexto' | 'repos' }
@@ -38,7 +37,7 @@ function usePoll<T>(url: string, every: number, deps: unknown[] = []) {
 // Painel lateral da Oficina, no jeito do app do Claude: ambiente, contexto e alterações em cima, arquivos embaixo.
 export function OficinaPanel({ terminalId, place, onClose }: { terminalId: string; place: { name: string; path: string }; onClose: () => void }) {
   const base = `/terminais/${encodeURIComponent(terminalId)}`
-  const [width, setWidth] = useState(DEFAULT_WIDTH)
+  const [width, setWidth] = useState(MIN_WIDTH)
   const [stack, setStack] = useState<View[]>([])
   const [root, setRoot] = useState<string | null>(null)
   const view = stack.at(-1)

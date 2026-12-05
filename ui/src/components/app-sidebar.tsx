@@ -42,6 +42,18 @@ export function AppSidebar() {
   )
 }
 
+const GLOBAL_MENU = 'studio.menu.global'
+
+// Página do primeiro item do menu na ordem arrumada pela pessoa; o id de cada item é o caminho dele.
+export function firstMenuPage() {
+  try {
+    const first = (JSON.parse(localStorage.getItem(GLOBAL_MENU) ?? '[]') as string[])[0]
+    return first && first !== 'workspaces' ? `/${first}` : '/'
+  } catch {
+    return '/'
+  }
+}
+
 type NavItem = { id: string; to: string; end?: boolean; icon: LucideIcon; label: string; count?: number }
 
 // A ordem fica salva neste aparelho; item novo (ou que a pessoa ainda não arrastou) entra no fim.
@@ -180,7 +192,7 @@ function GlobalNav() {
   return (
     <SidebarGroup>
       <SidebarGroupContent>
-        <SortableMenu storageKey="studio.menu.global" items={nav} />
+        <SortableMenu storageKey={GLOBAL_MENU} items={nav} />
       </SidebarGroupContent>
     </SidebarGroup>
   )
