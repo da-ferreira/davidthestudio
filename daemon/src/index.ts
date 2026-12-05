@@ -193,6 +193,7 @@ app.put<{ Params: { id: string }; Body: { path: string; content: string; mtime?:
   oficina.writeFile(req.user, req.params.id, req.body.path ?? '', req.body.content ?? '', req.body.mtime),
 )
 app.get<OficinaReq>('/api/terminais/:id/alteracoes', async (req) => oficina.changes(req.user, req.params.id))
+app.get<OficinaReq>('/api/terminais/:id/alteracoes/resumo', async (req) => oficina.changesSummary(req.user, req.params.id))
 app.get<OficinaReq>('/api/terminais/:id/contexto', async (req) => oficina.context(req.user, req.params.id))
 app.get<OficinaReq>('/api/terminais/:id/contexto/detalhes', async (req) => oficina.contextDetail(req.user, req.params.id))
 app.get<OficinaReq>('/api/terminais/:id/instrucoes', async (req) => oficina.instructions(req.user, req.params.id))

@@ -505,6 +505,8 @@ export type OficinaEntry = { name: string; path: string; dir: boolean; ignored: 
 // mtime: versão do arquivo no disco, para perceber quando o Claude mexe nele com o editor aberto.
 export type OficinaFile = { path: string; content: string | null; mtime: number; reason?: 'binary' | 'too-big' }
 export type OficinaRepo = { name: string; branch: string | null; files: FileChange[] }
+// Resumo barato (numstat com o índice do git), para a linha de Alterações que atualiza sozinha.
+export type OficinaRepoSummary = { name: string; branch: string | null; files: number; added: number; removed: number }
 export type OficinaContext = { used: number; window: number } | null
 export type OficinaDoc = { label: string; path: string; description?: string }
 // Saída do /context do Claude Code: categorias e listas (ferramentas MCP, memória, agentes, skills).

@@ -6,7 +6,7 @@ import { Compartment, EditorState } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { oneDark } from '@codemirror/theme-one-dark'
 import { ArrowLeft, Brain, ChevronRight, File, FilePlus, Folder, FolderPlus, GitBranch, GitCompare, type LucideIcon, PanelRightClose, RotateCw, ScrollText, Search, Trash2 } from 'lucide-react'
-import type { OficinaContext, OficinaContextDetail, OficinaDoc, OficinaEntry, OficinaFile, OficinaRepo } from '@studio/shared'
+import type { OficinaContext, OficinaContextDetail, OficinaDoc, OficinaEntry, OficinaFile, OficinaRepo, OficinaRepoSummary } from '@studio/shared'
 import { FileBlock } from '@/components/diff-panel'
 import { Button } from '@/components/ui/button'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
@@ -27,7 +27,8 @@ function usePoll<T>(url: string, every: number, deps: unknown[] = []) {
         .then(setData)
         .catch(() => {})
     load()
-    const timer = setInterval(load, every)
+    // Com a janela escondida não atualiza; volta a atualizar quando ela reaparece.
+    const timer = setInterval(() => !document.hidden && load(), every)
     return () => clearInterval(timer)
   }, [url, ...deps])
   return data
@@ -44,7 +45,7 @@ export function OficinaPanel({ terminalId, place, onClose }: { terminalId: strin
   const pop = () => setStack((s) => s.slice(0, -1))
   const openFile = (path: string) => push({ kind: 'file', path })
 
-  const repos = usePoll<OficinaRepo[]>(`${base}/alteracoes`, 5000)
+  const repos = usePoll<OficinaRepoSummary[]>(`${base}/alteracoes/resumo`, 15000)
   const ctx = usePoll<OficinaContext>(`${base}/contexto`, 10000)
   // Recarrega as contagens ao voltar de uma das listas (pode ter apagado uma memória).
   const instructions = usePoll<OficinaDoc[]>(`${base}/instrucoes`, 60000, [stack.length])
@@ -66,9 +67,9 @@ export function OficinaPanel({ terminalId, place, onClose }: { terminalId: strin
   }
 
   const shown = (p: string) => (root && p.startsWith(root + '/') ? p.slice(root.length + 1) : p.replace(/^\/Users\/[^/]+/, '~'))
-  const added = repos?.reduce((n, r) => n + r.files.reduce((m, f) => m + f.additions, 0), 0) ?? 0
-  const removed = repos?.reduce((n, r) => n + r.files.reduce((m, f) => m + f.deletions, 0), 0) ?? 0
-  const changed = repos?.reduce((n, r) => n + r.files.length, 0) ?? 0
+  const added = repos?.reduce((n, r) => n + r.added, 0) ?? 0
+  const removed = repos?.reduce((n, r) => n + r.removed, 0) ?? 0
+  const changed = repos?.reduce((n, r) => n + r.files, 0) ?? 0
   const used = ctx ? Math.min(100, Math.round((ctx.used / ctx.window) * 100)) : null
 
   return (
@@ -81,7 +82,7 @@ export function OficinaPanel({ terminalId, place, onClose }: { terminalId: strin
           <ContextDetail base={base} shown={shown} onBack={pop} />
         ) : view?.kind === 'alteracoes' ? (
           <SubView title="Alterações" onBack={pop}>
-            <Changes repos={repos} />
+            <Changes base={base} />
           </SubView>
         ) : view?.kind === 'repos' ? (
           <SubView title="Repositórios" onBack={pop}>
@@ -174,22 +175,20 @@ function Item({ icon: Icon, label, hint, count, mono, onClick }: { icon: LucideI
   )
 }
 
-function Repos({ repos, onChanges }: { repos: OficinaRepo[] | null; onChanges: () => void }) {
+function Repos({ repos, onChanges }: { repos: OficinaRepoSummary[] | null; onChanges: () => void }) {
   if (!repos) return <p className="p-3 text-[13px] text-muted-foreground">Carregando…</p>
   return (
     <div className="flex flex-col p-2">
       {repos.map((r) => {
-        const added = r.files.reduce((n, f) => n + f.additions, 0)
-        const removed = r.files.reduce((n, f) => n + f.deletions, 0)
         return (
-          <button key={r.name} type="button" disabled={!r.files.length} onClick={onChanges} className="flex h-8 min-w-0 items-center gap-2.5 rounded-md px-2 text-left text-[13px] enabled:hover:bg-muted">
+          <button key={r.name} type="button" disabled={!r.files} onClick={onChanges} className="flex h-8 min-w-0 items-center gap-2.5 rounded-md px-2 text-left text-[13px] enabled:hover:bg-muted">
             <GitBranch className="size-4 shrink-0 text-muted-foreground" />
             <span className="shrink-0 truncate">{r.name}</span>
             <span className="min-w-0 truncate font-mono text-[12px] text-muted-foreground">{r.branch ?? 'sem branch'}</span>
-            {r.files.length > 0 && (
+            {r.files > 0 && (
               <span className="ml-auto flex shrink-0 gap-1.5 font-mono text-[12px]">
-                <span className="text-success">+{added.toLocaleString('pt-BR')}</span>
-                <span className="text-red-600 dark:text-red-400">−{removed.toLocaleString('pt-BR')}</span>
+                <span className="text-success">+{r.added.toLocaleString('pt-BR')}</span>
+                <span className="text-red-600 dark:text-red-400">−{r.removed.toLocaleString('pt-BR')}</span>
               </span>
             )}
           </button>
@@ -391,11 +390,28 @@ function Files({ base, onOpen, onRoot }: { base: string; onOpen: (p: string) => 
   )
 }
 
-function Changes({ repos }: { repos: OficinaRepo[] | null }) {
-  if (!repos) return <p className="p-3 text-[13px] text-muted-foreground">Carregando…</p>
-  if (!repos.length) return <p className="p-3 text-[13px] text-muted-foreground">Nenhum repositório git nesta pasta.</p>
+// O diff completo pesa em pastas com muitos repos: é montado só ao abrir, e de novo só pelo botão.
+function Changes({ base }: { base: string }) {
+  const [repos, setRepos] = useState<OficinaRepo[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const load = () => {
+    setRepos(null)
+    setError(null)
+    api<OficinaRepo[]>(`${base}/alteracoes`)
+      .then((r) => setRepos(r.filter((x) => x.files.length)))
+      .catch((e: Error) => setError(e.message))
+  }
+  useEffect(load, [base])
+
+  if (error) return <p className="p-3 text-[13px] text-destructive">{error}</p>
+  if (!repos) return <p className="p-3 text-[13px] text-muted-foreground">Montando o diff…</p>
+  if (!repos.length) return <p className="p-3 text-[13px] text-muted-foreground">Sem mudanças.</p>
   return (
     <div className="flex flex-col gap-4 p-2.5">
+      <Button size="sm" variant="ghost" className="-mb-2 self-end text-muted-foreground" onClick={load}>
+        <RotateCw />
+        Atualizar
+      </Button>
       {repos.map((r) => (
         <section key={r.name} className="flex flex-col gap-1.5">
           <div className="flex items-center gap-1.5 px-1 text-[13px]">

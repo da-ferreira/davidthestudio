@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import type { OficinaContext, OficinaContextDetail, OficinaDoc, OficinaEntry, OficinaFile, OficinaRepo, User } from '@studio/shared'
+import type { OficinaContext, OficinaContextDetail, OficinaDoc, OficinaEntry, OficinaFile, OficinaRepo, OficinaRepoSummary, User } from '@studio/shared'
 import * as g from './git.ts'
 import { HttpError } from './http-error.ts'
 import { terminalContext } from './terminal-sessions.ts'
@@ -145,6 +145,34 @@ function repos(root: string) {
     .readdirSync(root, { withFileTypes: true })
     .filter((d) => (d.isDirectory() || d.isSymbolicLink()) && fs.existsSync(path.join(root, d.name, '.git')))
     .map((d) => path.join(root, d.name))
+}
+
+// Usa o índice de verdade (o git só confere data e tamanho) e conta as linhas dos arquivos novos; não monta o diff.
+export async function changesSummary(user: User, id: string): Promise<OficinaRepoSummary[]> {
+  const { root } = terminalContext(user, id)
+  const out = await Promise.all(
+    repos(root).map(async (dir) => {
+      const [branch, numstat, untracked] = await Promise.all([gitOut(dir, ['branch', '--show-current']), gitOut(dir, ['diff', 'HEAD', '--numstat']), gitOut(dir, ['ls-files', '--others', '--exclude-standard', '-z'])])
+      let files = 0
+      let added = 0
+      let removed = 0
+      for (const line of numstat?.split('\n') ?? []) {
+        const [a, d] = line.split('\t')
+        if (!line) continue
+        files++
+        added += Number(a) || 0
+        removed += Number(d) || 0
+      }
+      for (const f of untracked?.split('\0') ?? []) {
+        if (!f) continue
+        files++
+        const stat = fs.statSync(path.join(dir, f), { throwIfNoEntry: false })
+        if (stat && stat.size < MAX_FILE) added += fs.readFileSync(path.join(dir, f), 'utf8').split('\n').length
+      }
+      return { name: path.basename(dir), branch: branch?.trim() || null, files, added, removed }
+    }),
+  )
+  return out.sort((a, b) => b.files - a.files || a.name.localeCompare(b.name, 'pt-BR'))
 }
 
 export async function changes(user: User, id: string): Promise<OficinaRepo[]> {
