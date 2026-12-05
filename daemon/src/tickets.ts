@@ -13,7 +13,7 @@ import * as g from './git.ts'
 import { hasLinkedNodeModules, linkNodeModules } from './node-deps.ts'
 import { HttpError } from './http-error.ts'
 import { checkImages, IMAGES_DIR } from './images.ts'
-import { notify } from './notifications.ts'
+import { notify, notifySystem } from './notifications.ts'
 import * as demandas from './demandas/index.ts'
 import * as term from './terminals.ts'
 import { openTerminalDemandas } from './terminal-sessions.ts'
@@ -716,7 +716,7 @@ export function ticketTerminal(id: string, size: term.Size): string {
       record(id, { type: 'note', text: 'terminal fechado' })
       emit(id, { kind: 'ticket', ticket: getTicket(id) })
     },
-    onAttention: (a) => notify(owner(t).id, { source: 'studio', title: a.message, body: `${id} ${t.title}`, link: `/terminais?t=${id}` }),
+    onAttention: (a) => notifySystem(a.message, `${id} ${t.title}`, `/terminais?t=${id}`),
   }, size)
   if (sessionId !== t.sessionId) db.prepare('UPDATE tickets SET session_id = ? WHERE id = ?').run(sessionId, id)
   record(id, { type: 'note', text: resume ? 'terminal aberto, continuando a sessão do ticket' : 'terminal aberto' })

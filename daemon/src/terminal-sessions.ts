@@ -7,7 +7,7 @@ import { claudeEnv } from './connections.ts'
 import { DATA_DIR, db } from './db.ts'
 import * as demandas from './demandas/index.ts'
 import { HttpError } from './http-error.ts'
-import { notify } from './notifications.ts'
+import { notifySystem } from './notifications.ts'
 import * as term from './terminals.ts'
 import * as tickets from './tickets.ts'
 import { listWorkspaces } from './workspaces.ts'
@@ -174,7 +174,7 @@ export async function startTerminal(user: User, id: string, size: term.Size): Pr
     },
     onAttention: (a) => {
       const name = (db.prepare('SELECT name FROM terminals WHERE id = ?').get(id) as { name: string | null } | undefined)?.name
-      notify(user.id, { source: 'studio', title: a.message, body: [name || title, path.basename(cwd)].filter(Boolean).join(' · '), link: `/terminais?t=${id}` })
+      notifySystem(a.message, [name || title, path.basename(cwd)].filter(Boolean).join(' · '), `/terminais?t=${id}`)
     },
   }, size)
   db.prepare('UPDATE terminals SET demanda = ?, archived_at = NULL WHERE id = ?').run(demanda && JSON.stringify(demanda), id)

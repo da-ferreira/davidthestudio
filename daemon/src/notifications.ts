@@ -46,6 +46,9 @@ export function notify(userId: string, n: NewNotification): boolean {
   return true
 }
 
+// Só o aviso do macOS (app do Mac), sem entrar no sino.
+export const notifySystem = (title: string, body: string, link: string) => process.send?.({ kind: 'notify', id: crypto.randomUUID(), title, body, link })
+
 // Pede para a tela reler a lista (mudou algo que não foi uma notificação nova).
 export const refresh = (userId: string) => emit(userId, { kind: 'notifications' })
 
