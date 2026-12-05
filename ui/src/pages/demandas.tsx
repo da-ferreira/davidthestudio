@@ -158,6 +158,40 @@ function RowActions({ d, onError }: { d: Demanda; onError: (m: string) => void }
   )
 }
 
+function AbrirKanban({ kanbans, atual }: { kanbans: DemandasMeta['projects']; atual: string }) {
+  const comLink = kanbans.filter((k) => k.url)
+  const escolhido = comLink.find((k) => k.id === atual) ?? (comLink.length === 1 ? comLink[0] : null)
+  if (escolhido)
+    return (
+      <Button variant="outline" className="ml-auto" asChild>
+        <a href={escolhido.url} target="_blank" rel="noreferrer">
+          <ExternalLink className="size-4" />
+          Abrir kanban
+        </a>
+      </Button>
+    )
+  if (!comLink.length) return <span className="ml-auto" />
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" className="ml-auto">
+          <ExternalLink className="size-4" />
+          Abrir kanban
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {comLink.map((k) => (
+          <DropdownMenuItem key={k.id} asChild>
+            <a href={k.url} target="_blank" rel="noreferrer">
+              {k.name}
+            </a>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 export function Demandas() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
@@ -283,8 +317,9 @@ export function Demandas() {
               {page && ` · ${page.total} ${page.total === 1 ? 'demanda' : 'demandas'}`}
             </span>
           </div>
+          {origem === 'github' && !notConnected && <AbrirKanban kanbans={meta?.projects ?? []} atual={get('projeto')} />}
           {origem === 'github' && !notConnected && (
-            <Button className="ml-auto" onClick={() => setCreating(true)}>
+            <Button onClick={() => setCreating(true)}>
               <Plus className="size-4" />
               Nova demanda
             </Button>

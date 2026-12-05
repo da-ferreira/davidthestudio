@@ -264,7 +264,7 @@ export async function demandasMeta(user: Owner): Promise<DemandasMeta> {
     statuses: [...statuses.values()],
     types: TYPES,
     priorities: [...priorities.values()],
-    projects: all.map((b) => ({ id: b.id, name: b.title })),
+    projects: all.map((b) => ({ id: b.id, name: b.title, url: b.url })),
     scopes: ['atribuidas', 'observando', 'criadas', 'todas'],
   }
 }

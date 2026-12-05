@@ -60,7 +60,7 @@ export type DemandaPerson = { id: string; name: string; type: 'user' | 'group' }
 // testing: status de teste (pelo nome); saem de Abertas e ganham aba própria.
 export type DemandaStatus = DemandaRef & { closed: boolean; testing: boolean; color: string | null }
 // scopes: os recortes de "escopo" que a origem sabe filtrar.
-export type DemandasMeta = { statuses: DemandaStatus[]; types: DemandaRef[]; priorities: DemandaRef[]; projects: DemandaRef[]; scopes: NonNullable<DemandaQuery['escopo']>[] }
+export type DemandasMeta = { statuses: DemandaStatus[]; types: DemandaRef[]; priorities: DemandaRef[]; projects: (DemandaRef & { url?: string })[]; scopes: NonNullable<DemandaQuery['escopo']>[] }
 
 export type Demanda = {
   id: string
