@@ -44,6 +44,7 @@ export async function listDir(user: User, id: string, input?: string): Promise<O
 
   const ignored = new Set<string>()
   const changed = new Set<string>()
+  const branches = new Map<string, string>()
   const top = (await gitOut(dir, ['rev-parse', '--show-toplevel']))?.trim()
   if (top) {
     const names = items.filter((i) => i.name !== '.git').map((i) => (i.dir ? `${i.name}/` : i.name))
@@ -58,17 +59,20 @@ export async function listDir(user: User, id: string, input?: string): Promise<O
       if (local) changed.add(local.split('/')[0])
     }
   } else {
-    // Pasta que não é repo mas tem repos dentro (workspace): marca o repo que tem mudança.
+    // Pasta que não é repo mas tem repos dentro (workspace): cada repo mostra a branch e se tem mudança.
     await Promise.all(
       items
         .filter((i) => i.dir && fs.existsSync(path.join(dir, i.name, '.git')))
         .map(async (i) => {
-          if ((await gitOut(path.join(dir, i.name), ['status', '--porcelain']))?.trim()) changed.add(i.name)
+          const repo = path.join(dir, i.name)
+          const [status, branch] = await Promise.all([gitOut(repo, ['status', '--porcelain']), gitOut(repo, ['branch', '--show-current'])])
+          if (status?.trim()) changed.add(i.name)
+          branches.set(i.name, branch?.trim() || 'sem branch')
         }),
     )
   }
   return items
-    .map((i) => ({ name: i.name, path: path.join(dir, i.name), dir: i.dir, ignored: i.name === '.git' || ignored.has(i.name), changed: changed.has(i.name) }))
+    .map((i) => ({ name: i.name, path: path.join(dir, i.name), dir: i.dir, ignored: i.name === '.git' || ignored.has(i.name), changed: changed.has(i.name), branch: branches.get(i.name) }))
     .sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name, 'pt-BR'))
 }
 

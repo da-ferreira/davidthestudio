@@ -1,307 +1,159 @@
-import { useEffect, useRef, useState } from "react";
-import { basicSetup } from "codemirror";
-import { languages } from "@codemirror/language-data";
-import { LanguageDescription } from "@codemirror/language";
-import { Compartment, EditorState } from "@codemirror/state";
-import { EditorView, keymap } from "@codemirror/view";
-import { oneDark } from "@codemirror/theme-one-dark";
-import {
-  ArrowLeft,
-  Brain,
-  ChevronRight,
-  File,
-  FilePlus,
-  Folder,
-  FolderPlus,
-  GitBranch,
-  GitCompare,
-  type LucideIcon,
-  PanelRightClose,
-  RotateCw,
-  ScrollText,
-  Search,
-  Trash2,
-} from "lucide-react";
-import type {
-  OficinaContext,
-  OficinaContextDetail,
-  OficinaDoc,
-  OficinaEntry,
-  OficinaFile,
-  OficinaRepo,
-} from "@studio/shared";
-import { FileBlock } from "@/components/diff-panel";
-import { Button } from "@/components/ui/button";
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuTrigger,
-} from "@/components/ui/context-menu";
-import { Progress } from "@/components/ui/progress";
-import { ApiError, api } from "@/lib/api";
-import { cn } from "@/lib/utils";
+import { useEffect, useRef, useState } from 'react'
+import { basicSetup } from 'codemirror'
+import { languages } from '@codemirror/language-data'
+import { LanguageDescription } from '@codemirror/language'
+import { Compartment, EditorState } from '@codemirror/state'
+import { EditorView, keymap } from '@codemirror/view'
+import { oneDark } from '@codemirror/theme-one-dark'
+import { ArrowLeft, Brain, ChevronRight, File, FilePlus, Folder, FolderPlus, GitBranch, GitCompare, type LucideIcon, PanelRightClose, RotateCw, ScrollText, Search, Trash2 } from 'lucide-react'
+import type { OficinaContext, OficinaContextDetail, OficinaDoc, OficinaEntry, OficinaFile, OficinaRepo } from '@studio/shared'
+import { FileBlock } from '@/components/diff-panel'
+import { Button } from '@/components/ui/button'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { Progress } from '@/components/ui/progress'
+import { ApiError, api } from '@/lib/api'
+import { cn } from '@/lib/utils'
 
-const DEFAULT_WIDTH = 380;
-const MIN_WIDTH = 280;
+const DEFAULT_WIDTH = 380
+const MIN_WIDTH = 280
 
-type View =
-  | { kind: "file"; path: string }
-  | { kind: "instrucoes" | "memorias" | "alteracoes" | "contexto" };
+type View = { kind: 'file'; path: string } | { kind: 'instrucoes' | 'memorias' | 'alteracoes' | 'contexto' | 'repos' }
 
 function usePoll<T>(url: string, every: number, deps: unknown[] = []) {
-  const [data, setData] = useState<T | null>(null);
+  const [data, setData] = useState<T | null>(null)
   useEffect(() => {
     const load = () =>
       api<T>(url)
         .then(setData)
-        .catch(() => {});
-    load();
-    const timer = setInterval(load, every);
-    return () => clearInterval(timer);
-  }, [url, ...deps]);
-  return data;
+        .catch(() => {})
+    load()
+    const timer = setInterval(load, every)
+    return () => clearInterval(timer)
+  }, [url, ...deps])
+  return data
 }
 
 // Painel lateral da Oficina, no jeito do app do Claude: ambiente, contexto e alterações em cima, arquivos embaixo.
-export function OficinaPanel({
-  terminalId,
-  place,
-  onClose,
-}: {
-  terminalId: string;
-  place: { name: string; path: string };
-  onClose: () => void;
-}) {
-  const base = `/terminais/${encodeURIComponent(terminalId)}`;
-  const [width, setWidth] = useState(DEFAULT_WIDTH);
-  const [stack, setStack] = useState<View[]>([]);
-  const [root, setRoot] = useState<string | null>(null);
-  const view = stack.at(-1);
-  const push = (v: View) => setStack((s) => [...s, v]);
-  const pop = () => setStack((s) => s.slice(0, -1));
-  const openFile = (path: string) => push({ kind: "file", path });
+export function OficinaPanel({ terminalId, place, onClose }: { terminalId: string; place: { name: string; path: string }; onClose: () => void }) {
+  const base = `/terminais/${encodeURIComponent(terminalId)}`
+  const [width, setWidth] = useState(DEFAULT_WIDTH)
+  const [stack, setStack] = useState<View[]>([])
+  const [root, setRoot] = useState<string | null>(null)
+  const view = stack.at(-1)
+  const push = (v: View) => setStack((s) => [...s, v])
+  const pop = () => setStack((s) => s.slice(0, -1))
+  const openFile = (path: string) => push({ kind: 'file', path })
 
-  const repos = usePoll<OficinaRepo[]>(`${base}/alteracoes`, 5000);
-  const ctx = usePoll<OficinaContext>(`${base}/contexto`, 10000);
+  const repos = usePoll<OficinaRepo[]>(`${base}/alteracoes`, 5000)
+  const ctx = usePoll<OficinaContext>(`${base}/contexto`, 10000)
   // Recarrega as contagens ao voltar de uma das listas (pode ter apagado uma memória).
-  const instructions = usePoll<OficinaDoc[]>(`${base}/instrucoes`, 60000, [
-    stack.length,
-  ]);
-  const memories = usePoll<OficinaDoc[]>(`${base}/memorias`, 60000, [
-    stack.length,
-  ]);
+  const instructions = usePoll<OficinaDoc[]>(`${base}/instrucoes`, 60000, [stack.length])
+  const memories = usePoll<OficinaDoc[]>(`${base}/memorias`, 60000, [stack.length])
 
   const drag = (e: React.PointerEvent) => {
-    e.preventDefault();
-    const startX = e.clientX;
-    const startW = width;
-    const move = (ev: PointerEvent) =>
-      setWidth(
-        Math.min(
-          window.innerWidth * 0.7,
-          Math.max(MIN_WIDTH, startW + startX - ev.clientX),
-        ),
-      );
+    e.preventDefault()
+    const startX = e.clientX
+    const startW = width
+    const move = (ev: PointerEvent) => setWidth(Math.min(window.innerWidth * 0.7, Math.max(MIN_WIDTH, startW + startX - ev.clientX)))
     const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      document.body.style.cursor = "";
-    };
-    document.body.style.cursor = "col-resize";
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-  };
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      document.body.style.cursor = ''
+    }
+    document.body.style.cursor = 'col-resize'
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
 
-  const shown = (p: string) =>
-    root && p.startsWith(root + "/")
-      ? p.slice(root.length + 1)
-      : p.replace(/^\/Users\/[^/]+/, "~");
-  const added =
-    repos?.reduce(
-      (n, r) => n + r.files.reduce((m, f) => m + f.additions, 0),
-      0,
-    ) ?? 0;
-  const removed =
-    repos?.reduce(
-      (n, r) => n + r.files.reduce((m, f) => m + f.deletions, 0),
-      0,
-    ) ?? 0;
-  const changed = repos?.reduce((n, r) => n + r.files.length, 0) ?? 0;
-  const used = ctx
-    ? Math.min(100, Math.round((ctx.used / ctx.window) * 100))
-    : null;
+  const shown = (p: string) => (root && p.startsWith(root + '/') ? p.slice(root.length + 1) : p.replace(/^\/Users\/[^/]+/, '~'))
+  const added = repos?.reduce((n, r) => n + r.files.reduce((m, f) => m + f.additions, 0), 0) ?? 0
+  const removed = repos?.reduce((n, r) => n + r.files.reduce((m, f) => m + f.deletions, 0), 0) ?? 0
+  const changed = repos?.reduce((n, r) => n + r.files.length, 0) ?? 0
+  const used = ctx ? Math.min(100, Math.round((ctx.used / ctx.window) * 100)) : null
 
   return (
-    <aside
-      style={{ width }}
-      className="relative max-w-[50%] min-w-0 shrink-0 overflow-hidden border-l bg-background"
-    >
+    <aside style={{ width }} className="relative max-w-[50%] min-w-0 shrink-0 overflow-hidden border-l bg-background">
       {/* Absoluto: a lista comprida não pode ditar a altura da página, senão a janela inteira rola. */}
       <div className="absolute inset-0 flex flex-col">
-        {view?.kind === "file" ? (
-          <Editor
-            base={base}
-            path={view.path}
-            label={shown(view.path)}
-            onBack={pop}
-          />
-        ) : view?.kind === "contexto" ? (
+        {view?.kind === 'file' ? (
+          <Editor base={base} path={view.path} label={shown(view.path)} onBack={pop} />
+        ) : view?.kind === 'contexto' ? (
           <ContextDetail base={base} shown={shown} onBack={pop} />
-        ) : view?.kind === "alteracoes" ? (
+        ) : view?.kind === 'alteracoes' ? (
           <SubView title="Alterações" onBack={pop}>
             <Changes repos={repos} />
           </SubView>
+        ) : view?.kind === 'repos' ? (
+          <SubView title="Repositórios" onBack={pop}>
+            <Repos repos={repos} onChanges={() => push({ kind: 'alteracoes' })} />
+          </SubView>
         ) : view ? (
-          <SubView
-            title={view.kind === "instrucoes" ? "Instruções" : "Memória"}
-            onBack={pop}
-          >
-            <Docs
-              base={base}
-              kind={view.kind}
-              onOpen={openFile}
-              shown={shown}
-            />
+          <SubView title={view.kind === 'instrucoes' ? 'Instruções' : 'Memória'} onBack={pop}>
+            <Docs base={base} kind={view.kind} onOpen={openFile} shown={shown} />
           </SubView>
         ) : (
-          <>
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
             <section className="flex shrink-0 flex-col px-2 pt-2.5 pb-2">
               <div className="flex h-7 items-center px-2 text-[12.5px] text-muted-foreground">
                 Ambiente
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="ml-auto size-7 p-0 text-muted-foreground"
-                  aria-label="Recolher o painel"
-                  title="Recolher o painel"
-                  onClick={onClose}
-                >
+                <Button size="sm" variant="ghost" className="ml-auto size-7 p-0 text-muted-foreground" aria-label="Recolher o painel" title="Recolher o painel" onClick={onClose}>
                   <PanelRightClose />
                 </Button>
               </div>
               <Item icon={Folder} label={place.name} hint={place.path} />
               {repos?.length === 1 ? (
-                <Item
-                  icon={GitBranch}
-                  label={repos[0].branch ?? "sem branch"}
-                  mono
-                />
+                <Item icon={GitBranch} label={repos[0].branch ?? 'sem branch'} mono />
               ) : (
-                repos?.map((r) => (
-                  <Item
-                    key={r.name}
-                    icon={GitBranch}
-                    label={r.name}
-                    hint={r.branch ?? "sem branch"}
-                  />
-                ))
+                !!repos?.length && <Item icon={GitBranch} label="Repositórios" count={repos.length} onClick={() => push({ kind: 'repos' })} />
               )}
-              <Item
-                icon={ScrollText}
-                label="Instruções"
-                count={instructions?.length}
-                onClick={() => push({ kind: "instrucoes" })}
-              />
-              <Item
-                icon={Brain}
-                label="Memória"
-                count={memories?.length}
-                onClick={() => push({ kind: "memorias" })}
-              />
+              <Item icon={ScrollText} label="Instruções" count={instructions?.length} onClick={() => push({ kind: 'instrucoes' })} />
+              <Item icon={Brain} label="Memória" count={memories?.length} onClick={() => push({ kind: 'memorias' })} />
             </section>
             <div className="mx-4 border-t" />
-            <button
-              type="button"
-              onClick={() => push({ kind: "contexto" })}
-              className="mx-2 my-1.5 flex h-8 shrink-0 items-center gap-1 rounded-md px-2 text-left text-[13px] hover:bg-muted"
-            >
+            <button type="button" onClick={() => push({ kind: 'contexto' })} className="mx-2 my-1.5 flex h-8 shrink-0 items-center gap-1 rounded-md px-2 text-left text-[13px] hover:bg-muted">
               Contexto
               <ChevronRight className="size-3.5 text-muted-foreground" />
               {used !== null && (
                 <span className="ml-auto flex items-center gap-2 text-[12.5px] text-muted-foreground tabular-nums">
                   {used}%
-                  <Progress
-                    value={used}
-                    className="h-1 w-10"
-                    indicatorClassName={cn(
-                      used >= 80 ? "bg-amber-500" : "bg-blue-500",
-                    )}
-                  />
+                  <Progress value={used} className="h-1 w-10" indicatorClassName={cn(used >= 80 ? 'bg-amber-500' : 'bg-blue-500')} />
                 </span>
               )}
             </button>
             <div className="mx-4 border-t" />
             <section className="flex shrink-0 flex-col px-2 py-2">
-              <div className="flex h-7 items-center px-2 text-[12.5px] text-muted-foreground">
-                Alterações
-              </div>
-              <button
-                type="button"
-                onClick={() => push({ kind: "alteracoes" })}
-                className="flex h-8 items-center gap-2.5 rounded-md px-2 text-left text-[13px] hover:bg-muted"
-              >
+              <div className="flex h-7 items-center px-2 text-[12.5px] text-muted-foreground">Alterações</div>
+              <button type="button" onClick={() => push({ kind: 'alteracoes' })} className="flex h-8 items-center gap-2.5 rounded-md px-2 text-left text-[13px] hover:bg-muted">
                 <GitCompare className="size-4 shrink-0 text-muted-foreground" />
                 {changed ? (
                   <>
-                    <span className="font-mono text-[12.5px] text-success">
-                      +{added.toLocaleString("pt-BR")}
-                    </span>
-                    <span className="-ml-1 font-mono text-[12.5px] text-red-600 dark:text-red-400">
-                      −{removed.toLocaleString("pt-BR")}
-                    </span>
+                    <span className="font-mono text-[12.5px] text-success">+{added.toLocaleString('pt-BR')}</span>
+                    <span className="-ml-1 font-mono text-[12.5px] text-red-600 dark:text-red-400">−{removed.toLocaleString('pt-BR')}</span>
                     <span className="ml-auto text-[12px] text-muted-foreground">
-                      {changed} {changed === 1 ? "arquivo" : "arquivos"}
+                      {changed} {changed === 1 ? 'arquivo' : 'arquivos'}
                     </span>
                   </>
                 ) : (
-                  <span className="text-muted-foreground">
-                    {repos ? "Sem mudanças" : "Carregando…"}
-                  </span>
+                  <span className="text-muted-foreground">{repos ? 'Sem mudanças' : 'Carregando…'}</span>
                 )}
               </button>
             </section>
             <div className="mx-4 border-t" />
             <Files base={base} onOpen={openFile} onRoot={setRoot} />
-          </>
+          </div>
         )}
       </div>
-      <div
-        onPointerDown={drag}
-        className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize hover:bg-foreground/10"
-      />
+      <div onPointerDown={drag} className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize hover:bg-foreground/10" />
     </aside>
-  );
+  )
 }
 
-function Item({
-  icon: Icon,
-  label,
-  hint,
-  count,
-  mono,
-  onClick,
-}: {
-  icon: LucideIcon;
-  label: string;
-  hint?: string;
-  count?: number;
-  mono?: boolean;
-  onClick?: () => void;
-}) {
+function Item({ icon: Icon, label, hint, count, mono, onClick }: { icon: LucideIcon; label: string; hint?: string; count?: number; mono?: boolean; onClick?: () => void }) {
   const body = (
     <>
       <Icon className="size-4 shrink-0 text-muted-foreground" />
-      <span
-        className={cn("shrink-0 truncate", mono && "font-mono text-[12.5px]")}
-      >
-        {label}
-      </span>
-      {hint && (
-        <span className="min-w-0 truncate font-mono text-[12px] text-muted-foreground">
-          {hint}
-        </span>
-      )}
+      <span className={cn('shrink-0 truncate', mono && 'font-mono text-[12.5px]')}>{label}</span>
+      {hint && <span className="min-w-0 truncate font-mono text-[12px] text-muted-foreground">{hint}</span>}
       {onClick && (
         <span className="ml-auto flex items-center gap-1 text-[12px] text-muted-foreground">
           {count !== undefined && count}
@@ -309,174 +161,155 @@ function Item({
         </span>
       )}
     </>
-  );
-  const cls =
-    "flex h-8 min-w-0 items-center gap-2.5 rounded-md px-2 text-left text-[13px]";
+  )
+  const cls = 'flex h-8 min-w-0 items-center gap-2.5 rounded-md px-2 text-left text-[13px]'
   return onClick ? (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(cls, "hover:bg-muted")}
-    >
+    <button type="button" onClick={onClick} className={cn(cls, 'hover:bg-muted')}>
       {body}
     </button>
   ) : (
     <div className={cls} title={hint}>
       {body}
     </div>
-  );
+  )
 }
 
-function SubView({
-  title,
-  onBack,
-  children,
-}: {
-  title: string;
-  onBack: () => void;
-  children: React.ReactNode;
-}) {
+function Repos({ repos, onChanges }: { repos: OficinaRepo[] | null; onChanges: () => void }) {
+  if (!repos) return <p className="p-3 text-[13px] text-muted-foreground">Carregando…</p>
+  return (
+    <div className="flex flex-col p-2">
+      {repos.map((r) => {
+        const added = r.files.reduce((n, f) => n + f.additions, 0)
+        const removed = r.files.reduce((n, f) => n + f.deletions, 0)
+        return (
+          <button key={r.name} type="button" disabled={!r.files.length} onClick={onChanges} className="flex h-8 min-w-0 items-center gap-2.5 rounded-md px-2 text-left text-[13px] enabled:hover:bg-muted">
+            <GitBranch className="size-4 shrink-0 text-muted-foreground" />
+            <span className="shrink-0 truncate">{r.name}</span>
+            <span className="min-w-0 truncate font-mono text-[12px] text-muted-foreground">{r.branch ?? 'sem branch'}</span>
+            {r.files.length > 0 && (
+              <span className="ml-auto flex shrink-0 gap-1.5 font-mono text-[12px]">
+                <span className="text-success">+{added.toLocaleString('pt-BR')}</span>
+                <span className="text-red-600 dark:text-red-400">−{removed.toLocaleString('pt-BR')}</span>
+              </span>
+            )}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function SubView({ title, onBack, children }: { title: string; onBack: () => void; children: React.ReactNode }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-11 shrink-0 items-center gap-1.5 border-b px-2">
-        <Button
-          size="sm"
-          variant="ghost"
-          className="size-7 shrink-0 p-0 text-muted-foreground"
-          aria-label="Voltar"
-          title="Voltar"
-          onClick={onBack}
-        >
+        <Button size="sm" variant="ghost" className="size-7 shrink-0 p-0 text-muted-foreground" aria-label="Voltar" title="Voltar" onClick={onBack}>
           <ArrowLeft />
         </Button>
         <span className="font-medium">{title}</span>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
     </div>
-  );
+  )
 }
 
-type Creating = { parent: string; dir: boolean };
+type Creating = { parent: string; dir: boolean }
 
-function Files({
-  base,
-  onOpen,
-  onRoot,
-}: {
-  base: string;
-  onOpen: (p: string) => void;
-  onRoot: (p: string) => void;
-}) {
-  const [dirs, setDirs] = useState<Record<string, OficinaEntry[]>>({});
-  const [open, setOpen] = useState<Set<string>>(new Set());
-  const [query, setQuery] = useState("");
-  const [found, setFound] = useState<string[] | null>(null);
-  const [rootPath, setRootPath] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [creating, setCreating] = useState<Creating | null>(null);
+function Files({ base, onOpen, onRoot }: { base: string; onOpen: (p: string) => void; onRoot: (p: string) => void }) {
+  const [dirs, setDirs] = useState<Record<string, OficinaEntry[]>>({})
+  const [open, setOpen] = useState<Set<string>>(new Set())
+  const [query, setQuery] = useState('')
+  const [found, setFound] = useState<string[] | null>(null)
+  const [rootPath, setRootPath] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [creating, setCreating] = useState<Creating | null>(null)
   // Onde foi o clique com o botão direito; null = área vazia, cria na raiz.
-  const target = useRef<OficinaEntry | null>(null);
+  const target = useRef<OficinaEntry | null>(null)
 
-  const keyOf = (dir: string) => (dir === rootPath ? "" : dir);
+  const keyOf = (dir: string) => (dir === rootPath ? '' : dir)
   const load = (dir?: string) =>
-    api<OficinaEntry[]>(
-      `${base}/arquivos${dir ? `?path=${encodeURIComponent(dir)}` : ""}`,
-    )
+    api<OficinaEntry[]>(`${base}/arquivos${dir ? `?path=${encodeURIComponent(dir)}` : ''}`)
       .then((entries) => {
-        setDirs((d) => ({ ...d, [dir ?? ""]: entries }));
+        setDirs((d) => ({ ...d, [dir ?? '']: entries }))
         if (!dir && entries[0]) {
-          const r = entries[0].path.slice(0, entries[0].path.lastIndexOf("/"));
-          setRootPath(r);
-          onRoot(r);
+          const r = entries[0].path.slice(0, entries[0].path.lastIndexOf('/'))
+          setRootPath(r)
+          onRoot(r)
         }
       })
-      .catch((e: Error) => setError(e.message));
+      .catch((e: Error) => setError(e.message))
   const reload = () => {
-    load();
-    for (const d of open) load(d);
-  };
+    load()
+    for (const d of open) load(d)
+  }
   useEffect(() => {
-    load();
-  }, [base]);
+    load()
+  }, [base])
 
   useEffect(() => {
-    if (!query.trim()) return setFound(null);
+    if (!query.trim()) return setFound(null)
     const timer = setTimeout(
       () =>
         api<string[]>(`${base}/arquivos/busca?q=${encodeURIComponent(query)}`)
           .then(setFound)
           .catch(() => setFound([])),
       200,
-    );
-    return () => clearTimeout(timer);
-  }, [query, base]);
+    )
+    return () => clearTimeout(timer)
+  }, [query, base])
 
   const toggle = (dir: string) => {
-    const next = new Set(open);
-    if (next.has(dir)) next.delete(dir);
+    const next = new Set(open)
+    if (next.has(dir)) next.delete(dir)
     else {
-      next.add(dir);
-      load(dir);
+      next.add(dir)
+      load(dir)
     }
-    setOpen(next);
-  };
+    setOpen(next)
+  }
 
   const startCreate = (dir: boolean) => {
-    const e = target.current;
-    const parent = !e
-      ? rootPath
-      : e.dir
-        ? e.path
-        : e.path.slice(0, e.path.lastIndexOf("/"));
+    const e = target.current
+    const parent = !e ? rootPath : e.dir ? e.path : e.path.slice(0, e.path.lastIndexOf('/'))
     if (parent !== rootPath && !open.has(parent)) {
-      setOpen(new Set(open).add(parent));
-      load(parent);
+      setOpen(new Set(open).add(parent))
+      load(parent)
     }
-    setQuery("");
-    setError(null);
-    setCreating({ parent, dir });
-  };
+    setQuery('')
+    setError(null)
+    setCreating({ parent, dir })
+  }
   const create = (name: string) => {
-    const c = creating;
-    setCreating(null);
-    if (!c || !name.trim()) return;
-    const p = `${c.parent}/${name.trim()}`;
-    api(`${base}/arquivos`, { method: "POST", body: { path: p, dir: c.dir } })
+    const c = creating
+    setCreating(null)
+    if (!c || !name.trim()) return
+    const p = `${c.parent}/${name.trim()}`
+    api(`${base}/arquivos`, { method: 'POST', body: { path: p, dir: c.dir } })
       .then(() => {
-        load(keyOf(c.parent) || undefined);
-        if (!c.dir) onOpen(p);
+        load(keyOf(c.parent) || undefined)
+        if (!c.dir) onOpen(p)
       })
-      .catch((e: Error) => setError(e.message));
-  };
+      .catch((e: Error) => setError(e.message))
+  }
 
   const newRow = (depth: number) =>
     creating && (
-      <div
-        style={{ paddingLeft: 8 + depth * 14 + 20 }}
-        className="flex h-7 items-center gap-1.5 pr-2"
-      >
-        {creating.dir ? (
-          <Folder className="size-3.5 shrink-0 opacity-70" />
-        ) : (
-          <File className="size-3.5 shrink-0 opacity-70" />
-        )}
+      <div style={{ paddingLeft: 8 + depth * 14 + 20 }} className="flex h-7 items-center gap-1.5 pr-2">
+        {creating.dir ? <Folder className="size-3.5 shrink-0 opacity-70" /> : <File className="size-3.5 shrink-0 opacity-70" />}
         <input
           autoFocus
-          placeholder={creating.dir ? "nome da pasta" : "nome do arquivo"}
+          placeholder={creating.dir ? 'nome da pasta' : 'nome do arquivo'}
           className="h-6 min-w-0 flex-1 rounded border border-line-strong bg-transparent px-1.5 text-[13px] outline-none"
           onKeyDown={(ev) => {
-            if (ev.key === "Enter") create(ev.currentTarget.value);
-            if (ev.key === "Escape") setCreating(null);
+            if (ev.key === 'Enter') create(ev.currentTarget.value)
+            if (ev.key === 'Escape') setCreating(null)
           }}
           onBlur={(ev) => create(ev.currentTarget.value)}
         />
       </div>
-    );
+    )
 
-  const rows = (
-    entries: OficinaEntry[] | undefined,
-    depth: number,
-  ): React.ReactNode =>
+  const rows = (entries: OficinaEntry[] | undefined, depth: number): React.ReactNode =>
     entries?.map((e) => (
       <div key={e.path}>
         <button
@@ -484,33 +317,13 @@ function Files({
           onClick={() => (e.dir ? toggle(e.path) : onOpen(e.path))}
           onContextMenu={() => (target.current = e)}
           style={{ paddingLeft: 8 + depth * 14 }}
-          className={cn(
-            "flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md pr-2 text-left text-[13px] hover:bg-muted data-[state=open]:bg-muted",
-            e.ignored && "text-muted-foreground/60",
-          )}
+          className={cn('flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md pr-2 text-left text-[13px] hover:bg-muted data-[state=open]:bg-muted', e.ignored && 'text-muted-foreground/60')}
         >
-          {e.dir ? (
-            <ChevronRight
-              className={cn(
-                "size-3.5 shrink-0 text-muted-foreground transition-transform",
-                open.has(e.path) && "rotate-90",
-              )}
-            />
-          ) : (
-            <span className="w-3.5 shrink-0" />
-          )}
-          {e.dir ? (
-            <Folder className="size-3.5 shrink-0 opacity-70" />
-          ) : (
-            <File className="size-3.5 shrink-0 opacity-70" />
-          )}
-          <span className="truncate">{e.name}</span>
-          {e.changed && (
-            <span
-              className="ml-auto size-1.5 shrink-0 rounded-full bg-amber-500"
-              title="Com mudança no git"
-            />
-          )}
+          {e.dir ? <ChevronRight className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', open.has(e.path) && 'rotate-90')} /> : <span className="w-3.5 shrink-0" />}
+          {e.dir ? <Folder className="size-3.5 shrink-0 opacity-70" /> : <File className="size-3.5 shrink-0 opacity-70" />}
+          <span className="shrink-0 truncate">{e.name}</span>
+          {e.branch && <span className="min-w-0 truncate font-mono text-[11.5px] text-muted-foreground">{e.branch}</span>}
+          {e.changed && <span className="ml-auto size-1.5 shrink-0 rounded-full bg-amber-500" title="Com mudança no git" />}
         </button>
         {e.dir && open.has(e.path) && (
           <>
@@ -519,82 +332,46 @@ function Files({
           </>
         )}
       </div>
-    ));
+    ))
 
-  const iconButton = "size-7 shrink-0 p-0 text-muted-foreground";
+  const iconButton = 'size-7 shrink-0 p-0 text-muted-foreground'
   return (
-    <section className="flex min-h-0 flex-1 flex-col gap-1.5 px-2 pt-2">
+    <section className="flex min-h-72 flex-1 flex-col gap-1.5 px-2 pt-2">
       <div className="flex h-7 shrink-0 items-center gap-0.5 pl-2 text-[12.5px] text-muted-foreground">
         <span className="mr-auto">Arquivos</span>
-        <Button
-          size="sm"
-          variant="ghost"
-          className={iconButton}
-          aria-label="Novo arquivo"
-          title="Novo arquivo"
-          onClick={() => ((target.current = null), startCreate(false))}
-        >
+        <Button size="sm" variant="ghost" className={iconButton} aria-label="Novo arquivo" title="Novo arquivo" onClick={() => ((target.current = null), startCreate(false))}>
           <FilePlus />
         </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          className={iconButton}
-          aria-label="Nova pasta"
-          title="Nova pasta"
-          onClick={() => ((target.current = null), startCreate(true))}
-        >
+        <Button size="sm" variant="ghost" className={iconButton} aria-label="Nova pasta" title="Nova pasta" onClick={() => ((target.current = null), startCreate(true))}>
           <FolderPlus />
         </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          className={iconButton}
-          aria-label="Atualizar"
-          title="Atualizar"
-          onClick={reload}
-        >
+        <Button size="sm" variant="ghost" className={iconButton} aria-label="Atualizar" title="Atualizar" onClick={reload}>
           <RotateCw />
         </Button>
       </div>
       <label className="mx-1 flex h-8 shrink-0 items-center gap-2 rounded-lg border px-2.5 text-[13px] focus-within:border-line-strong">
         <Search className="size-3.5 shrink-0 text-muted-foreground" />
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Filtrar arquivos"
-          className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
-        />
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Filtrar arquivos" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground" />
       </label>
       {error && <p className="px-2 text-[12px] text-destructive">{error}</p>}
-      <div className="-mx-2 min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+      <div className="-mx-2 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2 pb-2">
         {found ? (
           found.length ? (
             found.map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => onOpen(p)}
-                className="flex h-7 min-w-0 items-center gap-1.5 rounded-md px-2 text-left text-[13px] hover:bg-muted"
-              >
+              <button key={p} type="button" onClick={() => onOpen(p)} className="flex h-7 min-w-0 items-center gap-1.5 rounded-md px-2 text-left text-[13px] hover:bg-muted">
                 <File className="size-3.5 shrink-0 opacity-70" />
                 <span className="truncate">{p.slice(rootPath.length + 1)}</span>
               </button>
             ))
           ) : (
-            <p className="px-2 py-1 text-[13px] text-muted-foreground">
-              Nenhum arquivo.
-            </p>
+            <p className="px-2 py-1 text-[13px] text-muted-foreground">Nenhum arquivo.</p>
           )
         ) : (
           <ContextMenu>
-            <ContextMenuTrigger
-              asChild
-              onContextMenuCapture={() => (target.current = null)}
-            >
+            <ContextMenuTrigger asChild onContextMenuCapture={() => (target.current = null)}>
               <div className="flex min-h-full flex-col">
                 {creating?.parent === rootPath && newRow(0)}
-                {rows(dirs[""], 0)}
+                {rows(dirs[''], 0)}
               </div>
             </ContextMenuTrigger>
             <ContextMenuContent onCloseAutoFocus={(e) => e.preventDefault()}>
@@ -611,18 +388,12 @@ function Files({
         )}
       </div>
     </section>
-  );
+  )
 }
 
 function Changes({ repos }: { repos: OficinaRepo[] | null }) {
-  if (!repos)
-    return <p className="p-3 text-[13px] text-muted-foreground">Carregando…</p>;
-  if (!repos.length)
-    return (
-      <p className="p-3 text-[13px] text-muted-foreground">
-        Nenhum repositório git nesta pasta.
-      </p>
-    );
+  if (!repos) return <p className="p-3 text-[13px] text-muted-foreground">Carregando…</p>
+  if (!repos.length) return <p className="p-3 text-[13px] text-muted-foreground">Nenhum repositório git nesta pasta.</p>
   return (
     <div className="flex flex-col gap-4 p-2.5">
       {repos.map((r) => (
@@ -630,14 +401,8 @@ function Changes({ repos }: { repos: OficinaRepo[] | null }) {
           <div className="flex items-center gap-1.5 px-1 text-[13px]">
             <span className="font-medium">{r.name}</span>
             <GitBranch className="size-3.5 text-muted-foreground" />
-            <span className="truncate font-mono text-[12px] text-muted-foreground">
-              {r.branch ?? "sem branch"}
-            </span>
-            <span className="ml-auto shrink-0 text-[12px] text-muted-foreground">
-              {r.files.length
-                ? `${r.files.length} ${r.files.length === 1 ? "arquivo" : "arquivos"}`
-                : "sem mudanças"}
-            </span>
+            <span className="truncate font-mono text-[12px] text-muted-foreground">{r.branch ?? 'sem branch'}</span>
+            <span className="ml-auto shrink-0 text-[12px] text-muted-foreground">{r.files.length ? `${r.files.length} ${r.files.length === 1 ? 'arquivo' : 'arquivos'}` : 'sem mudanças'}</span>
           </div>
           {r.files.map((f) => (
             <FileBlock key={f.path} file={f} defaultOpen={false} wrap />
@@ -645,187 +410,140 @@ function Changes({ repos }: { repos: OficinaRepo[] | null }) {
         </section>
       ))}
     </div>
-  );
+  )
 }
 
-function Docs({
-  base,
-  kind,
-  onOpen,
-  shown,
-}: {
-  base: string;
-  kind: "instrucoes" | "memorias";
-  onOpen: (p: string) => void;
-  shown: (p: string) => string;
-}) {
-  const [docs, setDocs] = useState<OficinaDoc[] | null>(null);
-  const [confirm, setConfirm] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+function Docs({ base, kind, onOpen, shown }: { base: string; kind: 'instrucoes' | 'memorias'; onOpen: (p: string) => void; shown: (p: string) => string }) {
+  const [docs, setDocs] = useState<OficinaDoc[] | null>(null)
+  const [confirm, setConfirm] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
   const load = () =>
     api<OficinaDoc[]>(`${base}/${kind}`)
       .then(setDocs)
-      .catch((e: Error) => setError(e.message));
+      .catch((e: Error) => setError(e.message))
   useEffect(() => {
-    load();
-  }, [base, kind]);
+    load()
+  }, [base, kind])
 
   const remove = (p: string) => {
-    if (confirm !== p) return setConfirm(p);
-    setConfirm(null);
-    api(`${base}/memorias?path=${encodeURIComponent(p)}`, { method: "DELETE" })
+    if (confirm !== p) return setConfirm(p)
+    setConfirm(null)
+    api(`${base}/memorias?path=${encodeURIComponent(p)}`, { method: 'DELETE' })
       .then(load)
-      .catch((e: Error) => setError(e.message));
-  };
+      .catch((e: Error) => setError(e.message))
+  }
 
-  if (error) return <p className="p-3 text-[13px] text-destructive">{error}</p>;
-  if (!docs)
-    return <p className="p-3 text-[13px] text-muted-foreground">Carregando…</p>;
-  if (!docs.length)
-    return (
-      <p className="p-3 text-[13px] text-muted-foreground">
-        {kind === "memorias"
-          ? "O Claude ainda não guardou memória neste projeto."
-          : "Nenhum CLAUDE.md encontrado."}
-      </p>
-    );
+  if (error) return <p className="p-3 text-[13px] text-destructive">{error}</p>
+  if (!docs) return <p className="p-3 text-[13px] text-muted-foreground">Carregando…</p>
+  if (!docs.length) return <p className="p-3 text-[13px] text-muted-foreground">{kind === 'memorias' ? 'O Claude ainda não guardou memória neste projeto.' : 'Nenhum CLAUDE.md encontrado.'}</p>
   return (
     <div className="flex flex-col gap-0.5 p-2.5">
       {docs.map((d) => (
-        <div
-          key={d.path}
-          className="group flex items-start gap-1 rounded-lg hover:bg-muted"
-        >
-          <button
-            type="button"
-            onClick={() => onOpen(d.path)}
-            className="flex min-w-0 flex-1 flex-col px-2.5 py-2 text-left"
-          >
+        <div key={d.path} className="group flex items-start gap-1 rounded-lg hover:bg-muted">
+          <button type="button" onClick={() => onOpen(d.path)} className="flex min-w-0 flex-1 flex-col px-2.5 py-2 text-left">
             <span className="truncate text-[13px] font-medium">{d.label}</span>
-            <span className="truncate text-[12px] text-muted-foreground">
-              {d.description ?? shown(d.path)}
-            </span>
+            <span className="truncate text-[12px] text-muted-foreground">{d.description ?? shown(d.path)}</span>
           </button>
-          {kind === "memorias" && d.label !== "Índice" && (
+          {kind === 'memorias' && d.label !== 'Índice' && (
             <Button
               size="sm"
               variant="ghost"
-              className={cn(
-                "mt-1.5 mr-1 h-7 shrink-0 px-2 text-muted-foreground opacity-0 group-hover:opacity-100",
-                confirm === d.path && "text-destructive opacity-100",
-              )}
+              className={cn('mt-1.5 mr-1 h-7 shrink-0 px-2 text-muted-foreground opacity-0 group-hover:opacity-100', confirm === d.path && 'text-destructive opacity-100')}
               aria-label="Apagar memória"
               onClick={() => remove(d.path)}
               onMouseLeave={() => confirm === d.path && setConfirm(null)}
             >
               <Trash2 />
-              {confirm === d.path && "Apagar?"}
+              {confirm === d.path && 'Apagar?'}
             </Button>
           )}
         </div>
       ))}
     </div>
-  );
+  )
 }
 
-function Editor({
-  base,
-  path,
-  label,
-  onBack,
-}: {
-  base: string;
-  path: string;
-  label: string;
-  onBack: () => void;
-}) {
-  const box = useRef<HTMLDivElement>(null);
-  const view = useRef<EditorView | null>(null);
-  const [file, setFile] = useState<OficinaFile | null>(null);
+function Editor({ base, path, label, onBack }: { base: string; path: string; label: string; onBack: () => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  const view = useRef<EditorView | null>(null)
+  const [file, setFile] = useState<OficinaFile | null>(null)
   // O que está no disco e em que versão; o editor está "sujo" quando difere disso.
-  const disk = useRef({ content: "", mtime: 0 });
-  const [dirty, setDirty] = useState(false);
-  const [conflict, setConflict] = useState<"changed" | "deleted" | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [leaving, setLeaving] = useState(false);
+  const disk = useRef({ content: '', mtime: 0 })
+  const [dirty, setDirty] = useState(false)
+  const [conflict, setConflict] = useState<'changed' | 'deleted' | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [leaving, setLeaving] = useState(false)
 
-  const fetchFile = () =>
-    api<OficinaFile>(`${base}/arquivo?path=${encodeURIComponent(path)}`);
+  const fetchFile = () => api<OficinaFile>(`${base}/arquivo?path=${encodeURIComponent(path)}`)
   useEffect(() => {
     fetchFile()
       .then((f) => {
-        disk.current = { content: f.content ?? "", mtime: f.mtime };
-        setFile(f);
+        disk.current = { content: f.content ?? '', mtime: f.mtime }
+        setFile(f)
       })
-      .catch((e: Error) => setError(e.message));
-  }, [base, path]);
+      .catch((e: Error) => setError(e.message))
+  }, [base, path])
 
-  const current = () =>
-    view.current?.state.doc.toString() ?? disk.current.content;
+  const current = () => view.current?.state.doc.toString() ?? disk.current.content
   // Troca o texto pelo do disco mantendo o cursor onde dá.
   const apply = (f: OficinaFile) => {
-    disk.current = { content: f.content ?? "", mtime: f.mtime };
-    const v = view.current;
+    disk.current = { content: f.content ?? '', mtime: f.mtime }
+    const v = view.current
     if (v && f.content != null && f.content !== v.state.doc.toString()) {
-      const head = Math.min(v.state.selection.main.head, f.content.length);
+      const head = Math.min(v.state.selection.main.head, f.content.length)
       v.dispatch({
         changes: { from: 0, to: v.state.doc.length, insert: f.content },
         selection: { anchor: head },
-      });
+      })
     }
-    setDirty(false);
-    setConflict(null);
-  };
+    setDirty(false)
+    setConflict(null)
+  }
 
   // O Claude pode mexer no arquivo pelo terminal: sem edição pendente recarrega sozinho; com edição, avisa.
   useEffect(() => {
-    if (file?.content == null) return;
+    if (file?.content == null) return
     const timer = setInterval(() => {
-      api<{ mtime: number | null }>(
-        `${base}/arquivo/versao?path=${encodeURIComponent(path)}`,
-      )
+      api<{ mtime: number | null }>(`${base}/arquivo/versao?path=${encodeURIComponent(path)}`)
         .then(({ mtime }) => {
-          if (mtime === null) return setConflict("deleted");
-          if (mtime === disk.current.mtime)
-            return setConflict((c) => (c === "deleted" ? null : c));
-          if (current() !== disk.current.content) return setConflict("changed");
-          return fetchFile().then(apply);
+          if (mtime === null) return setConflict('deleted')
+          if (mtime === disk.current.mtime) return setConflict((c) => (c === 'deleted' ? null : c))
+          if (current() !== disk.current.content) return setConflict('changed')
+          return fetchFile().then(apply)
         })
-        .catch(() => {});
-    }, 2000);
-    return () => clearInterval(timer);
-  }, [file, base, path]);
+        .catch(() => {})
+    }, 2000)
+    return () => clearInterval(timer)
+  }, [file, base, path])
 
   const save = (force = false) => {
-    if (!view.current) return;
-    const content = current();
-    setBusy(true);
-    setError(null);
+    if (!view.current) return
+    const content = current()
+    setBusy(true)
+    setError(null)
     api<{ mtime: number }>(`${base}/arquivo`, {
-      method: "PUT",
+      method: 'PUT',
       body: {
         path,
         content,
-        ...(!force && conflict !== "deleted" && { mtime: disk.current.mtime }),
+        ...(!force && conflict !== 'deleted' && { mtime: disk.current.mtime }),
       },
     })
       .then(({ mtime }) => {
-        disk.current = { content, mtime };
-        setDirty(false);
-        setConflict(null);
+        disk.current = { content, mtime }
+        setDirty(false)
+        setConflict(null)
       })
-      .catch((e: ApiError) =>
-        e.status === 409 ? setConflict("changed") : setError(e.message),
-      )
-      .finally(() => setBusy(false));
-  };
-  const saveRef = useRef(save);
-  saveRef.current = save;
+      .catch((e: ApiError) => (e.status === 409 ? setConflict('changed') : setError(e.message)))
+      .finally(() => setBusy(false))
+  }
+  const saveRef = useRef(save)
+  saveRef.current = save
 
   useEffect(() => {
-    if (file?.content == null || !box.current) return;
-    const language = new Compartment();
+    if (file?.content == null || !box.current) return
+    const language = new Compartment()
     const v = new EditorView({
       parent: box.current,
       state: EditorState.create({
@@ -833,7 +551,7 @@ function Editor({
         extensions: [
           keymap.of([
             {
-              key: "Mod-s",
+              key: 'Mod-s',
               preventDefault: true,
               run: () => (saveRef.current(), true),
             },
@@ -841,84 +559,57 @@ function Editor({
           basicSetup,
           EditorView.lineWrapping,
           language.of([]),
-          ...(document.documentElement.classList.contains("dark")
-            ? [oneDark]
-            : []),
+          ...(document.documentElement.classList.contains('dark') ? [oneDark] : []),
           EditorView.theme({
-            "&": {
-              height: "100%",
-              fontSize: "12.5px",
-              backgroundColor: "transparent",
+            '&': {
+              height: '100%',
+              fontSize: '12.5px',
+              backgroundColor: 'transparent',
             },
-            ".cm-scroller": {
+            '.cm-scroller': {
               fontFamily: "'Geist Mono', ui-monospace, monospace",
-              lineHeight: "1.6",
+              lineHeight: '1.6',
             },
-            ".cm-gutters": { backgroundColor: "transparent", border: "none" },
-            "&.cm-focused": { outline: "none" },
+            '.cm-gutters': { backgroundColor: 'transparent', border: 'none' },
+            '&.cm-focused': { outline: 'none' },
           }),
-          EditorView.updateListener.of(
-            (u) =>
-              u.docChanged &&
-              setDirty(u.state.doc.toString() !== disk.current.content),
-          ),
+          EditorView.updateListener.of((u) => u.docChanged && setDirty(u.state.doc.toString() !== disk.current.content)),
         ],
       }),
-    });
-    view.current = v;
-    LanguageDescription.matchFilename(languages, path.split("/").pop() ?? "")
+    })
+    view.current = v
+    LanguageDescription.matchFilename(languages, path.split('/').pop() ?? '')
       ?.load()
       .then((support) => v.dispatch({ effects: language.reconfigure(support) }))
-      .catch(() => {});
+      .catch(() => {})
     return () => {
-      v.destroy();
-      view.current = null;
-    };
-  }, [file]);
+      v.destroy()
+      view.current = null
+    }
+  }, [file])
 
   const back = () => {
-    if (dirty && !leaving) return setLeaving(true);
-    onBack();
-  };
+    if (dirty && !leaving) return setLeaving(true)
+    onBack()
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-11 shrink-0 items-center gap-1.5 border-b px-2">
-        <Button
-          size="sm"
-          variant="ghost"
-          className="size-7 shrink-0 p-0 text-muted-foreground"
-          aria-label="Voltar"
-          title="Voltar"
-          onClick={back}
-        >
+        <Button size="sm" variant="ghost" className="size-7 shrink-0 p-0 text-muted-foreground" aria-label="Voltar" title="Voltar" onClick={back}>
           <ArrowLeft />
         </Button>
         <span className="min-w-0 truncate font-mono text-[12.5px]" title={path}>
           {label}
         </span>
-        {dirty && (
-          <span
-            className="size-1.5 shrink-0 rounded-full bg-foreground/60"
-            title="Não salvo"
-          />
-        )}
-        <Button
-          size="sm"
-          className="ml-auto shrink-0"
-          disabled={
-            !dirty || busy || file?.content == null || conflict === "changed"
-          }
-          onClick={() => save()}
-        >
+        {dirty && <span className="size-1.5 shrink-0 rounded-full bg-foreground/60" title="Não salvo" />}
+        <Button size="sm" className="ml-auto shrink-0" disabled={!dirty || busy || file?.content == null || conflict === 'changed'} onClick={() => save()}>
           Salvar
         </Button>
       </div>
-      {conflict === "changed" && (
+      {conflict === 'changed' && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b bg-amber-500/10 px-3 py-1.5 text-[12px]">
-          <span className="text-amber-800 dark:text-amber-300">
-            O arquivo mudou no disco enquanto você editava.
-          </span>
+          <span className="text-amber-800 dark:text-amber-300">O arquivo mudou no disco enquanto você editava.</span>
           <button
             type="button"
             className="ml-auto hover:underline"
@@ -930,292 +621,175 @@ function Editor({
           >
             Recarregar
           </button>
-          <button
-            type="button"
-            className="text-destructive hover:underline"
-            onClick={() => save(true)}
-          >
+          <button type="button" className="text-destructive hover:underline" onClick={() => save(true)}>
             Manter o meu
           </button>
         </div>
       )}
-      {conflict === "deleted" && (
-        <div className="border-b bg-amber-500/10 px-3 py-1.5 text-[12px] text-amber-800 dark:text-amber-300">
-          O arquivo foi apagado. Salvar cria de novo.
-        </div>
-      )}
+      {conflict === 'deleted' && <div className="border-b bg-amber-500/10 px-3 py-1.5 text-[12px] text-amber-800 dark:text-amber-300">O arquivo foi apagado. Salvar cria de novo.</div>}
       {leaving && (
         <div className="flex items-center gap-2 border-b bg-muted/50 px-3 py-1.5 text-[12px]">
           Há mudanças não salvas.
-          <button
-            type="button"
-            className="ml-auto text-destructive hover:underline"
-            onClick={onBack}
-          >
+          <button type="button" className="ml-auto text-destructive hover:underline" onClick={onBack}>
             Descartar
           </button>
-          <button
-            type="button"
-            className="hover:underline"
-            onClick={() => setLeaving(false)}
-          >
+          <button type="button" className="hover:underline" onClick={() => setLeaving(false)}>
             Continuar editando
           </button>
         </div>
       )}
-      {error && (
-        <p className="border-b px-3 py-1.5 text-[12px] text-destructive">
-          {error}
-        </p>
-      )}
+      {error && <p className="border-b px-3 py-1.5 text-[12px] text-destructive">{error}</p>}
       {file && file.content == null ? (
-        <p className="p-3 text-[13px] text-muted-foreground">
-          {file.reason === "binary"
-            ? "Arquivo binário, não dá para editar aqui."
-            : "Arquivo grande demais para abrir aqui (mais de 2 MB)."}
-        </p>
+        <p className="p-3 text-[13px] text-muted-foreground">{file.reason === 'binary' ? 'Arquivo binário, não dá para editar aqui.' : 'Arquivo grande demais para abrir aqui (mais de 2 MB).'}</p>
       ) : (
         <div ref={box} className="min-h-0 flex-1 overflow-hidden" />
       )}
     </div>
-  );
+  )
 }
 
-const tokens = (n: number) =>
-  (n >= 1_000_000
-    ? `${+(n / 1_000_000).toFixed(1)} mi`
-    : n >= 1000
-      ? `${+(n / 1000).toFixed(1)} mil`
-      : String(n)
-  ).replace(".", ",");
-const pct = (n: number, of: number) =>
-  `${((n / of) * 100).toFixed(1).replace(".", ",")}%`;
+const tokens = (n: number) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(1)} mi` : n >= 1000 ? `${+(n / 1000).toFixed(1)} mil` : String(n)).replace('.', ',')
+const pct = (n: number, of: number) => `${((n / of) * 100).toFixed(1).replace('.', ',')}%`
 
 const CATEGORY: Record<string, { label: string; color: string }> = {
-  Messages: { label: "Mensagens", color: "bg-blue-500" },
-  "MCP tools": { label: "Ferramentas MCP", color: "bg-orange-500" },
-  "System tools": { label: "Ferramentas do sistema", color: "bg-emerald-500" },
-  "System prompt": { label: "Prompt do sistema", color: "bg-amber-500" },
-  Skills: { label: "Skills", color: "bg-violet-500" },
-  "Memory files": { label: "Arquivos de memória", color: "bg-pink-500" },
-  "MCP server instructions": {
-    label: "Instruções dos MCP",
-    color: "bg-cyan-500",
+  Messages: { label: 'Mensagens', color: 'bg-blue-500' },
+  'MCP tools': { label: 'Ferramentas MCP', color: 'bg-orange-500' },
+  'System tools': { label: 'Ferramentas do sistema', color: 'bg-emerald-500' },
+  'System prompt': { label: 'Prompt do sistema', color: 'bg-amber-500' },
+  Skills: { label: 'Skills', color: 'bg-violet-500' },
+  'Memory files': { label: 'Arquivos de memória', color: 'bg-pink-500' },
+  'MCP server instructions': {
+    label: 'Instruções dos MCP',
+    color: 'bg-cyan-500',
   },
-  "Custom agents": { label: "Agentes", color: "bg-lime-500" },
-  "Autocompact buffer": {
-    label: "Reserva do auto-compact",
-    color: "bg-neutral-400",
+  'Custom agents': { label: 'Agentes', color: 'bg-lime-500' },
+  'Autocompact buffer': {
+    label: 'Reserva do auto-compact',
+    color: 'bg-neutral-400',
   },
-  "Free space": { label: "Livre", color: "bg-muted border" },
-};
+  'Free space': { label: 'Livre', color: 'bg-muted border' },
+}
 const SECTION: Record<string, string> = {
-  "MCP Tools": "Ferramentas MCP",
-  "Memory Files": "Arquivos de memória",
-  "Custom Agents": "Agentes",
-  Skills: "Skills",
-};
+  'MCP Tools': 'Ferramentas MCP',
+  'Memory Files': 'Arquivos de memória',
+  'Custom Agents': 'Agentes',
+  Skills: 'Skills',
+}
 const categoryOf = (name: string) => {
-  const deferred = name.includes("(deferred)");
-  const c = CATEGORY[name.replace(" (deferred)", "")] ?? {
+  const deferred = name.includes('(deferred)')
+  const c = CATEGORY[name.replace(' (deferred)', '')] ?? {
     label: name,
-    color: "bg-neutral-300",
-  };
+    color: 'bg-neutral-300',
+  }
   return deferred
     ? {
         label: `${c.label} (sob demanda)`,
-        color: "bg-neutral-300 dark:bg-neutral-600",
+        color: 'bg-neutral-300 dark:bg-neutral-600',
       }
-    : c;
-};
+    : c
+}
 
 // Igual ao painel de contexto do app do Claude: barra por categoria e as listas que dá para abrir.
-function ContextDetail({
-  base,
-  shown,
-  onBack,
-}: {
-  base: string;
-  shown: (p: string) => string;
-  onBack: () => void;
-}) {
-  const [data, setData] = useState<OficinaContextDetail | null>(null);
-  const [busy, setBusy] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<Set<string>>(new Set());
+function ContextDetail({ base, shown, onBack }: { base: string; shown: (p: string) => string; onBack: () => void }) {
+  const [data, setData] = useState<OficinaContextDetail | null>(null)
+  const [busy, setBusy] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [open, setOpen] = useState<Set<string>>(new Set())
   const load = () => {
-    setBusy(true);
-    setError(null);
+    setBusy(true)
+    setError(null)
     api<OficinaContextDetail>(`${base}/contexto/detalhes`)
       .then(setData)
       .catch((e: Error) => setError(e.message))
-      .finally(() => setBusy(false));
-  };
-  useEffect(load, [base]);
+      .finally(() => setBusy(false))
+  }
+  useEffect(load, [base])
 
-  const used =
-    data?.categories
-      .filter(
-        (c) =>
-          !c.deferred &&
-          c.name !== "Free space" &&
-          c.name !== "Autocompact buffer",
-      )
-      .sort((a, b) => b.tokens - a.tokens) ?? [];
-  const reserved =
-    data?.categories.filter(
-      (c) => c.name === "Autocompact buffer" || c.name === "Free space",
-    ) ?? [];
-  const deferred = data?.categories.filter((c) => c.deferred) ?? [];
+  const used = data?.categories.filter((c) => !c.deferred && c.name !== 'Free space' && c.name !== 'Autocompact buffer').sort((a, b) => b.tokens - a.tokens) ?? []
+  const reserved = data?.categories.filter((c) => c.name === 'Autocompact buffer' || c.name === 'Free space') ?? []
+  const deferred = data?.categories.filter((c) => c.deferred) ?? []
   const row = (c: { name: string; tokens: number; deferred: boolean }) => {
-    const cat = categoryOf(c.name);
+    const cat = categoryOf(c.name)
     return (
       <div key={c.name} className="flex items-center gap-2.5 py-1 text-[13px]">
-        <span className={cn("size-2.5 shrink-0 rounded-[3px]", cat.color)} />
+        <span className={cn('size-2.5 shrink-0 rounded-[3px]', cat.color)} />
         <span className="min-w-0 flex-1 truncate">{cat.label}</span>
-        <span className="shrink-0 text-muted-foreground tabular-nums">
-          {tokens(c.tokens)}
-        </span>
-        <span className="w-12 shrink-0 text-right text-muted-foreground tabular-nums">
-          {c.deferred ? "—" : pct(c.tokens, data!.window)}
-        </span>
+        <span className="shrink-0 text-muted-foreground tabular-nums">{tokens(c.tokens)}</span>
+        <span className="w-12 shrink-0 text-right text-muted-foreground tabular-nums">{c.deferred ? '—' : pct(c.tokens, data!.window)}</span>
       </div>
-    );
-  };
+    )
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-11 shrink-0 items-center gap-1.5 border-b px-2">
-        <Button
-          size="sm"
-          variant="ghost"
-          className="size-7 shrink-0 p-0 text-muted-foreground"
-          aria-label="Voltar"
-          title="Voltar"
-          onClick={onBack}
-        >
+        <Button size="sm" variant="ghost" className="size-7 shrink-0 p-0 text-muted-foreground" aria-label="Voltar" title="Voltar" onClick={onBack}>
           <ArrowLeft />
         </Button>
         <span className="font-medium">Contexto</span>
-        {data?.model && (
-          <span className="truncate font-mono text-[12px] text-muted-foreground">
-            {data.model}
-          </span>
-        )}
-        <Button
-          size="sm"
-          variant="ghost"
-          className="ml-auto size-7 shrink-0 p-0 text-muted-foreground"
-          aria-label="Atualizar"
-          title="Atualizar"
-          disabled={busy}
-          onClick={load}
-        >
-          <RotateCw className={cn(busy && "animate-spin")} />
+        {data?.model && <span className="truncate font-mono text-[12px] text-muted-foreground">{data.model}</span>}
+        <Button size="sm" variant="ghost" className="ml-auto size-7 shrink-0 p-0 text-muted-foreground" aria-label="Atualizar" title="Atualizar" disabled={busy} onClick={load}>
+          <RotateCw className={cn(busy && 'animate-spin')} />
         </Button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 py-3">
         {error && <p className="text-[13px] text-destructive">{error}</p>}
-        {!data && busy && (
-          <p className="text-[13px] text-muted-foreground">
-            Calculando com o Claude…
-          </p>
-        )}
+        {!data && busy && <p className="text-[13px] text-muted-foreground">Calculando com o Claude…</p>}
         {data && (
           <>
             <div className="flex items-baseline justify-between">
-              <span className="text-[15px] font-medium">
-                {pct(data.used, data.window)} usado
-              </span>
+              <span className="text-[15px] font-medium">{pct(data.used, data.window)} usado</span>
               <span className="text-[12.5px] text-muted-foreground tabular-nums">
                 {tokens(data.used)} / {tokens(data.window)}
               </span>
             </div>
             <div className="mt-2 flex h-1.5 gap-px overflow-hidden rounded-full bg-muted">
               {used.map((c) => (
-                <span
-                  key={c.name}
-                  className={cn("h-full", categoryOf(c.name).color)}
-                  style={{ width: `${(c.tokens / data.window) * 100}%` }}
-                />
+                <span key={c.name} className={cn('h-full', categoryOf(c.name).color)} style={{ width: `${(c.tokens / data.window) * 100}%` }} />
               ))}
             </div>
-            <p className="mt-2 text-[12px] text-muted-foreground">
-              Auto-compact em {tokens(data.window)}: perto disso o Claude resume
-              as mensagens mais antigas.
-            </p>
+            <p className="mt-2 text-[12px] text-muted-foreground">Auto-compact em {tokens(data.window)}: perto disso o Claude resume as mensagens mais antigas.</p>
             <div className="mt-3 flex flex-col">{used.map(row)}</div>
-            <div className="mt-3 flex flex-col border-t pt-2">
-              {reserved.map(row)}
-            </div>
-            {deferred.length > 0 && (
-              <div className="mt-2 flex flex-col border-t pt-2">
-                {deferred.map(row)}
-              </div>
-            )}
+            <div className="mt-3 flex flex-col border-t pt-2">{reserved.map(row)}</div>
+            {deferred.length > 0 && <div className="mt-2 flex flex-col border-t pt-2">{deferred.map(row)}</div>}
             <div className="mt-2 flex flex-col border-t pt-2">
               {data.sections.map((s) => {
-                const isOpen = open.has(s.title);
-                const memory = s.title === "Memory Files";
+                const isOpen = open.has(s.title)
+                const memory = s.title === 'Memory Files'
                 return (
                   <div key={s.title}>
                     <button
                       type="button"
                       onClick={() => {
-                        const next = new Set(open);
-                        if (isOpen) next.delete(s.title);
-                        else next.add(s.title);
-                        setOpen(next);
+                        const next = new Set(open)
+                        if (isOpen) next.delete(s.title)
+                        else next.add(s.title)
+                        setOpen(next)
                       }}
                       className="flex w-full items-center gap-2 py-1.5 text-left text-[13px]"
                     >
-                      <ChevronRight
-                        className={cn(
-                          "size-3.5 text-muted-foreground transition-transform",
-                          isOpen && "rotate-90",
-                        )}
-                      />
-                      <span className="flex-1">
-                        {SECTION[s.title] ?? s.title}
-                      </span>
-                      <span className="text-muted-foreground tabular-nums">
-                        {s.rows.length}
-                      </span>
+                      <ChevronRight className={cn('size-3.5 text-muted-foreground transition-transform', isOpen && 'rotate-90')} />
+                      <span className="flex-1">{SECTION[s.title] ?? s.title}</span>
+                      <span className="text-muted-foreground tabular-nums">{s.rows.length}</span>
                     </button>
                     {isOpen && (
                       <div className="mb-2 flex flex-col pl-5.5">
                         {s.rows.map((r, i) => (
-                          <div
-                            key={i}
-                            className="flex items-center gap-2 py-0.5 text-[12.5px]"
-                            title={
-                              memory ? r.detail : `${r.name} · ${r.detail}`
-                            }
-                          >
-                            <span className="min-w-0 flex-1 truncate">
-                              {memory
-                                ? shown(r.detail)
-                                : r.name.split("__").pop()}
-                            </span>
-                            <span className="max-w-[40%] shrink-0 truncate text-[12px] text-muted-foreground">
-                              {memory
-                                ? r.name
-                                : r.detail.replace(/^claude_ai_/, "")}
-                            </span>
-                            <span className="w-12 shrink-0 text-right text-muted-foreground tabular-nums">
-                              {r.tokens.replace(".", ",")}
-                            </span>
+                          <div key={i} className="flex items-center gap-2 py-0.5 text-[12.5px]" title={memory ? r.detail : `${r.name} · ${r.detail}`}>
+                            <span className="min-w-0 flex-1 truncate">{memory ? shown(r.detail) : r.name.split('__').pop()}</span>
+                            <span className="max-w-[40%] shrink-0 truncate text-[12px] text-muted-foreground">{memory ? r.name : r.detail.replace(/^claude_ai_/, '')}</span>
+                            <span className="w-12 shrink-0 text-right text-muted-foreground tabular-nums">{r.tokens.replace('.', ',')}</span>
                           </div>
                         ))}
                       </div>
                     )}
                   </div>
-                );
+                )
               })}
             </div>
           </>
         )}
       </div>
     </div>
-  );
+  )
 }

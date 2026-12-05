@@ -501,7 +501,7 @@ export type TerminalTheme = Record<string, string>
 export type TerminalLook = { fonts: string[]; size: number; theme: { light: TerminalTheme; dark: TerminalTheme } | null } | null
 
 // Painel lateral da Oficina. Caminhos absolutos; ignored = no .gitignore, changed = com mudança no git.
-export type OficinaEntry = { name: string; path: string; dir: boolean; ignored: boolean; changed: boolean }
+export type OficinaEntry = { name: string; path: string; dir: boolean; ignored: boolean; changed: boolean; branch?: string }
 // mtime: versão do arquivo no disco, para perceber quando o Claude mexe nele com o editor aberto.
 export type OficinaFile = { path: string; content: string | null; mtime: number; reason?: 'binary' | 'too-big' }
 export type OficinaRepo = { name: string; branch: string | null; files: FileChange[] }
