@@ -16,7 +16,8 @@ const LOG = path.join(app.getPath('userData'), 'daemon.log')
 const UI_LOG = path.join(app.getPath('userData'), 'tela.log')
 const logUi = (text) => fs.appendFileSync(UI_LOG, `${new Date().toISOString()} ${text}\n`)
 
-if (!app.requestSingleInstanceLock()) app.quit()
+// app.quit() não para antes do ready: a segunda cópia chegava a abrir janela usando o daemon da primeira.
+if (!app.requestSingleInstanceLock()) app.exit(0)
 
 // Aberto pelo Finder, o app recebe um PATH mínimo; git, gh e docker estão no PATH do shell da pessoa.
 function shellPath() {
