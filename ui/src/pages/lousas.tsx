@@ -69,12 +69,12 @@ export function Lousas() {
           </div>
         )}
         {!!items?.length && (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-5">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-5">
             {items.map((l) => (
               <div key={l.id} className="group flex flex-col overflow-hidden rounded-xl border hover:border-foreground/20">
-                <button type="button" onClick={() => navigate(`/lousa/${l.id}`)} className="flex aspect-[4/3] items-center justify-center border-b bg-white p-3">
+                <button type="button" onClick={() => navigate(`/lousa/${l.id}`)} className="relative flex h-44 items-center justify-center overflow-hidden border-b bg-white">
                   {l.thumbnail ? (
-                    <img src={l.thumbnail} alt="" className="max-h-full max-w-full object-contain" />
+                    <img src={l.thumbnail} alt="" className="absolute inset-0 size-full object-contain p-4" />
                   ) : (
                     <span className="text-faint">{l.pending ? 'Montando o desenho…' : 'Em branco'}</span>
                   )}
@@ -82,7 +82,7 @@ export function Lousas() {
                 <div className="flex items-center gap-2 px-3 py-2.5">
                   <button type="button" onClick={() => navigate(`/lousa/${l.id}`)} className="min-w-0 flex-1 text-left">
                     <div className="truncate font-medium">{l.name}</div>
-                    <div className="text-muted-foreground">{new Date(l.updatedAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</div>
+                    <div className="text-[13px] text-muted-foreground">{new Date(l.updatedAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</div>
                   </button>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
