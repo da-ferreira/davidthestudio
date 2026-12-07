@@ -156,6 +156,20 @@ export function TerminalPanel({ query, className, bare, onState }: { query: stri
     const observer = new ResizeObserver(() => fit.fit())
     observer.observe(box.current!)
     let disposed = false
+    // O WebGL arredonda a largura da letra para baixo em pixels da tela (7,8 vira 7 num monitor 1x) e a fonte fica
+    // espremida; como o iTerm2, arredonda para cima. Refaz ao trocar de tela, porque a densidade muda.
+    let dprQuery: MediaQueryList | null = null
+    const snapCell = () => {
+      if (disposed) return
+      const ctx = document.createElement('canvas').getContext('2d')!
+      ctx.font = `${term.options.fontSize}px ${term.options.fontFamily}`
+      const width = ctx.measureText('W').width * devicePixelRatio
+      term.options.letterSpacing = Math.ceil(width) - Math.floor(width)
+      fit.fit()
+      dprQuery?.removeEventListener('change', snapCell)
+      dprQuery = matchMedia(`(resolution: ${devicePixelRatio}dppx)`)
+      dprQuery.addEventListener('change', snapCell)
+    }
     // A fonte pode chegar depois da primeira medida; refaz com a largura certa do caractere.
     terminalLook().then(async ({ font, theme }) => {
       await document.fonts.ready
@@ -163,7 +177,7 @@ export function TerminalPanel({ query, className, bare, onState }: { query: stri
       term.options.theme = theme
       // O canvas do WebGL engrossa o traço do Regular; o negrito vai um peso acima para continuar se destacando.
       if (font) Object.assign(term.options, { fontFamily: font.family, fontSize: font.size, lineHeight: font.lineHeight, fontWeightBold: '800' })
-      fit.fit()
+      snapCell()
     })
 
     // Com o modo de mouse ligado (o Claude liga), o xterm manda um único "rolar" por evento da roda, e o trackpad
@@ -185,6 +199,7 @@ export function TerminalPanel({ query, className, bare, onState }: { query: stri
 
     return () => {
       disposed = true
+      dprQuery?.removeEventListener('change', snapCell)
       observer.disconnect()
       input.dispose()
       resized.dispose()
