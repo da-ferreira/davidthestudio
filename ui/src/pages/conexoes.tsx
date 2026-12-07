@@ -431,7 +431,7 @@ function ClaudeCodeCard() {
   if (connected === null) return null
   return (
     <Section
-      title="E-mail no Claude Code"
+      title="Studio no Claude Code (MCP david)"
       badge={connected ? <Connected text="Conectado" /> : <Disconnected />}
       action={
         <Button size="sm" variant="outline" disabled={busy} onClick={() => act(() => api('/me/claude-code', { method: connected ? 'DELETE' : 'POST' }))}>
@@ -441,8 +441,8 @@ function ClaudeCodeCard() {
     >
       <span className="text-[13px] text-muted-foreground">
         {connected
-          ? 'O Claude Code desta máquina lê o seu e-mail pelo servidor MCP "david": pode pedir, por exemplo, "analisa meu último e-mail". Só leitura, sem marcar como lido. Abra uma sessão nova do Claude Code para ele aparecer.'
-          : 'Deixa o Claude Code desta máquina, fora do studio, ler os e-mails conectados aqui. Só leitura.'}
+          ? 'O Claude Code desta máquina (e o da Oficina) usa o servidor MCP "david": lê o seu e-mail, só leitura, e desenha na Lousa. Peça, por exemplo, "analisa meu último e-mail" ou "desenha na lousa o fluxo de login". Abra uma sessão nova do Claude Code para ele aparecer.'
+          : 'Deixa o Claude Code desta máquina, inclusive o da Oficina, ler os e-mails conectados aqui (só leitura) e desenhar na Lousa.'}
       </span>
       <ErrorText text={error} />
     </Section>
