@@ -7,6 +7,7 @@ import { Loader2, Sparkles, X } from 'lucide-react'
 import type { Lousa, LousaScene } from '@studio/shared'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Topbar } from '@/components/topbar'
 import { api } from '@/lib/api'
 import { DEFAULT_FONT, fitTexts, LOUSA_EVENT, thumbnailOf } from '@/lib/lousa'
@@ -97,10 +98,14 @@ export function LousaEditor() {
       <Topbar
         crumbs={['Lousa', lousa?.name ?? '']}
         actions={
-          <Button size="sm" variant={panel ? 'secondary' : 'default'} onClick={() => setPanel((p) => !p)}>
-            <Sparkles />
-            Desenhar com IA
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button size="icon-sm" variant={panel ? 'secondary' : 'default'} aria-label="Desenhar com IA" onClick={() => setPanel((p) => !p)}>
+                <Sparkles />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Desenhar com IA</TooltipContent>
+          </Tooltip>
         }
       />
       <div className="flex min-h-0 flex-1">
