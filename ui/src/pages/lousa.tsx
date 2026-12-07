@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Topbar } from '@/components/topbar'
 import { api } from '@/lib/api'
-import { LOUSA_EVENT, thumbnailOf } from '@/lib/lousa'
+import { DEFAULT_FONT, fitTexts, LOUSA_EVENT, thumbnailOf } from '@/lib/lousa'
 
 type Turn = { from: 'voce' | 'ia'; text: string; error?: boolean }
 
@@ -32,8 +32,16 @@ export function LousaEditor() {
   const version = useRef(-1)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
+  // Lousas montadas antes de as fontes carregarem têm texto cortado: corrige ao abrir e grava.
   useEffect(() => {
-    api<Lousa>(`/lousas/${lousaId}`).then(setLousa)
+    api<Lousa>(`/lousas/${lousaId}`).then(async (l) => {
+      const els = (l.scene?.elements ?? []) as Parameters<typeof fitTexts>[0]
+      const fixed = await fitTexts(els)
+      if (fixed === els) return setLousa(l)
+      const scene = { ...l.scene!, elements: fixed }
+      setLousa({ ...l, scene })
+      api(`/lousas/${lousaId}`, { method: 'PUT', body: { scene, thumbnail: await thumbnailOf(scene) } })
+    })
   }, [lousaId])
 
   const save = useCallback(async () => {
@@ -102,7 +110,7 @@ export function LousaEditor() {
               excalidrawAPI={setExcalidraw}
               initialData={{
                 elements: (lousa.scene?.elements ?? []) as never,
-                appState: lousa.scene?.appState as never,
+                appState: { currentItemFontFamily: DEFAULT_FONT, ...lousa.scene?.appState } as never,
                 files: (lousa.scene?.files ?? {}) as never,
                 scrollToContent: true,
               }}

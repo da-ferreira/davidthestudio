@@ -25,6 +25,15 @@ type El = {
 
 const GAP = 8
 
+// Fonte padrão da Lousa: Nunito (6), a "Normal" do Excalidraw, quando a IA não escolhe outra.
+export const DEFAULT_FONT = 6
+type Skel = { type?: string; fontFamily?: number; label?: { fontFamily?: number } }
+function withFont<S extends Skel>(e: S): S {
+  if (e.type === 'text' && e.fontFamily === undefined) return { ...e, fontFamily: DEFAULT_FONT }
+  if (e.label && e.label.fontFamily === undefined) return { ...e, label: { ...e.label, fontFamily: DEFAULT_FONT } }
+  return e
+}
+
 // Ponto na borda da forma, na direção do centro da outra.
 function edge(b: El, toward: { x: number; y: number }) {
   const cx = b.x + b.width / 2
@@ -48,6 +57,45 @@ function route(a: El, byId: Map<string, El>): El {
 }
 
 const kill = (e: El): El => (e.isDeleted ? e : { ...e, isDeleted: true, version: e.version + 1, versionNonce: Math.floor(Math.random() * 2 ** 31) })
+
+const FAMILY: Record<number, string> = { 1: 'Virgil', 2: 'Helvetica', 3: 'Cascadia', 5: 'Excalifont', 6: 'Nunito', 7: 'Lilita One', 8: 'Comic Shanns', 9: 'Liberation Sans' }
+
+type Measurable = {
+  id: string
+  type: string
+  x: number
+  width: number
+  version: number
+  isDeleted?: boolean
+  text?: string
+  fontSize?: number
+  fontFamily?: number
+  textAlign?: string
+  containerId?: string | null
+  autoResize?: boolean
+}
+
+// O Excalidraw mede o texto num canvas só, e o navegador fica com a fonte resolvida na primeira medição:
+// se ela veio antes das fontes carregarem, o texto solto sai cortado. Aqui mede de novo num canvas novo.
+export async function fitTexts<T extends Measurable>(els: T[]): Promise<T[]> {
+  const texts = els.filter((e) => e.type === 'text' && !e.isDeleted && !e.containerId && e.autoResize !== false && e.text)
+  if (!texts.length) return els
+  const { exportToCanvas } = await import('@excalidraw/excalidraw')
+  // A exportação registra as fontes do Excalidraw no documento; o fonts.load espera cada uma carregar.
+  await exportToCanvas({ elements: texts as never, appState: {}, files: {} }).catch(() => {})
+  const font = (e: T) => `${e.fontSize ?? 20}px "${FAMILY[e.fontFamily ?? 6] ?? 'Nunito'}", Xiaolai, "Segoe UI Emoji"`
+  await Promise.all(texts.map((e) => document.fonts.load(font(e), e.text).catch(() => [])))
+  const ctx = document.createElement('canvas').getContext('2d')!
+  const fix = new Map<string, T>()
+  for (const e of texts) {
+    ctx.font = font(e)
+    const width = Math.max(...e.text!.split('\n').map((l) => ctx.measureText(l).width))
+    if (Math.abs(width - e.width) < 0.5) continue
+    const shift = e.textAlign === 'center' ? (e.width - width) / 2 : e.textAlign === 'right' ? e.width - width : 0
+    fix.set(e.id, { ...e, width, x: e.x + shift, version: e.version + 1 })
+  }
+  return fix.size ? els.map((e) => fix.get(e.id) ?? e) : els
+}
 
 export async function thumbnailOf(scene: LousaScene): Promise<string | null> {
   const { exportToBlob } = await import('@excalidraw/excalidraw')
@@ -80,7 +128,7 @@ async function apply(id: string) {
       const ids = new Set(op.remover)
       els = els.map((e) => (ids.has(e.id) || (e.containerId && ids.has(e.containerId)) ? kill(e) : e))
     }
-    const skeleton = [...(op.elementos ?? [])] as { x?: number }[]
+    const skeleton = [...(op.elementos ?? [])] as (Skel & { x?: number })[]
     if (op.mermaid) {
       const { parseMermaidToExcalidraw } = await import('@excalidraw/mermaid-to-excalidraw')
       const m = await parseMermaidToExcalidraw(op.mermaid)
@@ -90,7 +138,7 @@ async function apply(id: string) {
       skeleton.push(...m.elements.map((e) => ({ ...e, x: (e.x ?? 0) + dx })))
       Object.assign(files, m.files ?? {})
     }
-    const fresh = convertToExcalidrawElements(skeleton as never, { regenerateIds: false }) as unknown as El[]
+    const fresh = convertToExcalidrawElements(skeleton.map(withFont) as never, { regenerateIds: false }) as unknown as El[]
     const freshIds = new Set(fresh.map((e) => e.id))
     const index = new Map(els.map((e, i) => [e.id, i]))
     for (const n of fresh) {
@@ -103,6 +151,7 @@ async function apply(id: string) {
     const byId = new Map(els.filter((e) => !e.isDeleted).map((e) => [e.id, e]))
     els = els.map((e) => (e.type === 'arrow' && freshIds.has(e.id) ? route(e, byId) : e))
   }
+  els = await fitTexts(els)
   const scene: LousaScene = { elements: els, appState: l.scene?.appState, files }
   try {
     await api(`/lousas/${id}/aplicar`, { method: 'POST', body: { scene, thumbnail: await thumbnailOf(scene), applied: l.ops.at(-1)!.id } })

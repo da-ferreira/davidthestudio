@@ -131,11 +131,11 @@ export const FORMATO = [
   '- Seta ligando formas: {"type":"arrow","x":0,"y":0,"start":{"id":"login"},"end":{"id":"home"},"label":{"text":"ok"}}. Seta solta: x, y e "points":[[0,0],[200,0]].',
   '- Linha: {"type":"line","x":0,"y":0,"points":[[0,0],[300,0]]}',
   '- Frame (tela de protótipo, quadro com nome): {"type":"frame","name":"Tela de login","children":["id1","id2"]}; os filhos precisam de id e vêm antes no array. O frame se ajusta em volta deles; setas entre telas ficam fora de children.',
-  '- Estilo opcional em qualquer um: strokeColor, backgroundColor ("#a5d8ff"), fillStyle ("solid"|"hachure"|"cross-hatch"), strokeWidth (1|2|4), strokeStyle ("solid"|"dashed"|"dotted"), roughness (0 traço limpo, 1 à mão), opacity (0–100), fontFamily (5 à mão, 6 Nunito limpa, 3 mono), textAlign.',
+  '- Estilo opcional em qualquer um: strokeColor, backgroundColor ("#a5d8ff"), fillStyle ("solid"|"hachure"|"cross-hatch"), strokeWidth (1|2|4), strokeStyle ("solid"|"dashed"|"dotted"), roughness (0 traço limpo, 1 à mão), opacity (0–100), fontFamily (padrão 6 Nunito; 5 à mão, 3 mono), textAlign.',
   'Setas só se ligam a elementos da mesma chamada: para ligar a um que já está na lousa, mande-o de novo com o mesmo id, posição, tamanho e estilo (ele é substituído; o que faltar volta ao padrão). O traçado da seta entre as formas ligadas é calculado pelo studio.',
   'Antes de acrescentar, veja as posições com ver_lousa e deixe uns 80 px de folga do que já existe.',
   'Coordenadas em px, y cresce para baixo. Dê id aos elementos que forem ligados por setas, entrarem em frame ou puderem ser editados depois.',
-  'Para protótipos de tela: um frame por tela (ex.: 390×844 celular, 1440×900 desktop), roughness 0, fontFamily 6, e setas entre frames para a navegação.',
+  'Para protótipos de tela: um frame por tela (ex.: 390×844 celular, 1440×900 desktop), roughness 0 e setas entre frames para a navegação.',
 ].join('\n')
 
 function elementos(v: unknown): unknown[] | undefined {
