@@ -3,7 +3,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify'
 import websocket from '@fastify/websocket'
-import type { AgentKind, ApiError, DemandaOrigem, DemandaPatch, DemandaPerson, DemandaQuery, DocStage, EmailOutgoing, EmailRef, EmailServer, NewDemanda, NewTerminal, Health, ImprovementPatch, NewConversation, NewImprovement, NewTicket, NewTutorial, NewUser, Reply, TerminalIn, TerminalOut, TerminalPatch, UploadedImage, User, WsMessage } from '@studio/shared'
+import type { AgentKind, ApiError, DemandaOrigem, DemandaPatch, DemandaPerson, DemandaQuery, DocStage, EmailOutgoing, EmailRef, EmailServer, LousaSave, NewDemanda, NewTerminal, Health, ImprovementPatch, NewConversation, NewImprovement, NewTicket, NewTutorial, NewUser, Reply, TerminalIn, TerminalOut, TerminalPatch, UploadedImage, User, WsMessage } from '@studio/shared'
 import * as auth from './auth.ts'
 import { startBackups } from './backup.ts'
 import * as conn from './connections.ts'
@@ -21,6 +21,7 @@ import { draftComment, draftDemanda } from './comment-draft.ts'
 import * as tests from './tests.ts'
 import * as conversations from './conversations.ts'
 import * as improvements from './improvements.ts'
+import * as lousas from './lousas.ts'
 import * as terminals from './terminals.ts'
 import * as sessions from './terminal-sessions.ts'
 import * as oficina from './oficina.ts'
@@ -290,6 +291,19 @@ app.post<{ Body: { conta?: string; pasta: string; uid: number; history?: email.E
 app.post<{ Body: { conta?: string; hint?: string; subject?: string; reply?: EmailRef; forward?: EmailRef } }>('/api/email/rascunho', async (req) =>
   email.draftEmail(req.user, email.account(req.user, req.body?.conta), req.body ?? {}),
 )
+
+app.get('/api/lousas', async (req) => lousas.listLousas(req.user.id))
+app.get('/api/lousas/pendentes', async (req) => lousas.pendingLousas(req.user.id))
+app.post<{ Body: { name?: string } }>('/api/lousas', async (req) => lousas.createLousa(req.user.id, req.body?.name ?? ''))
+app.get<{ Params: { id: string } }>('/api/lousas/:id', async (req) => lousas.getLousa(req.user.id, req.params.id))
+app.put<{ Params: { id: string }; Body: LousaSave }>('/api/lousas/:id', async (req) => lousas.saveLousa(req.user.id, req.params.id, req.body))
+app.patch<{ Params: { id: string }; Body: { name: string } }>('/api/lousas/:id', async (req) => lousas.renameLousa(req.user.id, req.params.id, req.body?.name ?? ''))
+app.delete<{ Params: { id: string } }>('/api/lousas/:id', async (req) => {
+  lousas.deleteLousa(req.user.id, req.params.id)
+  return { ok: true }
+})
+app.post<{ Params: { id: string }; Body: LousaSave }>('/api/lousas/:id/aplicar', async (req) => lousas.applyOps(req.user.id, req.params.id, req.body))
+app.post<{ Params: { id: string }; Body: { text: string } }>('/api/lousas/:id/ia', async (req) => lousas.draw(req.user, req.params.id, req.body?.text ?? ''))
 
 app.get('/api/tutoriais', async () => tutorials.listTutorials())
 app.post<{ Body: NewTutorial }>('/api/tutoriais', async (req) => tutorials.createTutorial(req.body ?? {}, req.user))

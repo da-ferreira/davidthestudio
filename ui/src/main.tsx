@@ -1,4 +1,4 @@
-import { StrictMode } from 'react'
+import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router'
 import './index.css'
@@ -24,11 +24,16 @@ import { NovoTutorial } from '@/pages/novo-tutorial'
 import { Tutorial } from '@/pages/tutorial'
 import { Terminais } from '@/pages/terminais'
 import { Rapido } from '@/pages/rapido'
+import { Lousas } from '@/pages/lousas'
+import { LousaMontador } from '@/pages/lousa-montador'
 import { AuthGate } from '@/components/auth-gate'
 import { ErrorBoundary } from '@/components/error-boundary'
 
 // No app do Mac a janela não tem barra de título: o CSS abre espaço para os botões da janela.
-if (navigator.userAgent.includes('Electron') && location.pathname !== '/rapido') document.documentElement.dataset.app = 'mac'
+if (navigator.userAgent.includes('Electron') && location.pathname !== '/rapido' && location.pathname !== '/lousa-montador') document.documentElement.dataset.app = 'mac'
+
+// O Excalidraw é pesado: só carrega ao abrir uma lousa.
+const LousaEditor = lazy(() => import('@/pages/lousa').then((m) => ({ default: m.LousaEditor })))
 
 // O modo Perguntar virou Conversar; links antigos continuam abrindo a conversa.
 function RedirectPerguntar() {
@@ -42,6 +47,7 @@ createRoot(document.getElementById('root')!).render(
       <BrowserRouter>
         <Routes>
           <Route path="convite/:token" element={<Convite />} />
+          <Route path="lousa-montador" element={<LousaMontador />} />
           <Route
             path="rapido"
             element={
@@ -66,6 +72,15 @@ createRoot(document.getElementById('root')!).render(
             <Route path="demandas" element={<Demandas />} />
             <Route path="demandas/:demandaId" element={<Demanda />} />
             <Route path="email" element={<Email />} />
+            <Route path="lousa" element={<Lousas />} />
+            <Route
+              path="lousa/:lousaId"
+              element={
+                <Suspense>
+                  <LousaEditor />
+                </Suspense>
+              }
+            />
             <Route path="tutoriais" element={<Tutoriais />} />
             <Route path="tutoriais/novo" element={<NovoTutorial />} />
             <Route path="tutoriais/:tutorialId" element={<Tutorial />} />

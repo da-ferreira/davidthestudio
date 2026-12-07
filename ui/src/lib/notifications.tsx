@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { useNavigate } from 'react-router'
 import type { NotificationList, StudioNotification, WsMessage } from '@studio/shared'
 import { api } from '@/lib/api'
+import { LOUSA_EVENT } from '@/lib/lousa'
 
 type Ctx = {
   items: StudioNotification[]
@@ -64,6 +65,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       sock.onmessage = (msg) => {
         const m = JSON.parse(msg.data) as WsMessage
         if (m.kind === 'notifications') return void load()
+        if (m.kind === 'lousa') return void window.dispatchEvent(new CustomEvent(LOUSA_EVENT, { detail: m.id }))
         if (m.kind !== 'notification') return
         setList((l) => ({ items: [m.notification, ...l.items], unread: l.unread + 1 }))
         showSystem(m.notification)

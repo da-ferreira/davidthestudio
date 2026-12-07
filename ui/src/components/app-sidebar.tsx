@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useMatch } from 'react-router'
-import { ArrowLeft, Bell, BookOpen, FolderGit2, FolderKanban, LayoutGrid, Lightbulb, LogOut, Mail, MessagesSquare, Monitor, Moon, Plug, SquareTerminal, Sun, Ticket, Users, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, Bell, BookOpen, FolderGit2, FolderKanban, LayoutGrid, Lightbulb, LogOut, Mail, MessagesSquare, Monitor, Moon, Plug, Presentation, SquareTerminal, Sun, Ticket, Users, type LucideIcon } from 'lucide-react'
 import type { Workspace } from '@studio/shared'
 import {
   Sidebar,
@@ -184,6 +184,7 @@ function GlobalNav() {
     { id: 'demandas', to: '/demandas', icon: FolderKanban, label: 'Demandas' },
     { id: 'terminais', to: '/terminais', icon: SquareTerminal, label: 'Oficina' },
     { id: 'tutoriais', to: '/tutoriais', icon: BookOpen, label: 'Tutoriais' },
+    { id: 'lousa', to: '/lousa', icon: Presentation, label: 'Lousa' },
     { id: 'email', to: '/email', icon: Mail, label: 'E-mail', count: mail },
     { id: 'notificacoes', to: '/notificacoes', icon: Bell, label: 'Notificações', count: unread },
     { id: 'conexoes', to: '/conexoes', icon: Plug, label: 'Conexões' },

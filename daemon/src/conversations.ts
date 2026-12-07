@@ -11,7 +11,7 @@ import * as g from './git.ts'
 import { HttpError } from './http-error.ts'
 import { checkImages, IMAGES_DIR } from './images.ts'
 import { updateImprovement } from './improvements.ts'
-import { SERVER, serveTools, type ToolServer } from './studio-tools.ts'
+import { CONVERSATION_TOOLS, SERVER, serveTools, type ToolServer } from './studio-tools.ts'
 import { createTicket, emit, joinPrompts, linkContext } from './tickets.ts'
 import { workspaceRepos, workspaceRoot } from './workspaces.ts'
 
@@ -157,7 +157,7 @@ async function run(r: Row, prompt: Prompt) {
       'Quando a pessoa pedir um ticket, use propor_ticket: ele mostra um cartão que a pessoa revisa e confirma; não diga que o ticket foi criado.',
       'Para citar uma melhoria existente, pegue o id em listar_melhorias; nunca invente ids.',
     ].join('\n')
-    tools = await serveTools(r.id, {
+    tools = await serveTools(r.id, CONVERSATION_TOOLS, {
       workspaceId: r.workspace_id,
       userId: r.created_by,
       onProposal: (proposal) => record(r.id, { type: 'proposal', id: randomUUID(), proposal }),

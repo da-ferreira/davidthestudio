@@ -6,6 +6,15 @@ import { AppSidebar, firstMenuPage } from '@/components/app-sidebar'
 import { ChatBubble } from '@/components/chat-bubble'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { NotificationsProvider } from '@/lib/notifications'
+import { useLousaMontador } from '@/lib/lousa'
+
+// No app do Mac quem monta os desenhos da IA é uma janela escondida (/lousa-montador); no navegador, a própria tela.
+const inApp = navigator.userAgent.includes('Electron')
+
+function Montador() {
+  useLousaMontador()
+  return null
+}
 
 export function Layout() {
   const navigate = useNavigate()
@@ -33,6 +42,7 @@ export function Layout() {
             </ErrorBoundary>
           </SidebarInset>
           <ChatBubble />
+          {!inApp && <Montador />}
         </SidebarProvider>
       </NotificationsProvider>
     </TooltipProvider>

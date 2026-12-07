@@ -32,6 +32,7 @@ let daemon
 let win
 let tray
 let quick
+let montador
 
 function startDaemon() {
   fs.mkdirSync(DATA, { recursive: true })
@@ -203,6 +204,15 @@ function showQuick(from) {
   quick.focus()
 }
 
+// Monta os desenhos que a IA manda para a Lousa: o Excalidraw só roda num navegador, e esta janela
+// escondida fica aberta mesmo com a principal fechada.
+function createMontador() {
+  montador = new BrowserWindow({ show: false, webPreferences: { backgroundThrottling: false } })
+  watchWindow(montador, 'lousa')
+  montador.on('closed', () => (montador = null))
+  montador.loadURL(`${ORIGIN}/lousa-montador`)
+}
+
 const SHORTCUT = 'Alt+Space'
 
 function createTray() {
@@ -330,5 +340,6 @@ app.whenReady().then(async () => {
   openWindow()
   createTray()
   createQuick()
+  createMontador()
   watchUpdates()
 })

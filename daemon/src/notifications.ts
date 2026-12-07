@@ -26,7 +26,7 @@ export function subscribe(userId: string, fn: (m: WsMessage) => void): () => voi
 // silent: grava sem avisar na hora (ex.: as antigas trazidas na primeira sincronização).
 export type NewNotification = { source: StudioNotification['source']; externalId?: string; title: string; body?: string; link?: string; createdAt?: string; read?: boolean; silent?: boolean }
 
-const emit = (userId: string, m: WsMessage) => {
+export const emit = (userId: string, m: WsMessage) => {
   for (const fn of listeners.get(userId) ?? []) fn(m)
 }
 

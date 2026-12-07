@@ -185,6 +185,21 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     UNIQUE (user_id, address)
   );
+  CREATE TABLE IF NOT EXISTS lousas (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id),
+    name TEXT NOT NULL,
+    scene TEXT,
+    thumbnail TEXT,
+    session_id TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE TABLE IF NOT EXISTS lousa_ops (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    lousa_id TEXT NOT NULL REFERENCES lousas(id),
+    data TEXT NOT NULL
+  );
 `)
 
 // Antes havia um e-mail por pessoa, em credentials; os avisos dele ganham o id da conta na frente.

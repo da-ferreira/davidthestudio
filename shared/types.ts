@@ -416,6 +416,7 @@ export type WsMessage =
   | { kind: 'test-output'; runId: number; chunk: string }
   | { kind: 'notification'; notification: StudioNotification }
   | { kind: 'notifications' }
+  | { kind: 'lousa'; id: string }
 
 // Mensagens do WebSocket /ws/terminal. Do daemon: saída do pty, fim do processo ou erro ao abrir.
 export type TerminalOut = { type: 'ready' } | { type: 'data'; data: string } | { type: 'exit'; code: number } | { type: 'error'; message: string }
@@ -515,3 +516,13 @@ export type OficinaDoc = { label: string; path: string; description?: string }
 export type OficinaContextCategory = { name: string; tokens: number; deferred: boolean }
 export type OficinaContextSection = { title: string; rows: { name: string; detail: string; tokens: string }[] }
 export type OficinaContextDetail = { model: string; used: number; window: number; categories: OficinaContextCategory[]; sections: OficinaContextSection[] }
+
+// Lousa (Excalidraw). A cena é o JSON do Excalidraw, gravado só pela tela.
+export type LousaScene = { elements: unknown[]; appState?: Record<string, unknown>; files?: Record<string, unknown> }
+// O que a IA manda desenhar. Os elementos simplificados e o Mermaid só viram desenho num navegador:
+// ficam pendentes até o montador (janela escondida do app, ou a tela aberta) converter e gravar.
+export type LousaOp = { id: number; modo: 'acrescentar' | 'substituir'; elementos?: unknown[]; mermaid?: string; remover?: string[] }
+export type LousaSummary = { id: string; name: string; thumbnail: string | null; pending: number; createdAt: string; updatedAt: string }
+export type Lousa = LousaSummary & { scene: LousaScene | null; ops: LousaOp[] }
+// applied: id da última alteração da IA já aplicada na cena.
+export type LousaSave = { scene: LousaScene; thumbnail?: string | null; applied?: number }

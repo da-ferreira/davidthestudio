@@ -28,7 +28,7 @@ function status(v: unknown): ImprovementStatus | undefined {
   return s
 }
 
-const TOOLS: Tool<Ctx>[] = [
+export const CONVERSATION_TOOLS: Tool<Ctx>[] = [
   {
     name: 'listar_melhorias',
     description: 'Lista as melhorias do workspace (id, título, status, ticket ligado e descrição).',
@@ -181,16 +181,16 @@ export async function listenTools<C>(socket: string, name: string, tools: Tool<C
 
 export type ToolServer = { socket: string; bridge: string; dir: string; close: () => void }
 
-export async function serveTools(conversationId: string, ctx: Ctx): Promise<ToolServer> {
+export async function serveTools<C>(key: string, tools: Tool<C>[], ctx: C): Promise<ToolServer> {
   // Uma pasta por conversa: é ela que entra no container do agente, sem expor os sockets das outras.
-  const dir = path.join(RUN_DIR, `mcp-${conversationId}`)
+  const dir = path.join(RUN_DIR, `mcp-${key}`)
   fs.rmSync(dir, { recursive: true, force: true })
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
   const socket = path.join(dir, 'tools.sock')
   // A ponte vai junto do socket: o container do agente só enxerga caminhos da máquina, não os do daemon.
   const bridge = path.join(dir, 'mcp-bridge.mjs')
   fs.copyFileSync(BRIDGE, bridge)
-  const server = await listenTools(socket, SERVER, TOOLS, () => ctx)
+  const server = await listenTools(socket, SERVER, tools, () => ctx)
   return {
     socket,
     bridge,
