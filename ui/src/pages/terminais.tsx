@@ -20,6 +20,58 @@ import {
   Plus,
   Power,
   X,
+  Anchor,
+  Atom,
+  Bird,
+  Bot,
+  Box,
+  Brain,
+  Briefcase,
+  CaseSensitive,
+  Cat,
+  Cherry,
+  Cloud,
+  Coffee,
+  Compass,
+  Cpu,
+  Crown,
+  Database,
+  Dices,
+  Dog,
+  Feather,
+  Fish,
+  Flame,
+  Gem,
+  Ghost,
+  Headphones,
+  Heart,
+  Leaf,
+  Lightbulb,
+  Mic,
+  Moon,
+  Mountain,
+  Music,
+  Palette,
+  Phone,
+  Pizza,
+  Plane,
+  Puzzle,
+  Rabbit,
+  Radio,
+  Rocket,
+  Sailboat,
+  Shield,
+  Smile,
+  Snowflake,
+  Star,
+  Sun,
+  Target,
+  TreePine,
+  Trophy,
+  Turtle,
+  Wand2,
+  Zap,
+  type LucideIcon,
 } from 'lucide-react'
 import type { DemandaDetail, StudioTerminal, TerminalList, TerminalProject } from '@studio/shared'
 import { Topbar } from '@/components/topbar'
@@ -29,6 +81,7 @@ import { NavegadorPane } from '@/components/navegador-pane'
 import { useSidebar } from '@/components/ui/sidebar'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { navegador, useNavEstado } from '@/lib/navegador'
 import { AddProjectDialog, LinkDemandaDialog, NewTerminalDialog, RenameDialog } from '@/components/terminal-dialogs'
 import { Button } from '@/components/ui/button'
@@ -44,6 +97,60 @@ const COLLAPSED = 'studio.terminais.lista-recolhida'
 const HIDDEN = 'studio.terminais.removidos'
 const SIDE = 'studio.oficina.painel'
 const PARADOS_VISIVEIS = 4
+const VISUAL = 'studio.oficina.visual'
+
+const ICONES: Record<string, LucideIcon> = {
+  Rocket,
+  Bot,
+  Zap,
+  Flame,
+  Leaf,
+  Coffee,
+  Gem,
+  Ghost,
+  Cat,
+  Dog,
+  Bird,
+  Fish,
+  Mountain,
+  Star,
+  Heart,
+  Music,
+  Palette,
+  Puzzle,
+  Shield,
+  Sun,
+  Moon,
+  Cloud,
+  Compass,
+  Anchor,
+  Atom,
+  Brain,
+  Briefcase,
+  Cpu,
+  Database,
+  Globe,
+  Headphones,
+  Lightbulb,
+  Mic,
+  Phone,
+  Radio,
+  Smile,
+  Snowflake,
+  Target,
+  TreePine,
+  Trophy,
+  Wand: Wand2,
+  Box,
+  Feather,
+  Cherry,
+  Pizza,
+  Plane,
+  Sailboat,
+  Rabbit,
+  Turtle,
+  Crown,
+}
 
 // Cor fixa por projeto (pela pasta), para reconhecer de relance no trilho.
 const CORES = [
@@ -113,6 +220,25 @@ export function Terminais() {
   }, [])
 
   const [verParados, setVerParados] = useState(false)
+  // Ícone e cor escolhidos por projeto (só neste aparelho); sem escolha, iniciais e a cor da pasta.
+  const [visual, setVisual] = useState<Record<string, { icone?: string; cor?: number }>>(() => JSON.parse(localStorage.getItem(VISUAL) ?? '{}'))
+  const salvarVisual = (folder: string, v: { icone?: string; cor?: number } | null) =>
+    setVisual((cur) => {
+      const next = { ...cur }
+      if (v) next[folder] = v
+      else delete next[folder]
+      localStorage.setItem(VISUAL, JSON.stringify(next))
+      return next
+    })
+  const sortear = (folder: string, o: 'icone' | 'cor') => {
+    const cur = visual[folder] ?? {}
+    const outro = <T,>(lista: T[], atual: T | undefined) => {
+      const opcoes = lista.filter((x) => x !== atual)
+      return opcoes[Math.floor(Math.random() * opcoes.length)]
+    }
+    if (o === 'icone') salvarVisual(folder, { ...cur, icone: outro(Object.keys(ICONES), cur.icone) })
+    else salvarVisual(folder, { ...cur, cor: outro([...CORES.keys()], cur.cor) })
+  }
 
   // O terminal que está montado continua na tela depois de encerrado, até trocar de terminal.
   const [opened, setOpened] = useState<string | null>(null)
@@ -206,7 +332,7 @@ export function Terminais() {
         <Dot running={t.running} />
       </span>
       <span className="flex min-w-0 flex-col">
-        <span className={cn('truncate text-[13.5px]', t.id === selected?.id ? 'font-semibold' : 'font-medium')}>{t.title}</span>
+        <span className={cn('line-clamp-2 text-[13.5px] leading-snug break-words', t.id === selected?.id ? 'font-semibold' : 'font-medium')}>{t.title}</span>
         <span className="truncate text-[12px] text-muted-foreground">
           {t.demanda ? `${t.demanda.label} · ` : ''}
           {t.atencao ? (t.atencao.kind === 'permissao' ? 'pediu permissão' : 'esperando você') : t.running ? 'Aberto' : `Parado · ${timeAgo(t.updatedAt)}`}
@@ -257,41 +383,65 @@ export function Terminais() {
               const current = p.folder === project?.folder
               const running = runningIn(p.folder)
               const espera = data?.terminals.some((t) => t.folder === p.folder && t.atencao)
-              const cor = corDe(p.folder)
+              const v = visual[p.folder]
+              const cor = v?.cor !== undefined ? CORES[v.cor % CORES.length] : corDe(p.folder)
+              const Icone = v?.icone ? ICONES[v.icone] : undefined
               return (
-                <Tooltip key={p.folder}>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        select(p.folder)
-                        if (collapsed) toggleList()
-                      }}
-                      className="group/proj relative shrink-0"
-                      aria-label={p.name}
-                    >
-                      <span className={cn('absolute top-1/2 -left-[14px] h-0 w-1 -translate-y-1/2 rounded-r-full bg-foreground transition-all', current ? 'h-7' : 'group-hover/proj:h-3')} />
-                      <span
-                        className={cn(
-                          'flex size-11 items-center justify-center rounded-[14px] text-[15px] font-bold tracking-[-0.02em] transition-all',
-                          cor,
-                          current ? 'shadow-[0_0_0_2px_var(--background),0_0_0_4px_var(--foreground)]' : 'opacity-80 group-hover/proj:rounded-[12px] group-hover/proj:opacity-100',
-                        )}
-                      >
-                        {iniciais(p.name)}
-                      </span>
-                      {running > 0 && (
-                        <span className="absolute -top-1.5 -right-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-surface bg-green-500 px-1 text-[10.5px] font-bold text-white tabular-nums">
-                          {running}
-                        </span>
-                      )}
-                      {espera && <span className="absolute -right-1 -bottom-1 size-3 rounded-full border-2 border-surface bg-amber-500" />}
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent side="right">
-                    {p.name} · <span className="font-mono">{p.path}</span>
-                  </TooltipContent>
-                </Tooltip>
+                <ContextMenu key={p.folder}>
+                  <ContextMenuTrigger asChild>
+                    <div className="shrink-0">
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              select(p.folder)
+                              if (collapsed) toggleList()
+                            }}
+                            className="group/proj relative shrink-0"
+                            aria-label={p.name}
+                          >
+                            <span className={cn('absolute top-1/2 -left-[14px] h-0 w-1 -translate-y-1/2 rounded-r-full bg-foreground transition-all', current ? 'h-7' : 'group-hover/proj:h-3')} />
+                            <span
+                              className={cn(
+                                'flex size-11 items-center justify-center rounded-[14px] text-[15px] font-bold tracking-[-0.02em] transition-all',
+                                cor,
+                                current ? 'shadow-[0_0_0_2px_var(--background),0_0_0_4px_var(--foreground)]' : 'opacity-80 group-hover/proj:rounded-[12px] group-hover/proj:opacity-100',
+                              )}
+                            >
+                              {Icone ? <Icone className="size-5" strokeWidth={2.2} /> : iniciais(p.name)}
+                            </span>
+                            {running > 0 && (
+                              <span className="absolute -top-1.5 -right-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-surface bg-green-500 px-1 text-[10.5px] font-bold text-white tabular-nums">
+                                {running}
+                              </span>
+                            )}
+                            {espera && <span className="absolute -right-1 -bottom-1 size-3 rounded-full border-2 border-surface bg-amber-500" />}
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent side="right">
+                          {p.name} · <span className="font-mono">{p.path}</span>
+                        </TooltipContent>
+                      </Tooltip>
+                    </div>
+                  </ContextMenuTrigger>
+                  <ContextMenuContent>
+                    <ContextMenuItem onSelect={() => sortear(p.folder, 'icone')}>
+                      <Dices />
+                      Sortear ícone
+                    </ContextMenuItem>
+                    <ContextMenuItem onSelect={() => sortear(p.folder, 'cor')}>
+                      <Palette />
+                      Sortear cor
+                    </ContextMenuItem>
+                    {v && (
+                      <ContextMenuItem onSelect={() => salvarVisual(p.folder, null)}>
+                        <CaseSensitive />
+                        Voltar às letras
+                      </ContextMenuItem>
+                    )}
+                  </ContextMenuContent>
+                </ContextMenu>
               )
             })}
             <button
@@ -319,7 +469,18 @@ export function Terminais() {
             <div className="flex min-h-0 w-[272px] shrink-0 flex-col border-r bg-background">
               <div className="flex items-start gap-2 px-4 pt-4 pb-3">
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="truncate text-[16px] font-semibold tracking-[-0.01em]">{project.name}</span>
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate text-[16px] font-semibold tracking-[-0.01em]">{project.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => sortear(project.folder, 'icone')}
+                      title="Sortear outro ícone (botão direito no trilho tem mais opções)"
+                      aria-label="Sortear ícone"
+                      className="shrink-0 rounded-md p-1 text-faint hover:bg-muted hover:text-foreground"
+                    >
+                      <Dices className="size-3.5" />
+                    </button>
+                  </span>
                   <span className="truncate font-mono text-[11.5px] text-muted-foreground" title={project.path}>
                     {project.path}
                   </span>
