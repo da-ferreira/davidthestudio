@@ -37,7 +37,8 @@ export function Layout() {
   return (
     <TooltipProvider>
       <NotificationsProvider>
-        <SidebarProvider>
+        {/* O menu volta como a pessoa deixou (aberto ou só ícones); o shadcn grava no cookie mas não lê. */}
+        <SidebarProvider defaultOpen={!document.cookie.includes('sidebar_state=false')}>
           <AppSidebar />
           <SidebarInset className="min-w-0">
             <ErrorBoundary resetKey={pathname}>

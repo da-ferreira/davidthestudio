@@ -238,7 +238,13 @@ function createTray() {
   // O sufixo Template faz o macOS pintar o ícone de preto ou branco conforme a barra.
   tray = new Tray(path.join(HERE, 'trayTemplate.png'))
   tray.setToolTip('david the studio')
-  tray.on('click', () => showQuick(tray.getBounds()))
+  // Clicar no ícone com a janelinha aberta fecha; o macOS não tira o foco dela nesse clique.
+  tray.on('click', () => {
+    if (quick?.isVisible()) {
+      quick.hide()
+      hiddenAt = Date.now()
+    } else showQuick(tray.getBounds())
+  })
   tray.on('right-click', () =>
     tray.popUpContextMenu(
       Menu.buildFromTemplate([

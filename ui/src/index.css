@@ -205,7 +205,7 @@ html[data-app]:not([data-fullscreen]) [data-full-terminal] > header {
 html[data-app]:not([data-fullscreen]) [data-slot='sidebar-header'] {
   padding-top: 48px;
 }
-html[data-app]:not([data-fullscreen]) [data-slot='sidebar-wrapper']:has([data-slot='sidebar'][data-state='collapsed']) [data-topbar] {
+html[data-app]:not([data-fullscreen]) [data-slot='sidebar-wrapper']:has([data-slot='sidebar'][data-collapsible='offcanvas']) [data-topbar] {
   padding-left: 88px;
 }
 /* Barra fina e só visível com o mouse sobre a área, no jeito da barra flutuante do macOS. */

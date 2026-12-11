@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink } from 'react-router'
-import { Bell, BookOpen, Brain, Search, Sparkles, FolderKanban, LogOut, Mail, Monitor, Moon, Plug, Shapes, SquareTerminal, Sun, Users, type LucideIcon } from 'lucide-react'
+import { Bell, BookOpen, Brain, Search, Sparkles, FolderKanban, LogOut, Mail, Monitor, Moon, PanelLeftClose, Plug, Shapes, SquareTerminal, Sun, Users, type LucideIcon } from 'lucide-react'
 import {
   Sidebar,
   SidebarContent,
@@ -11,6 +11,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  useSidebar,
 } from '@/components/ui/sidebar'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
@@ -21,18 +22,24 @@ import { useNotifications } from '@/lib/notifications'
 import { getTheme, setTheme, type Theme } from '@/lib/theme'
 
 export function AppSidebar() {
+  const { state, toggleSidebar } = useSidebar()
   return (
-    <Sidebar>
-      <SidebarHeader className="px-4 pt-5 pb-3">
+    <Sidebar collapsible="icon">
+      <SidebarHeader className="px-4 pt-5 pb-3 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:px-0">
         <span className="flex items-center gap-2">
-          <img src="/icone.png" alt="" className="size-8 rounded-[9px]" />
-          <span className="font-semibold text-[17px] tracking-[-0.03em] text-foreground">david the studio</span>
+          <button type="button" onClick={toggleSidebar} title={state === 'collapsed' ? 'Abrir o menu (⌘B)' : undefined} className="shrink-0" disabled={state !== 'collapsed'}>
+            <img src="/icone.png" alt="" className="size-8 rounded-[9px]" />
+          </button>
+          <span className="flex-1 truncate font-semibold text-[17px] tracking-[-0.03em] text-foreground group-data-[collapsible=icon]:hidden">david the studio</span>
+          <button type="button" onClick={toggleSidebar} aria-label="Recolher o menu" title="Recolher o menu (⌘B)" className="rounded-lg p-1 text-faint hover:bg-sidebar-accent hover:text-foreground group-data-[collapsible=icon]:hidden">
+            <PanelLeftClose className="size-[18px]" />
+          </button>
         </span>
       </SidebarHeader>
       <SidebarContent>
         <GlobalNav />
       </SidebarContent>
-      <SidebarFooter className="px-3 pb-3">
+      <SidebarFooter className="px-3 pb-3 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:px-0">
         <Account />
       </SidebarFooter>
     </Sidebar>
@@ -156,10 +163,10 @@ function SortableMenu({ storageKey, items }: { storageKey: string; items: NavIte
         >
           <NavLink to={item.to} end={item.end} draggable={false}>
             {({ isActive }) => (
-              <SidebarMenuButton isActive={isActive}>
+              <SidebarMenuButton isActive={isActive} tooltip={item.label}>
                 <item.icon />
-                {item.label}
-                {!!item.count && <span className="ml-auto text-[12px] text-muted-foreground tabular-nums">{item.count}</span>}
+                <span className="group-data-[collapsible=icon]:hidden">{item.label}</span>
+                {!!item.count && <span className="ml-auto text-[12px] text-muted-foreground tabular-nums group-data-[collapsible=icon]:hidden">{item.count}</span>}
               </SidebarMenuButton>
             )}
           </NavLink>
@@ -207,11 +214,12 @@ function GlobalNav() {
       <button
         type="button"
         onClick={() => setBusca(true)}
-        className="flex h-10 items-center gap-2.5 rounded-xl border border-sidebar-border bg-background px-3 text-[14px] text-faint shadow-[0_1px_2px_rgb(0_0_0/0.03)] hover:text-muted-foreground"
+        title="Buscar (⌘K)"
+        className="flex h-10 items-center gap-2.5 rounded-xl border border-sidebar-border bg-background px-3 text-[14px] text-faint shadow-[0_1px_2px_rgb(0_0_0/0.03)] hover:text-muted-foreground group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:size-10 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
       >
-        <Search className="size-4" />
-        <span className="flex-1 text-left">Buscar…</span>
-        <span className="font-mono text-[12px]">⌘K</span>
+        <Search className="size-4 shrink-0" />
+        <span className="flex-1 text-left group-data-[collapsible=icon]:hidden">Buscar…</span>
+        <span className="font-mono text-[12px] group-data-[collapsible=icon]:hidden">⌘K</span>
       </button>
       <Busca open={busca} onOpenChange={setBusca} paginas={nav.map((i) => ({ to: i.to, label: i.label, icon: <i.icon /> }))} />
       <SidebarGroupContent>
@@ -226,7 +234,7 @@ function Account() {
   const logout = () => api('/auth/logout', { method: 'POST' }).then(refresh)
 
   return (
-    <div className="flex items-center gap-2.5 rounded-[14px] border border-sidebar-border bg-background p-2.5 shadow-[0_1px_2px_rgb(0_0_0/0.03)]">
+    <div className="flex items-center gap-2.5 rounded-[14px] border border-sidebar-border bg-background p-2.5 shadow-[0_1px_2px_rgb(0_0_0/0.03)] group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:shadow-none">
       <Link to="/conta" className="flex min-w-0 flex-1 items-center gap-2.5">
         <div className="flex size-[34px] shrink-0 items-center justify-center rounded-full bg-foreground text-[13px] font-semibold text-background">
           {user.name
@@ -236,13 +244,15 @@ function Account() {
             .map((p) => p[0]?.toUpperCase())
             .join('')}
         </div>
-        <div className="flex min-w-0 flex-col">
+        <div className="flex min-w-0 flex-col group-data-[collapsible=icon]:hidden">
           <span className="truncate text-[14px] font-semibold">{user.name}</span>
           <DaemonStatus />
         </div>
       </Link>
-      <ThemeMenu />
-      <button type="button" aria-label="Sair" title="Sair" onClick={logout} className="text-muted-foreground hover:text-foreground">
+      <span className="contents group-data-[collapsible=icon]:hidden">
+        <ThemeMenu />
+      </span>
+      <button type="button" aria-label="Sair" title="Sair" onClick={logout} className="text-muted-foreground hover:text-foreground group-data-[collapsible=icon]:hidden">
         <LogOut className="size-4" />
       </button>
     </div>

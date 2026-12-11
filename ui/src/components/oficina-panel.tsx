@@ -5,13 +5,12 @@ import { LanguageDescription } from '@codemirror/language'
 import { Compartment, EditorState } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { oneDark } from '@codemirror/theme-one-dark'
-import { ArrowLeft, Brain, Pencil, ChevronRight, File, FilePlus, Folder, FolderPlus, GitBranch, GitCompare, type LucideIcon, PanelRightClose, RotateCw, ScrollText, Search, Smartphone, Trash2 } from 'lucide-react'
+import { ArrowLeft, Brain, Pencil, ChevronRight, File, FilePlus, Folder, FolderPlus, GitBranch, type LucideIcon, PanelRightClose, RotateCw, ScrollText, Search, Smartphone, Trash2 } from 'lucide-react'
 import type { OficinaContext, OficinaContextDetail, OficinaDoc, OficinaEntry, OficinaFile, OficinaRepo, OficinaRepoSummary } from '@studio/shared'
 import { FileBlock } from '@/components/file-block'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
-import { Progress } from '@/components/ui/progress'
 import { Switch } from '@/components/ui/switch'
 import { ApiError, api } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -96,45 +95,49 @@ export function OficinaPanel({ terminalId, place, onClose }: { terminalId: strin
         ) : (
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 scroll-discreto">
             <section className="flex shrink-0 flex-col rounded-[18px] border bg-card p-1.5">
-              <div className="flex h-7 items-center px-2 text-[12.5px] text-muted-foreground">
+              <div className="flex h-8 items-center px-2.5 text-[13px] font-medium text-muted-foreground">
                 Ambiente
                 <Button size="sm" variant="ghost" className="ml-auto size-7 p-0 text-muted-foreground" aria-label="Recolher o painel" title="Recolher o painel" onClick={onClose}>
                   <PanelRightClose />
                 </Button>
               </div>
-              <Item icon={Folder} label={place.name} hint={place.path} />
-              {repos?.length === 1 ? <Item icon={GitBranch} label={repos[0].branch ?? 'sem branch'} mono /> : !!repos?.length && <Item icon={GitBranch} label="Repositórios" count={repos.length} onClick={() => push({ kind: 'repos' })} />}
-              <Item icon={ScrollText} label="Instruções" count={instructions?.length} onClick={() => push({ kind: 'instrucoes' })} />
-              <Item icon={Brain} label="Memória" count={memories?.length} onClick={() => push({ kind: 'memorias' })} />
+              <Item icon={Folder} label="Pasta" value={place.path} mono />
+              {repos?.length === 1 ? (
+                <Item icon={GitBranch} label="Branch" value={repos[0].branch ?? 'sem branch'} mono />
+              ) : (
+                !!repos?.length && <Item icon={GitBranch} label="Repositórios" value={String(repos.length)} onClick={() => push({ kind: 'repos' })} />
+              )}
+              <Item icon={ScrollText} label="Instruções" value={instructions ? docsLabel(instructions, 'arquivo', 'arquivos') : '…'} onClick={() => push({ kind: 'instrucoes' })} />
+              <Item icon={Brain} label="Memória" value={memories ? `${memories.length} ${memories.length === 1 ? 'item' : 'itens'}` : '…'} onClick={() => push({ kind: 'memorias' })} />
               <Remote base={base} />
             </section>
-            <button type="button" onClick={() => push({ kind: 'contexto' })} className="flex h-11 shrink-0 items-center gap-1 rounded-[18px] border bg-card px-3.5 text-left text-[13px] font-medium hover:bg-muted">
-              Contexto
-              <ChevronRight className="size-3.5 text-muted-foreground" />
-              {used !== null && (
-                <span className="ml-auto flex items-center gap-2 text-[12.5px] text-muted-foreground tabular-nums">
-                  {used}%
-                  <Progress value={used} className="h-1 w-10" indicatorClassName={cn(used >= 80 ? 'bg-amber-500' : 'bg-blue-500')} />
-                </span>
-              )}
+            <button type="button" onClick={() => push({ kind: 'contexto' })} className="flex shrink-0 flex-col gap-2.5 rounded-[18px] border bg-card px-4 py-3.5 text-left hover:border-line-strong">
+              <span className="text-[13px] font-medium text-muted-foreground">Contexto</span>
+              <span className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
+                <span className={cn('block h-full rounded-full', used !== null && used >= 80 ? 'bg-warning' : 'bg-foreground')} style={{ width: `${used ?? 0}%` }} />
+              </span>
+              <span className="flex items-center text-[13px]">
+                <span className="flex-1 font-medium">{ctx ? `${used}% · ${mil(ctx.used)} de ${mil(ctx.window)}` : 'Sem conversa ainda'}</span>
+                <span className="font-semibold text-info">Detalhar</span>
+              </span>
             </button>
-            <section className="flex shrink-0 flex-col rounded-[18px] border bg-card p-1.5">
-              <div className="flex h-7 items-center px-2 text-[12.5px] text-muted-foreground">Alterações</div>
-              <button type="button" onClick={() => push({ kind: 'alteracoes' })} className="flex h-8 items-center gap-2.5 rounded-md px-2 text-left text-[13px] hover:bg-muted">
-                <GitCompare className="size-4 shrink-0 text-muted-foreground" />
+            <button type="button" onClick={() => push({ kind: 'alteracoes' })} className="flex shrink-0 flex-col gap-2 rounded-[18px] border bg-card px-4 py-3.5 text-left hover:border-line-strong">
+              <span className="text-[13px] font-medium text-muted-foreground">Alterações</span>
+              <span className="flex items-center gap-2 text-[13.5px]">
                 {changed ? (
                   <>
-                    <span className="font-mono text-[12.5px] text-success">+{added.toLocaleString('pt-BR')}</span>
-                    <span className="-ml-1 font-mono text-[12.5px] text-red-600 dark:text-red-400">−{removed.toLocaleString('pt-BR')}</span>
-                    <span className="ml-auto text-[12px] text-muted-foreground">
+                    <span className="flex-1 font-medium">
                       {changed} {changed === 1 ? 'arquivo' : 'arquivos'}
                     </span>
+                    <span className="font-mono text-[12.5px] text-success">+{added.toLocaleString('pt-BR')}</span>
+                    <span className="font-mono text-[12.5px] text-red-600 dark:text-red-400">−{removed.toLocaleString('pt-BR')}</span>
                   </>
                 ) : (
-                  <span className="text-muted-foreground">{repos ? 'Sem mudanças' : 'Carregando…'}</span>
+                  <span className="flex-1 text-muted-foreground">{repos ? 'Sem mudanças' : 'Carregando…'}</span>
                 )}
-              </button>
-            </section>
+                <ChevronRight className="size-4 text-faint" />
+              </span>
+            </button>
             <Files base={base} onOpen={openFile} onRoot={setRoot} />
           </div>
         )}
@@ -177,31 +180,30 @@ function Remote({ base }: { base: string }) {
   )
 }
 
-function Item({ icon: Icon, label, hint, count, mono, onClick }: { icon: LucideIcon; label: string; hint?: string; count?: number; mono?: boolean; onClick?: () => void }) {
+function Item({ icon: Icon, label, value, mono, onClick }: { icon: LucideIcon; label: string; value: string; mono?: boolean; onClick?: () => void }) {
   const body = (
     <>
       <Icon className="size-4 shrink-0 text-muted-foreground" />
-      <span className={cn('shrink-0 truncate', mono && 'font-mono text-[12.5px]')}>{label}</span>
-      {hint && <span className="min-w-0 truncate font-mono text-[12px] text-muted-foreground">{hint}</span>}
-      {onClick && (
-        <span className="ml-auto flex items-center gap-1 text-[12px] text-muted-foreground">
-          {count !== undefined && count}
-          <ChevronRight className="size-3.5" />
-        </span>
-      )}
+      <span className="w-[84px] shrink-0 text-muted-foreground">{label}</span>
+      <span className={cn('min-w-0 flex-1 truncate', mono ? 'font-mono text-[12.5px]' : 'font-medium')} title={value}>
+        {value}
+      </span>
+      {onClick && <ChevronRight className="size-3.5 shrink-0 text-faint" />}
     </>
   )
-  const cls = 'flex h-8 min-w-0 items-center gap-2.5 rounded-md px-2 text-left text-[13px]'
+  const cls = 'flex h-8 min-w-0 items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px]'
   return onClick ? (
     <button type="button" onClick={onClick} className={cn(cls, 'hover:bg-muted')}>
       {body}
     </button>
   ) : (
-    <div className={cls} title={hint}>
-      {body}
-    </div>
+    <div className={cls}>{body}</div>
   )
 }
+
+const mil = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)} mil` : String(n))
+// "CLAUDE.md · 2 arquivos": o primeiro pelo nome, para reconhecer de relance.
+const docsLabel = (docs: OficinaDoc[], um: string, varios: string) => (docs.length ? `${docs[0].label}${docs.length > 1 ? ` · ${docs.length} ${varios}` : ''}` : `nenhum ${um}`)
 
 function Repos({ repos, onChanges }: { repos: OficinaRepoSummary[] | null; onChanges: () => void }) {
   if (!repos) return <p className="p-3 text-[13px] text-muted-foreground">Carregando…</p>
