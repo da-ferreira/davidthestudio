@@ -116,7 +116,8 @@ async function run(user: User, r: Row, prompt: Prompt) {
       ...MEMORIA_TOOLS.map((t): Tool<DavidCtx> => ({ ...t, run: (a) => t.run(a, { userId: user.id, origem: 'david' }) })),
       ...(NAVEGADOR_TOOLS as Tool<DavidCtx>[]),
     ]
-    tools = await serveTools(`david-${r.id}`, all, { user })
+    // O macOS limita o caminho do socket a 104 caracteres; o uuid inteiro estourava dentro de Application Support.
+    tools = await serveTools(`d-${r.id.slice(0, 8)}`, all, { user })
     session = claude.start({
       cwd: DIR,
       prompt,

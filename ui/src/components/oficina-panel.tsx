@@ -74,7 +74,7 @@ export function OficinaPanel({ terminalId, place, onClose }: { terminalId: strin
   const used = ctx ? Math.min(100, Math.round((ctx.used / ctx.window) * 100)) : null
 
   return (
-    <aside style={{ width }} className="relative max-w-[50%] min-w-0 shrink-0 overflow-hidden border-l bg-background">
+    <aside style={{ width }} className="relative max-w-[50%] min-w-0 shrink-0 overflow-hidden border-l bg-surface">
       {/* Absoluto: a lista comprida não pode ditar a altura da página, senão a janela inteira rola. */}
       <div className="absolute inset-0 flex flex-col">
         {view?.kind === 'file' ? (
@@ -94,8 +94,8 @@ export function OficinaPanel({ terminalId, place, onClose }: { terminalId: strin
             <Docs base={base} kind={view.kind} onOpen={openFile} shown={shown} />
           </SubView>
         ) : (
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto scroll-discreto">
-            <section className="flex shrink-0 flex-col px-2 pt-2.5 pb-2">
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 scroll-discreto">
+            <section className="flex shrink-0 flex-col rounded-[18px] border bg-card p-1.5">
               <div className="flex h-7 items-center px-2 text-[12.5px] text-muted-foreground">
                 Ambiente
                 <Button size="sm" variant="ghost" className="ml-auto size-7 p-0 text-muted-foreground" aria-label="Recolher o painel" title="Recolher o painel" onClick={onClose}>
@@ -108,8 +108,7 @@ export function OficinaPanel({ terminalId, place, onClose }: { terminalId: strin
               <Item icon={Brain} label="Memória" count={memories?.length} onClick={() => push({ kind: 'memorias' })} />
               <Remote base={base} />
             </section>
-            <div className="mx-4 border-t" />
-            <button type="button" onClick={() => push({ kind: 'contexto' })} className="mx-2 my-1.5 flex h-8 shrink-0 items-center gap-1 rounded-md px-2 text-left text-[13px] hover:bg-muted">
+            <button type="button" onClick={() => push({ kind: 'contexto' })} className="flex h-11 shrink-0 items-center gap-1 rounded-[18px] border bg-card px-3.5 text-left text-[13px] font-medium hover:bg-muted">
               Contexto
               <ChevronRight className="size-3.5 text-muted-foreground" />
               {used !== null && (
@@ -119,8 +118,7 @@ export function OficinaPanel({ terminalId, place, onClose }: { terminalId: strin
                 </span>
               )}
             </button>
-            <div className="mx-4 border-t" />
-            <section className="flex shrink-0 flex-col px-2 py-2">
+            <section className="flex shrink-0 flex-col rounded-[18px] border bg-card p-1.5">
               <div className="flex h-7 items-center px-2 text-[12.5px] text-muted-foreground">Alterações</div>
               <button type="button" onClick={() => push({ kind: 'alteracoes' })} className="flex h-8 items-center gap-2.5 rounded-md px-2 text-left text-[13px] hover:bg-muted">
                 <GitCompare className="size-4 shrink-0 text-muted-foreground" />
@@ -137,7 +135,6 @@ export function OficinaPanel({ terminalId, place, onClose }: { terminalId: strin
                 )}
               </button>
             </section>
-            <div className="mx-4 border-t" />
             <Files base={base} onOpen={openFile} onRoot={setRoot} />
           </div>
         )}
@@ -409,7 +406,7 @@ function Files({ base, onOpen, onRoot }: { base: string; onOpen: (p: string) => 
 
   const iconButton = 'size-7 shrink-0 p-0 text-muted-foreground'
   return (
-    <section className="flex min-h-72 flex-1 flex-col gap-1.5 px-2 pt-2">
+    <section className="flex min-h-72 flex-1 flex-col gap-1.5 rounded-[18px] border bg-card px-1.5 pt-2">
       <div className="flex h-7 shrink-0 items-center gap-0.5 pl-2 text-[12.5px] text-muted-foreground">
         <span className="mr-auto">Arquivos</span>
         <Button size="sm" variant="ghost" className={iconButton} aria-label="Novo arquivo" title="Novo arquivo" onClick={() => ((target.current = null), startCreate(false))}>

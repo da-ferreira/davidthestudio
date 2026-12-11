@@ -71,17 +71,17 @@ export function Lousas() {
         {!!items?.length && (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-5">
             {items.map((l) => (
-              <div key={l.id} className="group flex flex-col overflow-hidden rounded-xl border hover:border-foreground/20">
-                <button type="button" onClick={() => navigate(`/quadro/${l.id}`)} className="relative flex h-44 items-center justify-center overflow-hidden border-b bg-white">
+              <div key={l.id} className="group flex flex-col overflow-hidden rounded-[22px] border bg-card shadow-[0_1px_2px_rgb(0_0_0/0.03),0_6px_20px_-8px_rgb(0_0_0/0.08)] hover:border-foreground/20">
+                <button type="button" onClick={() => navigate(`/quadro/${l.id}`)} className="relative flex h-48 items-center justify-center overflow-hidden border-b bg-[#fbfbfa]">
                   {l.thumbnail ? (
                     <img src={l.thumbnail} alt="" className="absolute inset-0 size-full object-contain p-4" />
                   ) : (
                     <span className="text-faint">{l.pending ? 'Montando o desenho…' : 'Em branco'}</span>
                   )}
                 </button>
-                <div className="flex items-center gap-2 px-3 py-2.5">
+                <div className="flex items-center gap-2 px-4 py-3.5">
                   <button type="button" onClick={() => navigate(`/quadro/${l.id}`)} className="min-w-0 flex-1 text-left">
-                    <div className="truncate font-medium">{l.name}</div>
+                    <div className="truncate text-[15px] font-semibold">{l.name}</div>
                     <div className="text-[13px] text-muted-foreground">{new Date(l.updatedAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</div>
                   </button>
                   <DropdownMenu>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { Archive, ArchiveRestore, Globe, SquareTerminal, Code, Copy, Link2, Maximize2, Minimize2, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PanelRightOpen, Pencil, Play, Plus, Power, X } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronRight, Folder, FolderPlus, Globe, SquareTerminal, Code, Copy, Link2, Maximize2, Minimize2, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PanelRightOpen, Pencil, Play, Plus, Power, X } from 'lucide-react'
 import type { DemandaDetail, StudioTerminal, TerminalList, TerminalProject } from '@studio/shared'
 import { Topbar } from '@/components/topbar'
 import { TerminalPanel } from '@/components/terminal-panel'
@@ -23,6 +23,7 @@ const LAST_TERMINAL = 'studio.terminais.ultimo:'
 const COLLAPSED = 'studio.terminais.lista-recolhida'
 const HIDDEN = 'studio.terminais.removidos'
 const SIDE = 'studio.oficina.painel'
+const ABERTOS = 'studio.oficina.abertos'
 
 type DialogState = { kind: 'new'; folder: string; demanda: string | null } | { kind: 'project' } | { kind: 'rename' | 'link'; terminal: StudioTerminal } | null
 
@@ -75,6 +76,15 @@ export function Terminais() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+
+  // Projeto aberto ou fechado na árvore; sem escolha, abre o atual e os que têm terminal rodando.
+  const [abertos, setAbertos] = useState<Record<string, boolean>>(() => JSON.parse(localStorage.getItem(ABERTOS) ?? '{}'))
+  const setAberto = (folder: string, open: boolean) =>
+    setAbertos((a) => {
+      const next = { ...a, [folder]: open }
+      localStorage.setItem(ABERTOS, JSON.stringify(next))
+      return next
+    })
 
   // O terminal que está montado continua na tela depois de encerrado, até trocar de terminal.
   const [opened, setOpened] = useState<string | null>(null)
@@ -165,15 +175,16 @@ export function Terminais() {
       key={t.id}
       type="button"
       onClick={() => pick(t)}
-      className={cn('flex shrink-0 items-start gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-muted', t.id === selected?.id && 'bg-muted')}
+      className={cn('ml-5 flex shrink-0 items-start gap-2.5 rounded-xl px-2.5 py-2 text-left hover:bg-muted', t.id === selected?.id && 'bg-muted')}
     >
       <span className="flex h-5 items-center">
         <Dot running={t.running} />
       </span>
       <span className="flex min-w-0 flex-col">
-        <span className="truncate font-medium">{t.title}</span>
+        <span className={cn('truncate text-[13.5px]', t.id === selected?.id ? 'font-semibold' : 'font-medium')}>{t.title}</span>
         <span className="truncate text-[12px] text-muted-foreground">
-          {t.running ? 'Aberto' : `Parado · ${timeAgo(t.updatedAt)}`}
+          {t.demanda ? `${t.demanda.label} · ` : ''}
+          {t.atencao ? (t.atencao.kind === 'permissao' ? 'pediu permissão' : 'esperando você') : t.running ? 'Aberto' : `Parado · ${timeAgo(t.updatedAt)}`}
         </span>
       </span>
     </button>
@@ -182,7 +193,7 @@ export function Terminais() {
   return (
     <>
       <Topbar
-        crumbs={['Oficina']}
+        crumbs={['Oficina', ...(project ? [project.name] : []), ...(selected && modo === 'terminal' ? [selected.title] : [])]}
         actions={
           <>
             {navegador && (
@@ -200,34 +211,10 @@ export function Terminais() {
                 </TabsList>
               </Tabs>
             )}
-            {modo === 'terminal' && (
-              <Button size="sm" disabled={!project} onClick={newHere}>
-                <Plus />
-                Novo terminal
-              </Button>
-            )}
           </>
         }
       />
       {modo === 'navegador' && <NavegadorPane onTerminal={() => setModo('terminal')} />}
-      <div className={cn('flex shrink-0 items-center gap-1 overflow-x-auto border-b px-3', modo === 'navegador' && 'hidden')}>
-        {projects.map((p) => {
-          const running = runningIn(p.folder)
-          const current = p.folder === project?.folder
-          return (
-            <div key={p.folder} className={cn('flex h-10 shrink-0 items-center border-b-2 border-transparent pr-2 text-muted-foreground', current && 'border-foreground text-foreground')}>
-              <button type="button" title={p.path} onClick={() => select(p.folder)} className={cn('flex h-full items-center gap-1.5 pr-1 pl-3 hover:text-foreground', current && 'font-medium')}>
-                {p.name}
-                {running > 0 && <Badge className="bg-green-500/15 px-1.5 text-green-700 tabular-nums dark:text-green-400">{running}</Badge>}
-              </button>
-            </div>
-          )
-        })}
-        <Button size="sm" variant="ghost" className="shrink-0 text-muted-foreground" onClick={() => setDialog({ kind: 'project' })}>
-          <Plus />
-          Projeto
-        </Button>
-      </div>
       {error && <p className="border-b px-4 py-2 text-[13px] text-destructive">{error}</p>}
       {data && !project ? (
         <div className={cn('m-auto flex flex-col items-center gap-3 text-muted-foreground', modo === 'navegador' && 'hidden')}>
@@ -254,58 +241,104 @@ export function Terminais() {
               ))}
             </div>
           ) : (
-            <div className="flex w-[286px] shrink-0 flex-col gap-1 overflow-y-auto border-r p-2.5">
-              <div className="flex items-center gap-1 pb-1 pl-1">
-                <span className="truncate font-mono text-[12px] text-muted-foreground">{project?.path}</span>
-                <Button size="sm" variant="ghost" className="ml-auto size-7 shrink-0 p-0 text-muted-foreground" aria-label="Recolher a lista" onClick={toggleList}>
+            <div className="flex w-[264px] shrink-0 flex-col border-r bg-background">
+              <div className="flex items-center gap-1.5 px-4 pt-4 pb-2">
+                <span className="flex-1 text-[15px] font-semibold">Projetos</span>
+                <Button size="icon-sm" variant="secondary" aria-label="Adicionar projeto" title="Adicionar projeto" onClick={() => setDialog({ kind: 'project' })}>
+                  <FolderPlus />
+                </Button>
+                <Button size="icon-sm" aria-label="Novo terminal" title={project ? `Novo terminal em ${project.name}` : 'Novo terminal'} disabled={!project} onClick={newHere}>
+                  <Plus />
+                </Button>
+                <Button size="icon-sm" variant="ghost" className="text-muted-foreground" aria-label="Recolher a lista" title="Recolher a lista" onClick={toggleList}>
                   <PanelLeftClose />
                 </Button>
               </div>
-              <Button size="sm" variant="outline" className="mb-1 shrink-0" disabled={!project} onClick={newHere}>
-                <Plus />
-                <span className="truncate">Novo terminal em {project?.name}</span>
-              </Button>
-              {active.map(item)}
+              <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2.5 pb-2">
+                {projects.map((p) => {
+                  const current = p.folder === project?.folder
+                  const running = runningIn(p.folder)
+                  const isOpen = abertos[p.folder] ?? (current || running > 0)
+                  const ts = data?.terminals.filter((t) => t.folder === p.folder && !t.archived) ?? []
+                  return (
+                    <div key={p.folder} className="flex shrink-0 flex-col gap-0.5">
+                      <button
+                        type="button"
+                        title={p.path}
+                        onClick={() => {
+                          if (!current) select(p.folder)
+                          setAberto(p.folder, current ? !isOpen : true)
+                        }}
+                        className="flex h-9 items-center gap-2 rounded-xl px-2 text-left hover:bg-muted"
+                      >
+                        <ChevronRight className={cn('size-3.5 shrink-0 text-faint transition-transform', isOpen && 'rotate-90')} />
+                        <Folder className="size-4 shrink-0" />
+                        <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{p.name}</span>
+                        {running > 0 && <Badge className="bg-green-500/15 px-1.5 text-green-700 tabular-nums dark:text-green-400">{running}</Badge>}
+                      </button>
+                      {isOpen && ts.map(item)}
+                      {isOpen && !ts.length && (
+                        <button type="button" onClick={() => setDialog({ kind: 'new', folder: p.folder, demanda: null })} className="ml-7 flex h-8 items-center gap-1.5 rounded-lg px-2 text-[12.5px] text-muted-foreground hover:bg-muted hover:text-foreground">
+                          <Plus className="size-3.5" />
+                          Novo terminal
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
               {archived.length > 0 && (
-                <button type="button" className="shrink-0 px-2.5 py-1.5 text-left text-[12px] text-muted-foreground hover:text-foreground" onClick={() => setShowArchived(!showArchived)}>
-                  {showArchived ? 'Esconder arquivados' : `Ver arquivados (${archived.length})`}
-                </button>
-              )}
-              {showArchived &&
-                archived.map((t) => (
-                  <div key={t.id} className="flex shrink-0 items-center gap-2 px-2.5 py-1 text-muted-foreground">
-                    <span className="truncate">{t.title}</span>
-                    <Button size="sm" variant="ghost" className="ml-auto size-7 shrink-0 p-0" title="Desarquivar" aria-label="Desarquivar" onClick={() => act(api(`/terminais/${t.id}`, { method: 'PATCH', body: { archived: false } }))}>
-                      <ArchiveRestore />
-                    </Button>
+                <div className="flex max-h-[40%] shrink-0 flex-col border-t px-2.5 py-2">
+                  <button type="button" className="flex h-8 shrink-0 items-center gap-2 rounded-lg px-2 text-left text-[13px] text-muted-foreground hover:text-foreground" onClick={() => setShowArchived(!showArchived)}>
+                    <Archive className="size-4" />
+                    <span className="flex-1">Arquivados em {project?.name}</span>
+                    <span className="text-faint tabular-nums">{archived.length}</span>
+                  </button>
+                  <div className="overflow-y-auto">
+                    {showArchived &&
+                      archived.map((t) => (
+                        <div key={t.id} className="flex items-center gap-2 py-1 pr-1 pl-8 text-[13px] text-muted-foreground">
+                          <span className="truncate">{t.title}</span>
+                          <Button size="icon-sm" variant="ghost" className="ml-auto shrink-0" title="Desarquivar" aria-label="Desarquivar" onClick={() => act(api(`/terminais/${t.id}`, { method: 'PATCH', body: { archived: false } }))}>
+                            <ArchiveRestore />
+                          </Button>
+                        </div>
+                      ))}
                   </div>
-                ))}
+                </div>
+              )}
             </div>
           )}
           {selected ? (
             <div data-full-terminal={full || undefined} className={cn('flex min-w-0 flex-1 flex-col', full && 'fixed inset-0 z-40 bg-background')}>
-              <header className="flex h-11 shrink-0 items-center gap-2.5 border-b px-3 whitespace-nowrap">
-                <span className="truncate font-medium">{selected.title}</span>
-                <Badge className={selected.running ? 'bg-green-500/15 text-green-700 dark:text-green-400' : 'bg-muted text-muted-foreground'}>{selected.running ? 'aberto' : 'parado'}</Badge>
-                {selected.demanda && (
-                  <Link to={`/demandas/${selected.demanda.id}`}>
-                    <Badge className="bg-info-soft text-info">demanda {selected.demanda.label}</Badge>
-                  </Link>
-                )}
-                <span className="min-w-0 shrink-[3] truncate text-[12px] text-muted-foreground">
-                  {project?.name} · <span className="font-mono">{project?.path}</span>
+              <header className="flex h-[58px] shrink-0 items-center gap-2.5 border-b border-[#1f1f1f] bg-black px-4 whitespace-nowrap text-white [&_button]:text-neutral-400 [&_button:hover]:bg-white/10 [&_button:hover]:text-white">
+                <div className="flex min-w-0 flex-col">
+                  <span className="truncate text-[14px] font-semibold">{selected.title}</span>
+                  <span className="truncate text-[12px] text-neutral-500">
+                    {selected.demanda ? (
+                      <Link to={`/demandas/${selected.demanda.id}`} className="hover:text-neutral-300">
+                        {selected.demanda.label} {selected.demanda.subject}
+                      </Link>
+                    ) : (
+                      <span className="font-mono">{project?.path}</span>
+                    )}
+                  </span>
+                </div>
+                <span className={cn('inline-flex h-[26px] shrink-0 items-center gap-1.5 rounded-full bg-[#1a1a1a] px-2.5 text-[12px] font-medium', selected.running ? 'text-neutral-300' : 'text-neutral-500')}>
+                  <span className={cn('size-[7px] rounded-full', selected.running ? 'bg-green-500' : 'bg-neutral-600')} />
+                  {selected.running ? 'aberto' : 'parado'}
                 </span>
                 {!side && (
-                  <Button size="sm" variant="outline" className="ml-auto size-8 shrink-0 p-0" aria-label="Abrir o painel" title="Arquivos, alterações, instruções e memória" onClick={toggleSide}>
+                  <Button size="sm" variant="ghost" className="ml-auto size-8 shrink-0 p-0" aria-label="Abrir o painel" title="Arquivos, alterações, instruções e memória" onClick={toggleSide}>
                     <PanelRightOpen />
                   </Button>
                 )}
-                <Button size="sm" variant="outline" className={cn('size-8 shrink-0 p-0', side && 'ml-auto')} aria-label={full ? 'Recolher' : 'Expandir'} title={full ? 'Recolher' : 'Expandir'} onClick={() => setFull(!full)}>
+                <Button size="sm" variant="ghost" className={cn('size-8 shrink-0 p-0', side && 'ml-auto')} aria-label={full ? 'Recolher' : 'Expandir'} title={full ? 'Recolher' : 'Expandir'} onClick={() => setFull(!full)}>
                   {full ? <Minimize2 /> : <Maximize2 />}
                 </Button>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button size="sm" variant="outline" className="size-8 shrink-0 p-0" aria-label="Ações do terminal">
+                    <Button size="sm" variant="ghost" className="size-8 shrink-0 p-0" aria-label="Ações do terminal">
                       <MoreHorizontal />
                     </Button>
                   </DropdownMenuTrigger>

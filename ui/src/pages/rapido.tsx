@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowUp, Check, ExternalLink, FileText, FolderKanban, Plus, 
 import type { DavidConversa, DavidDia, DavidEvento, DavidWs, DemandaOrigem, DemandaPage, LousaSummary, StudioTerminal, TerminalList } from '@studio/shared'
 import { Button } from '@/components/ui/button'
 import { Markdown } from '@/components/markdown'
+import { UsoCompacto } from '@/components/usage'
 import { api, ApiError } from '@/lib/api'
 import { quando } from '@/lib/datas'
 import { cn } from '@/lib/utils'
@@ -194,6 +195,7 @@ export function Rapido() {
               })}
             </div>
           ))}
+        {!q && <UsoCompacto />}
         {!q && (
           <div className="pt-3">
             <div className="px-3 pb-1.5 text-[12px] font-semibold text-muted-foreground">Hoje</div>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink } from 'react-router'
-import { Bell, BookOpen, Brain, Sparkles, FolderKanban, LogOut, Mail, Monitor, Moon, Plug, Shapes, SquareTerminal, Sun, Users, type LucideIcon } from 'lucide-react'
+import { Bell, BookOpen, Brain, Search, Sparkles, FolderKanban, LogOut, Mail, Monitor, Moon, Plug, Shapes, SquareTerminal, Sun, Users, type LucideIcon } from 'lucide-react'
 import {
   Sidebar,
   SidebarContent,
@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/sidebar'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
+import { Busca } from '@/components/busca'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { useNotifications } from '@/lib/notifications'
@@ -178,6 +179,17 @@ function GlobalNav() {
       .then((r) => setMail(r.unread))
       .catch(() => {})
   }, [items])
+  const [busca, setBusca] = useState(false)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      // Só ⌘: Ctrl+K apaga a linha no terminal da Oficina.
+      if (!e.metaKey || e.key.toLowerCase() !== 'k') return
+      e.preventDefault()
+      setBusca(true)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   const nav: NavItem[] = [
     { id: 'inicio', to: '/', end: true, icon: Sparkles, label: 'david' },
     { id: 'demandas', to: '/demandas', icon: FolderKanban, label: 'Demandas' },
@@ -191,7 +203,17 @@ function GlobalNav() {
     ...(user.admin ? [{ id: 'usuarios', to: '/usuarios', icon: Users, label: 'Usuários' }] : []),
   ]
   return (
-    <SidebarGroup>
+    <SidebarGroup className="gap-3">
+      <button
+        type="button"
+        onClick={() => setBusca(true)}
+        className="flex h-10 items-center gap-2.5 rounded-xl border border-sidebar-border bg-background px-3 text-[14px] text-faint shadow-[0_1px_2px_rgb(0_0_0/0.03)] hover:text-muted-foreground"
+      >
+        <Search className="size-4" />
+        <span className="flex-1 text-left">Buscar…</span>
+        <span className="font-mono text-[12px]">⌘K</span>
+      </button>
+      <Busca open={busca} onOpenChange={setBusca} paginas={nav.map((i) => ({ to: i.to, label: i.label, icon: <i.icon /> }))} />
       <SidebarGroupContent>
         <SortableMenu storageKey={GLOBAL_MENU} items={nav} />
       </SidebarGroupContent>

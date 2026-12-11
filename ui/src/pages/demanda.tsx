@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { BookOpen, Check, ChevronDown, Copy, Eye, EyeOff, ExternalLink, FileText, Loader2, MessageSquare, MoreHorizontal, Paperclip, Pencil, Plus, Sparkles, Terminal } from 'lucide-react'
+import { BookOpen, Check, ChevronDown, Copy, Eye, EyeOff, ExternalLink, FileText, Loader2, Maximize2, MessageSquare, MoreHorizontal, Paperclip, Pencil, Plus, Sparkles, Terminal, X } from 'lucide-react'
 import type { DemandaActivity, DemandaAttachment, DemandaDetail, DemandaEditOptions, DemandaPatch, DemandaPerson, DemandasMeta, TerminalList } from '@studio/shared'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -245,8 +245,10 @@ const readBase64 = (file: File) =>
 
 const MAX_ATTACHMENT = 25 * 1024 * 1024
 
-export function Demanda() {
-  const { demandaId } = useParams()
+// Tela cheia (rota /demandas/:id) ou painel lateral da lista, com expandir e fechar.
+export function Demanda({ id, painel }: { id?: string; painel?: { onClose: () => void } } = {}) {
+  const params = useParams()
+  const demandaId = id ?? params.demandaId
   const [d, setD] = useState<DemandaDetail | null>(null)
   const [meta, setMeta] = useState<DemandasMeta | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -373,65 +375,77 @@ export function Demanda() {
   const commentCount = activities.filter((a) => a.comment).length
   const shown = only === 'comentarios' ? activities.filter((a) => a.comment) : activities
 
+  const acoes = (
+      d && (
+        <div className="flex items-center gap-2">
+          <TerminalButton demandaId={d.id} />
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" variant="outline" className="px-2" aria-label="Mais ações">
+                {copied ? <Check className="size-4" /> : <MoreHorizontal className="size-4" />}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                onSelect={() =>
+                  navigator.clipboard.writeText(demandaClipboard(d)).then(() => {
+                    setCopied(true)
+                    setTimeout(() => setCopied(false), 1500)
+                  })
+                }
+              >
+                <Copy />
+                Copiar demanda
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => navigate(`/tutoriais/novo?demanda=${d.id}`)}>
+                <BookOpen />
+                Criar tutorial
+              </DropdownMenuItem>
+              {d.watching !== null && (
+                <DropdownMenuItem
+                  disabled={busy === 'watch'}
+                  onSelect={() =>
+                    run('watch', () =>
+                      api<DemandaDetail>(`/demandas/${demandaId}/observar`, {
+                        method: 'POST',
+                        body: { watch: !d.watching },
+                      }),
+                    )
+                  }
+                >
+                  {d.watching ? <EyeOff /> : <Eye />}
+                  {d.watching ? 'Deixar de observar' : 'Observar'}
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem asChild>
+                <a href={d.url} target="_blank" rel="noreferrer">
+                  <ExternalLink />
+                  Abrir no {d.origem === 'github' ? 'GitHub' : 'OpenProject'}
+                </a>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      )
+  )
+
   return (
     <>
-      <Topbar
-        crumbs={['Demandas', d?.label ?? (demandaId?.startsWith('gh-') ? '…' : `#${demandaId}`)]}
-        actions={
-          d && (
-            <div className="flex items-center gap-2">
-              <TerminalButton demandaId={d.id} />
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button size="sm" variant="outline" className="px-2" aria-label="Mais ações">
-                    {copied ? <Check className="size-4" /> : <MoreHorizontal className="size-4" />}
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem
-                    onSelect={() =>
-                      navigator.clipboard.writeText(demandaClipboard(d)).then(() => {
-                        setCopied(true)
-                        setTimeout(() => setCopied(false), 1500)
-                      })
-                    }
-                  >
-                    <Copy />
-                    Copiar demanda
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => navigate(`/tutoriais/novo?demanda=${d.id}`)}>
-                    <BookOpen />
-                    Criar tutorial
-                  </DropdownMenuItem>
-                  {d.watching !== null && (
-                    <DropdownMenuItem
-                      disabled={busy === 'watch'}
-                      onSelect={() =>
-                        run('watch', () =>
-                          api<DemandaDetail>(`/demandas/${demandaId}/observar`, {
-                            method: 'POST',
-                            body: { watch: !d.watching },
-                          }),
-                        )
-                      }
-                    >
-                      {d.watching ? <EyeOff /> : <Eye />}
-                      {d.watching ? 'Deixar de observar' : 'Observar'}
-                    </DropdownMenuItem>
-                  )}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem asChild>
-                    <a href={d.url} target="_blank" rel="noreferrer">
-                      <ExternalLink />
-                      Abrir no {d.origem === 'github' ? 'GitHub' : 'OpenProject'}
-                    </a>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          )
-        }
-      />
+      {painel ? (
+        <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
+          <span className="min-w-0 flex-1 truncate font-semibold">{d?.label ?? (demandaId?.startsWith('gh-') ? '…' : `#${demandaId}`)}</span>
+          {acoes}
+          <Button size="icon-sm" variant="ghost" aria-label="Expandir" title="Abrir em tela cheia" onClick={() => navigate(`/demandas/${demandaId}`)}>
+            <Maximize2 />
+          </Button>
+          <Button size="icon-sm" variant="ghost" aria-label="Fechar" title="Fechar" onClick={painel.onClose}>
+            <X />
+          </Button>
+        </header>
+      ) : (
+        <Topbar crumbs={['Demandas', d?.label ?? (demandaId?.startsWith('gh-') ? '…' : `#${demandaId}`)]} actions={acoes} />
+      )}
       {error && <div className="px-8 py-7 text-destructive">{error}</div>}
       {!d && !error && (
         <div className="flex flex-col gap-4 px-8 py-7">

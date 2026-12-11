@@ -10,6 +10,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Topbar } from '@/components/topbar'
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import { Demanda as DemandaTela } from '@/pages/demanda'
 import { timeAgo } from '@/components/notifications'
 import { NovaDemanda } from '@/components/nova-demanda'
 import { DemandaStatusBadge, DueDate, isDueDateSettled, Priority } from '@/components/demanda-badges'
@@ -55,7 +57,7 @@ const FILTER_KEYS = ['escopo', 'situacao', 'status', 'projeto', 'tipo', 'priorid
 function FilterSelect({ value, onChange, all, options, active }: { value: string; onChange: (v: string) => void; all?: string; options: { id: string; label: string }[]; active?: boolean }) {
   return (
     <Select value={value || ALL} onValueChange={(v) => onChange(v === ALL ? '' : v)}>
-      <SelectTrigger size="sm" className={cn('w-auto max-w-[240px] gap-1.5', (active ?? !!value) && 'border-foreground/25 bg-surface-2 font-medium')}>
+      <SelectTrigger size="sm" className={cn('w-auto max-w-[240px] gap-1.5', (active ?? !!value) && 'border-foreground bg-foreground text-background dark:bg-foreground [&_svg]:text-background')}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -193,8 +195,7 @@ function AbrirKanban({ kanbans, atual }: { kanbans: DemandasMeta['projects']; at
 }
 
 // Colunas do kanban escolhido ou, com vários, a união por nome na ordem de cada board.
-function Kanban({ page, meta, projeto, ativas }: { page: DemandaPage | null; meta: DemandasMeta | null; projeto: string; ativas: Record<string, string[]> }) {
-  const navigate = useNavigate()
+function Kanban({ page, meta, projeto, ativas, onOpen }: { page: DemandaPage | null; meta: DemandasMeta | null; projeto: string; ativas: Record<string, string[]>; onOpen: (id: string) => void }) {
   const names = projeto ? (meta?.projects.find((p) => p.id === projeto)?.columns ?? []) : (meta?.statuses.map((s) => s.name) ?? [])
   const items = page?.items ?? []
   const semStatus = items.filter((d) => !d.status || !names.includes(d.status.name))
@@ -205,7 +206,7 @@ function Kanban({ page, meta, projeto, ativas }: { page: DemandaPage | null; met
       {columns.map((c) => {
         const s = meta?.statuses.find((x) => x.name === c.name)
         return (
-          <div key={c.name} className="flex max-h-[calc(100vh-290px)] w-[300px] shrink-0 flex-col rounded-[14px] border border-line bg-surface-2">
+          <div key={c.name} className="flex max-h-[calc(100vh-290px)] w-[300px] shrink-0 flex-col rounded-[22px] border border-line bg-surface p-1">
             <div className="flex flex-col gap-0.5 px-3.5 pt-3 pb-2">
               <div className="flex items-center gap-2 font-medium">
                 <span className="size-3 rounded-full border-2" style={{ borderColor: s?.color ?? 'var(--muted-foreground)' }} />
@@ -216,7 +217,7 @@ function Kanban({ page, meta, projeto, ativas }: { page: DemandaPage | null; met
             </div>
             <div className="flex min-h-0 flex-col gap-2 overflow-y-auto px-2 pb-2">
               {c.items.map((d) => (
-                <div key={d.id} onClick={() => navigate(`/demandas/${d.id}`)} className="flex cursor-pointer flex-col gap-1 rounded-[10px] border border-line bg-background px-3 py-2.5 hover:border-foreground/20">
+                <div key={d.id} onClick={() => onOpen(d.id)} className="flex cursor-pointer flex-col gap-1.5 rounded-[16px] border border-line bg-background px-3.5 py-3 shadow-[0_1px_2px_rgb(0_0_0/0.04),0_4px_12px_-6px_rgb(0_0_0/0.08)] hover:border-foreground/20">
                   <div className="flex items-center gap-2">
                     <a href={d.url} target="_blank" rel="noreferrer" title="Abrir no GitHub" onClick={(e) => e.stopPropagation()} className="truncate font-mono text-[12px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
                       {d.label}
@@ -281,6 +282,18 @@ export function Demandas() {
       { replace: true },
     )
   const set = (k: (typeof FILTER_KEYS)[number], v: string) => setMany({ [k]: v })
+  // A demanda abre num painel ao lado da lista (?d=); o expandir do painel leva à tela cheia.
+  const aberta = params.get('d')
+  const abrir = (id: string) =>
+    setParams((p) => {
+      p.set('d', id)
+      return p
+    })
+  const fechar = () =>
+    setParams((p) => {
+      p.delete('d')
+      return p
+    })
   // No GitHub quase ninguém atribui as issues do kanban; por isso lá o padrão é ver todas.
   const escopoPadrao = origem === 'github' ? 'todas' : 'atribuidas'
   const outras = origem === 'openproject' && get('escopo') === 'outras'
@@ -468,9 +481,9 @@ export function Demandas() {
             {error && <span className="text-[13px] text-destructive">{error}</span>}
 
             {kanban ? (
-              <Kanban page={page} meta={meta} projeto={get('projeto')} ativas={ativas} />
+              <Kanban page={page} meta={meta} projeto={get('projeto')} ativas={ativas} onOpen={abrir} />
             ) : (
-            <div className="overflow-hidden rounded-[14px] border border-line">
+            <div className="overflow-hidden rounded-[22px] border border-line shadow-[0_1px_2px_rgb(0_0_0/0.03)]">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -507,7 +520,7 @@ export function Demandas() {
                     </TableRow>
                   )}
                   {page?.items.map((d) => (
-                    <TableRow key={d.id} className="cursor-pointer" onClick={() => navigate(`/demandas/${d.id}`)}>
+                    <TableRow key={d.id} className={cn('cursor-pointer', d.id === aberta && 'bg-muted')} onClick={() => abrir(d.id)}>
                       <TableCell className="max-w-0 truncate pl-5 font-mono text-[13px] text-muted-foreground">
                         <a href={d.url} target="_blank" rel="noreferrer" title={`Abrir no ${ORIGENS[d.origem]}`} onClick={(e) => e.stopPropagation()} className="underline-offset-2 hover:text-foreground hover:underline">
                           {d.label}
@@ -562,6 +575,12 @@ export function Demandas() {
         )}
       </div>
       {origem === 'github' && <NovaDemanda open={creating} onOpenChange={setCreating} kanban={get('projeto') || undefined} />}
+      <Sheet open={!!aberta} onOpenChange={(o) => !o && fechar()}>
+        <SheetContent side="right" showCloseButton={false} aria-describedby={undefined} className="gap-0 p-0" style={{ width: 'min(1040px, 88vw)', maxWidth: 'none' }}>
+          <SheetTitle className="sr-only">Demanda</SheetTitle>
+          <div className="flex h-full min-h-0 flex-col overflow-y-auto">{aberta && <DemandaTela key={aberta} id={aberta} painel={{ onClose: fechar }} />}</div>
+        </SheetContent>
+      </Sheet>
     </>
   )
 }
