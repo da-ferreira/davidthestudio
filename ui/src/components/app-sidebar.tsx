@@ -1,18 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink } from 'react-router'
-import { Bell, BookOpen, Brain, Search, Sparkles, FolderKanban, LogOut, Mail, Monitor, Moon, PanelLeftClose, Plug, Shapes, SquareTerminal, Sun, Users, type LucideIcon } from 'lucide-react'
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarHeader,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  useSidebar,
-} from '@/components/ui/sidebar'
+import { Bell, BookOpen, Brain, Search, Sparkles, FolderKanban, LogOut, Mail, Monitor, Moon, Plug, Shapes, SquareTerminal, Sun, Users, type LucideIcon } from 'lucide-react'
+import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@/components/ui/sidebar'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { Busca } from '@/components/busca'
@@ -22,27 +11,67 @@ import { useNotifications } from '@/lib/notifications'
 import { getTheme, setTheme, type Theme } from '@/lib/theme'
 
 export function AppSidebar() {
-  const { state, toggleSidebar } = useSidebar()
+  const { setOpen } = useSidebar()
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader className="px-4 pt-5 pb-3 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:px-0">
         <span className="flex items-center gap-2">
-          <button type="button" onClick={toggleSidebar} title={state === 'collapsed' ? 'Abrir o menu (⌘B)' : undefined} className="shrink-0" disabled={state !== 'collapsed'}>
-            <img src="/icone.png" alt="" className="size-8 rounded-[9px]" />
-          </button>
+          <img src="/icone.png" alt="" className="size-8 shrink-0 rounded-[9px]" />
           <span className="flex-1 truncate font-semibold text-[17px] tracking-[-0.03em] text-foreground group-data-[collapsible=icon]:hidden">david the studio</span>
-          <button type="button" onClick={toggleSidebar} aria-label="Recolher o menu" title="Recolher o menu (⌘B)" className="rounded-lg p-1 text-faint hover:bg-sidebar-accent hover:text-foreground group-data-[collapsible=icon]:hidden">
-            <PanelLeftClose className="size-[18px]" />
-          </button>
         </span>
       </SidebarHeader>
       <SidebarContent>
         <GlobalNav />
       </SidebarContent>
+      <AlcaLargura setOpen={setOpen} />
       <SidebarFooter className="px-3 pb-3 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:px-0">
         <Account />
       </SidebarFooter>
     </Sidebar>
+  )
+}
+
+export const MENU_LARGURA = 'studio.menu.largura'
+const LARGURA_MAX = 264
+const LARGURA_MIN = 200
+// Abaixo disso, soltar vira o trilho só com ícones.
+const LARGURA_ICONES = 150
+
+// Borda direita do menu: arrastar estreita até LARGURA_MIN, e mais para a esquerda recolhe em ícones; o máximo é o tamanho padrão.
+function AlcaLargura({ setOpen }: { setOpen: (open: boolean) => void }) {
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    const wrapper = document.querySelector<HTMLElement>('[data-slot=sidebar-wrapper]')
+    const sidebar = (e.currentTarget as HTMLElement).closest<HTMLElement>('[data-slot=sidebar-container]')
+    if (!wrapper || !sidebar) return
+    const startX = e.clientX
+    const startW = sidebar.getBoundingClientRect().width
+    wrapper.dataset.resizing = ''
+    document.body.style.cursor = 'col-resize'
+    const move = (ev: PointerEvent) => {
+      const w = startW + ev.clientX - startX
+      if (w < LARGURA_ICONES) return setOpen(false)
+      setOpen(true)
+      const final = Math.round(Math.min(LARGURA_MAX, Math.max(LARGURA_MIN, w)))
+      wrapper.style.setProperty('--sidebar-width', `${final}px`)
+      localStorage.setItem(MENU_LARGURA, String(final))
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      delete wrapper.dataset.resizing
+      document.body.style.cursor = ''
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+  return (
+    <div
+      onPointerDown={onPointerDown}
+      title="Arraste para estreitar ou recolher o menu"
+      className="absolute inset-y-0 -right-1.5 z-20 w-3 cursor-col-resize after:absolute after:inset-y-0 after:left-1/2 after:w-px after:transition-colors hover:after:bg-line-strong"
+    />
   )
 }
 

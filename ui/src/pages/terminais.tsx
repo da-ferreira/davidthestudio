@@ -1,6 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { Archive, ArchiveRestore, ChevronRight, Globe, SquareTerminal, Code, Copy, Link2, Maximize2, Minimize2, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PanelRightOpen, Pencil, Play, Plus, Power, X } from 'lucide-react'
+import {
+  Archive,
+  ArchiveRestore,
+  ChevronRight,
+  Globe,
+  SquareTerminal,
+  Code,
+  Copy,
+  Link2,
+  Maximize2,
+  Minimize2,
+  MoreHorizontal,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightOpen,
+  Pencil,
+  Play,
+  Plus,
+  Power,
+  X,
+} from 'lucide-react'
 import type { DemandaDetail, StudioTerminal, TerminalList, TerminalProject } from '@studio/shared'
 import { Topbar } from '@/components/topbar'
 import { TerminalPanel } from '@/components/terminal-panel'
@@ -241,7 +261,15 @@ export function Terminais() {
               return (
                 <Tooltip key={p.folder}>
                   <TooltipTrigger asChild>
-                    <button type="button" onClick={() => select(p.folder)} className="group/proj relative shrink-0" aria-label={p.name}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        select(p.folder)
+                        if (collapsed) toggleList()
+                      }}
+                      className="group/proj relative shrink-0"
+                      aria-label={p.name}
+                    >
                       <span className={cn('absolute top-1/2 -left-[14px] h-0 w-1 -translate-y-1/2 rounded-r-full bg-foreground transition-all', current ? 'h-7' : 'group-hover/proj:h-3')} />
                       <span
                         className={cn(
@@ -275,6 +303,17 @@ export function Terminais() {
             >
               <Plus className="size-4" />
             </button>
+            {collapsed && (
+              <button
+                type="button"
+                onClick={toggleList}
+                title="Mostrar os terminais"
+                aria-label="Mostrar os terminais"
+                className="mt-auto flex size-9 shrink-0 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <PanelLeftOpen className="size-[18px]" />
+              </button>
+            )}
           </div>
           {!collapsed && project && (
             <div className="flex min-h-0 w-[272px] shrink-0 flex-col border-r bg-background">
@@ -347,25 +386,6 @@ export function Terminais() {
                   </div>
                 </div>
               )}
-            </div>
-          )}
-          {collapsed && (
-            <div className="flex w-[44px] shrink-0 flex-col items-center gap-1 border-r py-3">
-              <Button size="icon-sm" variant="ghost" className="text-muted-foreground" aria-label="Mostrar a lista" title="Mostrar a lista" onClick={toggleList}>
-                <PanelLeftOpen />
-              </Button>
-              {active.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  title={t.title}
-                  aria-label={t.title}
-                  onClick={() => pick(t)}
-                  className={cn('flex size-8 shrink-0 items-center justify-center rounded-lg hover:bg-muted', t.id === selected?.id && 'bg-muted')}
-                >
-                  <Dot running={t.running} />
-                </button>
-              ))}
             </div>
           )}
           {selected ? (

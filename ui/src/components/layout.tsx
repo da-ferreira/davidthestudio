@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { AppSidebar, firstMenuPage } from '@/components/app-sidebar'
+import { AppSidebar, firstMenuPage, MENU_LARGURA } from '@/components/app-sidebar'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { NotificationsProvider } from '@/lib/notifications'
 import { useLousaMontador } from '@/lib/lousa'
@@ -38,7 +38,7 @@ export function Layout() {
     <TooltipProvider>
       <NotificationsProvider>
         {/* O menu volta como a pessoa deixou (aberto ou só ícones); o shadcn grava no cookie mas não lê. */}
-        <SidebarProvider defaultOpen={!document.cookie.includes('sidebar_state=false')}>
+        <SidebarProvider defaultOpen={!document.cookie.includes('sidebar_state=false')} style={{ '--sidebar-width': `${Number(localStorage.getItem(MENU_LARGURA)) || 264}px` } as React.CSSProperties}>
           <AppSidebar />
           <SidebarInset className="min-w-0">
             <ErrorBoundary resetKey={pathname}>
