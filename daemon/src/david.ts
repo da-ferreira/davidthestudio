@@ -13,6 +13,7 @@ import { HttpError } from './http-error.ts'
 import { checkImages } from './images.ts'
 import { LOUSA_TOOLS } from './lousas.ts'
 import { MEMORIA_TOOLS, memoriaPrompt } from './memoria.ts'
+import { NAVEGADOR_TOOLS } from './navegador.ts'
 import { SERVER, serveTools, type Tool, type ToolServer } from './studio-tools.ts'
 import { listTerminals } from './terminal-sessions.ts'
 
@@ -113,6 +114,7 @@ async function run(user: User, r: Row, prompt: Prompt) {
       ...EMAIL_TOOLS.map((t): Tool<DavidCtx> => ({ ...t, run: (a) => t.run(a, owner) })),
       ...LOUSA_TOOLS.map((t): Tool<DavidCtx> => ({ ...t, run: (a) => t.run(a, { userId: user.id }) })),
       ...MEMORIA_TOOLS.map((t): Tool<DavidCtx> => ({ ...t, run: (a) => t.run(a, { userId: user.id, origem: 'david' }) })),
+      ...(NAVEGADOR_TOOLS as Tool<DavidCtx>[]),
     ]
     tools = await serveTools(`david-${r.id}`, all, { user })
     session = claude.start({

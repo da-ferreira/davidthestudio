@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { app, BrowserWindow, dialog, globalShortcut, Menu, Notification, screen, shell, Tray } from 'electron'
+import { createNavegador } from './navegador.mjs'
 
 const PORT = 4747
 const ORIGIN = `http://127.0.0.1:${PORT}`
@@ -33,6 +34,7 @@ let win
 let tray
 let quick
 let montador
+let navegador
 
 function startDaemon() {
   fs.mkdirSync(DATA, { recursive: true })
@@ -43,6 +45,13 @@ function startDaemon() {
   })
   daemon.on('message', (m) => {
     if (m?.kind === 'notify') return showNotification(m)
+    if (m?.kind === 'nav') {
+      if (!navegador) return daemon?.send({ kind: 'nav', id: m.id, error: 'O navegador ainda não está pronto' })
+      return navegador.executar(m.op, m.args).then(
+        (result) => daemon?.send({ kind: 'nav', id: m.id, result }),
+        (e) => daemon?.send({ kind: 'nav', id: m.id, error: e.message }),
+      )
+    }
     if (m?.kind !== 'pdf') return
     renderPdf(m.html).then(
       (pdf) => daemon?.send({ kind: 'pdf', id: m.id, pdf: pdf.toString('base64') }),
@@ -112,7 +121,17 @@ async function waitHealth() {
 
 function openWindow(link) {
   // Sem a barra de título do macOS (fica escura no modo escuro); os três botões ficam sobre a sidebar.
-  win = new BrowserWindow({ width: 1440, height: 900, minWidth: 960, minHeight: 600, backgroundColor: '#ffffff', title: 'david the studio', titleBarStyle: 'hidden', trafficLightPosition: { x: 18, y: 18 } })
+  win = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 960,
+    minHeight: 600,
+    backgroundColor: '#ffffff',
+    title: 'david the studio',
+    titleBarStyle: 'hidden',
+    trafficLightPosition: { x: 18, y: 18 },
+    webPreferences: { preload: path.join(HERE, 'preload.cjs') },
+  })
   // Links de fora (OpenProject, GitHub) abrem no navegador.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (!url.startsWith(ORIGIN)) shell.openExternal(url)
@@ -338,6 +357,17 @@ app.whenReady().then(async () => {
     return app.quit()
   }
   openWindow()
+  // Quando o Claude abre uma página, a Oficina mostra o navegador; a tela pode estar em outra rota.
+  navegador = createNavegador({
+    getWin: () => win,
+    revelar: () => {
+      if (!win) openWindow('/terminais?nav=1')
+      else {
+        win.show()
+        win.webContents.send('nav:revelar')
+      }
+    },
+  })
   createTray()
   createQuick()
   createMontador()

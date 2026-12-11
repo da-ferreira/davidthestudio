@@ -1,10 +1,14 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { Archive, ArchiveRestore, Code, Copy, Link2, Maximize2, Minimize2, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PanelRightOpen, Pencil, Play, Plus, Power, X } from 'lucide-react'
+import { Archive, ArchiveRestore, Globe, SquareTerminal, Code, Copy, Link2, Maximize2, Minimize2, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PanelRightOpen, Pencil, Play, Plus, Power, X } from 'lucide-react'
 import type { DemandaDetail, StudioTerminal, TerminalList, TerminalProject } from '@studio/shared'
 import { Topbar } from '@/components/topbar'
 import { TerminalPanel } from '@/components/terminal-panel'
 import { OficinaPanel } from '@/components/oficina-panel'
+import { NavegadorPane } from '@/components/navegador-pane'
+import { useSidebar } from '@/components/ui/sidebar'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { navegador, useNavEstado } from '@/lib/navegador'
 import { AddProjectDialog, LinkDemandaDialog, NewTerminalDialog, RenameDialog } from '@/components/terminal-dialogs'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -38,6 +42,40 @@ export function Terminais() {
     localStorage.setItem(SIDE, side ? '0' : '1')
     setSide(!side)
   }
+  // Navegador em tela cheia: esconde a Oficina (o terminal segue montado) e recolhe o menu, que volta ao sair.
+  const [modo, setModo] = useState<'terminal' | 'navegador'>(() => (params.get('nav') && navegador ? 'navegador' : 'terminal'))
+  const sidebar = useSidebar()
+  const menuAntes = useRef<boolean | null>(null)
+  const nav = useNavEstado()
+  useEffect(() => {
+    if (modo === 'navegador') {
+      menuAntes.current ??= sidebar.open
+      sidebar.setOpen(false)
+    } else if (menuAntes.current !== null) {
+      sidebar.setOpen(menuAntes.current)
+      menuAntes.current = null
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modo])
+  useEffect(() => {
+    if (!params.get('nav') || !navegador) return
+    setModo('navegador')
+    const next = new URLSearchParams(params)
+    next.delete('nav')
+    setParams(next, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.get('nav')])
+  useEffect(() => {
+    if (!navegador) return
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.metaKey || !e.shiftKey || e.key.toLowerCase() !== 'b') return
+      e.preventDefault()
+      setModo((m) => (m === 'navegador' ? 'terminal' : 'navegador'))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   // O terminal que está montado continua na tela depois de encerrado, até trocar de terminal.
   const [opened, setOpened] = useState<string | null>(null)
 
@@ -146,13 +184,33 @@ export function Terminais() {
       <Topbar
         crumbs={['Oficina']}
         actions={
-          <Button size="sm" disabled={!project} onClick={newHere}>
-            <Plus />
-            Novo terminal
-          </Button>
+          <>
+            {navegador && (
+              <Tabs value={modo} onValueChange={(v) => setModo(v as typeof modo)}>
+                <TabsList>
+                  <TabsTrigger value="terminal" title="⌘⇧B alterna">
+                    <SquareTerminal />
+                    Terminal
+                  </TabsTrigger>
+                  <TabsTrigger value="navegador" title="⌘⇧B alterna">
+                    <Globe />
+                    Navegador
+                    {nav?.agente && modo !== 'navegador' && <span className="size-1.5 rounded-full bg-violet-500" />}
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+            )}
+            {modo === 'terminal' && (
+              <Button size="sm" disabled={!project} onClick={newHere}>
+                <Plus />
+                Novo terminal
+              </Button>
+            )}
+          </>
         }
       />
-      <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b px-3">
+      {modo === 'navegador' && <NavegadorPane onTerminal={() => setModo('terminal')} />}
+      <div className={cn('flex shrink-0 items-center gap-1 overflow-x-auto border-b px-3', modo === 'navegador' && 'hidden')}>
         {projects.map((p) => {
           const running = runningIn(p.folder)
           const current = p.folder === project?.folder
@@ -172,7 +230,7 @@ export function Terminais() {
       </div>
       {error && <p className="border-b px-4 py-2 text-[13px] text-destructive">{error}</p>}
       {data && !project ? (
-        <div className="m-auto flex flex-col items-center gap-3 text-muted-foreground">
+        <div className={cn('m-auto flex flex-col items-center gap-3 text-muted-foreground', modo === 'navegador' && 'hidden')}>
           Adicione uma pasta para abrir o primeiro terminal.
           <Button onClick={() => setDialog({ kind: 'project' })}>
             <Plus />
@@ -180,7 +238,7 @@ export function Terminais() {
           </Button>
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1">
+        <div className={cn('flex min-h-0 flex-1', modo === 'navegador' && 'hidden')}>
           {collapsed ? (
             <div className="flex w-[52px] shrink-0 flex-col items-center gap-1 overflow-y-auto border-r py-2">
               <Button size="sm" variant="ghost" className="size-8 p-0 text-muted-foreground" aria-label="Mostrar a lista" onClick={toggleList}>

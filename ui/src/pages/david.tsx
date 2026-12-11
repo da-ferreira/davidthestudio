@@ -45,6 +45,14 @@ const FERRAMENTAS: Record<string, string> = {
   ver_quadro: 'quadro',
   criar_quadro: 'quadro criado',
   desenhar_no_quadro: 'desenho no quadro',
+  navegador_abrir: 'navegador',
+  navegador_ler: 'navegador',
+  navegador_clicar: 'navegador',
+  navegador_digitar: 'navegador',
+  navegador_print: 'print da página',
+  navegador_console: 'console da página',
+  navegador_js: 'navegador',
+  navegador_voltar: 'navegador',
 }
 
 const studioTool = (name: string) => name.match(/^mcp__studio__(\w+)$/)?.[1] ?? null

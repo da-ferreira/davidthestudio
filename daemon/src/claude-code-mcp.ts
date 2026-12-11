@@ -10,10 +10,11 @@ import * as email from './email.ts'
 import { HttpError } from './http-error.ts'
 import { LOUSA_TOOLS } from './lousas.ts'
 import { MEMORIA_TOOLS } from './memoria.ts'
+import { NAVEGADOR_TOOLS } from './navegador.ts'
 import { BRIDGE, listenTools, type Tool } from './studio-tools.ts'
 
 // Servidor MCP que o Claude Code da pessoa (fora do studio e na Oficina) usa para ler o e-mail conectado
-// aqui (só leitura), desenhar no Quadro e ler e guardar a memória. O token gravado no registro do Claude Code diz de quem é.
+// aqui (só leitura), desenhar no Quadro, ler e guardar a memória e usar o navegador do app. O token gravado no registro do Claude Code diz de quem é.
 const NAME = 'david'
 const SOCKET = path.join(RUN_DIR, 'claude-code.sock')
 const BRIDGE_COPY = path.join(RUN_DIR, 'mcp-bridge.mjs')
@@ -155,7 +156,7 @@ export async function serve() {
   fs.rmSync(SOCKET, { force: true })
   // A cópia fica num caminho fixo: o registro no Claude Code sobrevive a reinstalar o app.
   fs.copyFileSync(BRIDGE, BRIDGE_COPY)
-  await listenTools(SOCKET, NAME, [...EMAIL_TOOLS, ...LOUSA_TOOLS.map((t): Tool<Owner> => ({ ...t, run: (a, user) => t.run(a, { userId: user.id }) })), ...MEMORIA_TOOLS.map((t): Tool<Owner> => ({ ...t, run: (a, user) => t.run(a, { userId: user.id, origem: 'Claude Code' }) }))], (first) => userOfToken(first.token))
+  await listenTools(SOCKET, NAME, [...EMAIL_TOOLS, ...LOUSA_TOOLS.map((t): Tool<Owner> => ({ ...t, run: (a, user) => t.run(a, { userId: user.id }) })), ...MEMORIA_TOOLS.map((t): Tool<Owner> => ({ ...t, run: (a, user) => t.run(a, { userId: user.id, origem: 'Claude Code' }) })), ...(NAVEGADOR_TOOLS as Tool<Owner>[])], (first) => userOfToken(first.token))
 }
 
 export const claudeCodeStatus = (user: Owner) => ({ connected: !!credential(user.id, 'claude-code') })

@@ -9,7 +9,9 @@ export const SERVER = 'studio'
 export const BRIDGE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'mcp-bridge.mjs')
 
 type Args = Record<string, unknown>
-export type Tool<C> = { name: string; description: string; inputSchema: object; run: (a: Args, c: C) => string | Promise<string> }
+// Texto, ou { image } (PNG em base64) para quando a ferramenta devolve uma imagem.
+export type ToolResult = string | { image: string }
+export type Tool<C> = { name: string; description: string; inputSchema: object; run: (a: Args, c: C) => ToolResult | Promise<ToolResult> }
 
 type Message = { jsonrpc: '2.0'; id?: number | string; method?: string; params?: Record<string, unknown>; token?: string }
 
@@ -25,7 +27,8 @@ async function handle<C>(m: Message, name: string, tools: Tool<C>[], c: C): Prom
       const tool = tools.find((t) => t.name === m.params?.name)
       if (!tool) return { content: [{ type: 'text', text: `Ferramenta desconhecida: ${m.params?.name}` }], isError: true }
       try {
-        return { content: [{ type: 'text', text: await tool.run((m.params?.arguments ?? {}) as Args, c) }] }
+        const r = await tool.run((m.params?.arguments ?? {}) as Args, c)
+        return { content: [typeof r === 'string' ? { type: 'text', text: r } : { type: 'image', data: r.image, mimeType: 'image/png' }] }
       } catch (err) {
         return { content: [{ type: 'text', text: err instanceof Error ? err.message : String(err) }], isError: true }
       }
