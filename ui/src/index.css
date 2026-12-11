@@ -199,7 +199,7 @@ html[data-app] body::before {
 html[data-app] :is(button, a, input, textarea, select, [role='button'], [role='tab'], [role='menuitem'], [role='combobox']) {
   -webkit-app-region: no-drag;
 }
-html[data-app]:not([data-fullscreen]) [data-full-terminal] > header {
+html[data-app]:not([data-fullscreen]) [data-full-terminal] > div > header {
   padding-left: 88px;
 }
 html[data-app]:not([data-fullscreen]) [data-slot='sidebar-header'] {
@@ -207,6 +207,10 @@ html[data-app]:not([data-fullscreen]) [data-slot='sidebar-header'] {
 }
 html[data-app]:not([data-fullscreen]) [data-slot='sidebar-wrapper']:has([data-slot='sidebar'][data-collapsible='offcanvas']) [data-topbar] {
   padding-left: 88px;
+}
+/* Menu recolhido em ícones (72 px): o topo da página começa depois do terceiro botão da janela (~93 px). */
+html[data-app]:not([data-fullscreen]) [data-slot='sidebar-wrapper']:has([data-slot='sidebar'][data-collapsible='icon']) [data-topbar] {
+  padding-left: 36px;
 }
 /* Arrastando a borda do menu: a largura acompanha o mouse, sem a animação. */
 [data-slot='sidebar-wrapper'][data-resizing] :is([data-slot='sidebar-gap'], [data-slot='sidebar-container']) {
