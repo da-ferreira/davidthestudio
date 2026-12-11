@@ -31,9 +31,8 @@ export function AppSidebar() {
       <SidebarContent>
         <GlobalNav />
       </SidebarContent>
-      <SidebarFooter className="gap-3 px-4 pb-4">
+      <SidebarFooter className="px-3 pb-3">
         <Account />
-        <DaemonStatus />
       </SidebarFooter>
     </Sidebar>
   )
@@ -205,10 +204,20 @@ function Account() {
   const logout = () => api('/auth/logout', { method: 'POST' }).then(refresh)
 
   return (
-    <div className="flex items-center gap-2.5">
-      <Link to="/conta" className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md hover:text-foreground">
-        <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-border text-[12px] font-medium">{user.name[0]?.toUpperCase()}</div>
-        <span className="truncate text-[14px]">{user.name}</span>
+    <div className="flex items-center gap-2.5 rounded-[14px] border border-sidebar-border bg-background p-2.5 shadow-[0_1px_2px_rgb(0_0_0/0.03)]">
+      <Link to="/conta" className="flex min-w-0 flex-1 items-center gap-2.5">
+        <div className="flex size-[34px] shrink-0 items-center justify-center rounded-full bg-foreground text-[13px] font-semibold text-background">
+          {user.name
+            .split(' ')
+            .filter(Boolean)
+            .slice(0, 2)
+            .map((p) => p[0]?.toUpperCase())
+            .join('')}
+        </div>
+        <div className="flex min-w-0 flex-col">
+          <span className="truncate text-[14px] font-semibold">{user.name}</span>
+          <DaemonStatus />
+        </div>
       </Link>
       <ThemeMenu />
       <button type="button" aria-label="Sair" title="Sair" onClick={logout} className="text-muted-foreground hover:text-foreground">
@@ -256,9 +265,9 @@ function DaemonStatus() {
   }, [])
 
   return (
-    <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
-      <span className={cn('size-2 rounded-full', ok === null ? 'bg-line-strong' : ok ? 'bg-green-500' : 'bg-red-500')} />
-      {ok === false ? 'Daemon fora do ar' : 'Local'}
-    </div>
+    <span className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
+      <span className={cn('size-[7px] shrink-0 rounded-full', ok === null ? 'bg-line-strong' : ok ? 'bg-green-500' : 'bg-red-500')} />
+      <span className="truncate">{ok === false ? 'fora do ar' : 'conectado'}</span>
+    </span>
   )
 }

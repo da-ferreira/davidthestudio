@@ -398,7 +398,10 @@ app.get<{ Querystring: { id?: string; cols?: string; rows?: string } }>('/ws/ter
   let key: string | null = null
   const early: TerminalIn[] = []
   const handle = (m: TerminalIn) => {
-    if (m.type === 'input') terminals.write(key!, m.data)
+    if (m.type === 'input') {
+      terminals.write(key!, m.data)
+      if (req.query.id) sessions.responder(req.query.id)
+    }
     else if (m.type === 'resize') terminals.resize(key!, m)
     else if (m.type === 'kill') terminals.kill(key!)
   }

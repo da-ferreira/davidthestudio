@@ -162,7 +162,7 @@ function openInMain(link) {
   win.webContents.executeJavaScript(`window.dispatchEvent(new CustomEvent('studio-open', { detail: ${JSON.stringify(link)} }))`)
 }
 
-const QUICK = { width: 600, height: 460 }
+const QUICK = { width: 420, height: 560 }
 // Clicar no ícone com a janelinha aberta tira o foco dela antes do clique chegar; sem isso ela reabriria.
 let hiddenAt = 0
 

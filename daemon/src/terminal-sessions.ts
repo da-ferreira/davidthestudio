@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { NewTerminal, StudioTerminal, TerminalDemanda, TerminalFolder, TerminalList, TerminalPatch, User } from '@studio/shared'
+import type { NewTerminal, StudioTerminal, TerminalAtencao, TerminalDemanda, TerminalFolder, TerminalList, TerminalPatch, User } from '@studio/shared'
 import { claudeEnv } from './connections.ts'
 import { DATA_DIR, db } from './db.ts'
 import * as demandas from './demandas/index.ts'
@@ -33,6 +33,10 @@ const demandaOf = async (user: User, id: string): Promise<TerminalDemanda> => {
   return { id: d.id, label: d.label, subject: d.subject, url: d.url }
 }
 
+// Último aviso do Claude (terminou ou pediu permissão) que a pessoa ainda não respondeu; some quando ela digita.
+const atencao = new Map<string, TerminalAtencao>()
+export const responder = (id: string) => atencao.delete(id)
+
 function toTerminal(r: Row): StudioTerminal {
   const demanda = r.demanda ? (JSON.parse(r.demanda) as TerminalDemanda) : null
   return {
@@ -41,6 +45,7 @@ function toTerminal(r: Row): StudioTerminal {
     title: r.name || r.auto_title || (demanda ? `${demanda.label} ${demanda.subject}`.trim() : 'Nova conversa'),
     demanda,
     running: term.hasTerminal(key(r.id)),
+    atencao: term.hasTerminal(key(r.id)) ? (atencao.get(r.id) ?? null) : null,
     archived: !!r.archived_at,
     updatedAt: r.updated_at,
   }
@@ -159,6 +164,7 @@ export async function startTerminal(user: User, id: string, size: term.Size): Pr
       db.prepare('UPDATE terminals SET auto_title = ? WHERE id = ?').run(t, id)
     },
     onAttention: (a) => {
+      atencao.set(id, { kind: a.kind, message: a.message, at: new Date().toISOString() })
       const name = (db.prepare('SELECT name FROM terminals WHERE id = ?').get(id) as { name: string | null } | undefined)?.name
       notifySystem(a.message, [name || title, path.basename(cwd)].filter(Boolean).join(' · '), `/terminais?t=${id}`)
     },

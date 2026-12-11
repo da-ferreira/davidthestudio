@@ -7,7 +7,7 @@ import { EMAIL_TOOLS } from './claude-code-mcp.ts'
 import { agentStatus, claudeEnv } from './connections.ts'
 import { atividade, DAVID_TOOLS, type DavidCtx } from './david-tools.ts'
 import * as demandas from './demandas/index.ts'
-import { inboxUnread } from './email.ts'
+import * as email from './email.ts'
 import { DATA_DIR, db } from './db.ts'
 import { HttpError } from './http-error.ts'
 import { checkImages } from './images.ts'
@@ -179,10 +179,36 @@ export async function stopConversa(user: User, id: string) {
   await s.stop()
 }
 
+// Abrir cada e-mail é caro: só os recentes com cara de convite, e o resultado vale por alguns minutos.
+const CONVITE_TTL_MS = 5 * 60_000
+const PARECE_CONVITE = /convite|convidad|invitation|invite|reuni|meeting|atualizad|updated|evento|event/i
+const convites = new Map<string, { at: number; value: DavidDia['convite'] }>()
+
+async function proximoConvite(user: User): Promise<DavidDia['convite']> {
+  const hit = convites.get(user.id)
+  if (hit && Date.now() - hit.at < CONVITE_TTL_MS) return hit.value
+  let best: DavidDia['convite'] = null
+  const desde = Date.now() - 14 * 864e5
+  for (const a of email.emailStatus(user).accounts) {
+    try {
+      const acc = email.account(user, a.id)
+      const page = await email.listMessages(acc, { pasta: 'INBOX' })
+      const candidatos = page.items.filter((m) => new Date(m.date).getTime() > desde && (m.hasAttachments || PARECE_CONVITE.test(m.subject))).slice(0, 8)
+      for (const m of candidatos) {
+        const inv = (await email.getMessage(acc, 'INBOX', m.uid, false)).invite
+        if (!inv || inv.method !== 'convite' || new Date(inv.end ?? inv.start).getTime() < Date.now()) continue
+        if (!best || inv.start < best.start) best = { title: inv.title, start: inv.start, allDay: inv.allDay, location: inv.location, link: inv.link, email: `/email?conta=${a.id}&uid=${m.uid}` }
+      }
+    } catch {}
+  }
+  convites.set(user.id, { at: Date.now(), value: best })
+  return best
+}
+
 // Cartões "Seu dia" da tela inicial; origem não conectada só não aparece.
 export async function dia(user: User): Promise<DavidDia> {
   const origens: DemandaOrigem[] = ['openproject', 'github']
-  const [porOrigem, ontem] = await Promise.all([
+  const [porOrigem, ontem, convite] = await Promise.all([
     Promise.all(
       origens.map(async (origem) => {
         try {
@@ -196,11 +222,13 @@ export async function dia(user: User): Promise<DavidDia> {
       }),
     ),
     atividade(user, 'ontem'),
+    proximoConvite(user),
   ])
   return {
     demandas: porOrigem.flat(),
     ontem: { projetos: ontem.ativos.filter((p) => p.commits).map((p) => p.name), commits: ontem.ativos.reduce((n, p) => n + p.commits, 0) },
-    emails: inboxUnread(user.id),
+    emails: email.inboxUnread(user.id),
+    convite,
   }
 }
 

@@ -13,6 +13,7 @@ import { AttachButton, AttachmentPreview, UserImages, useImageAttachments } from
 import { ApiError, api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { cn } from '@/lib/utils'
+import { quando } from '@/lib/datas'
 
 const MODEL = 'studio.david.modelo'
 
@@ -254,7 +255,9 @@ function Inicio({ recentes, onCreate }: { recentes: DavidConversa[]; onCreate: (
               {!!dia?.ontem.projetos.length && <li>{dia.ontem.projetos.join(', ')}</li>}
               {!!dia && <li>{dia.ontem.commits} commits</li>}
             </Cartao>
-            <Cartao icon={Mail} tone="bg-violet-500/10 text-violet-700 dark:text-violet-300" titulo="Caixa de entrada" numero={dia?.emails ?? null} sub="não lidos" to="/email" />
+            <Cartao icon={Mail} tone="bg-violet-500/10 text-violet-700 dark:text-violet-300" titulo="Caixa de entrada" numero={dia?.emails ?? null} sub="não lidos" to={dia?.convite?.email ?? '/email'}>
+              {dia?.convite && <li>Próximo convite: {dia.convite.title} · {quando(dia.convite.start, dia.convite.allDay)}</li>}
+            </Cartao>
           </div>
         </div>
         {!!recentes.length && (

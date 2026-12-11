@@ -307,12 +307,14 @@ export type NewTutorial = { title: string; prompt: string; model: string; demand
 export type TerminalDemanda = { id: string; label: string; subject: string; url: string }
 
 // Um Claude guardado pelo studio: avulso numa pasta qualquer ou o terminal de um ticket.
+export type TerminalAtencao = { kind: 'fim' | 'permissao'; message: string; at: string }
 export type StudioTerminal = {
   id: string
   folder: string
   title: string
   demanda: TerminalDemanda | null
   running: boolean
+  atencao: TerminalAtencao | null
   archived: boolean
   updatedAt: string
 }
@@ -355,6 +357,7 @@ export type DavidDia = {
   demandas: { origem: string; abertas: number; vencendo: number }[]
   ontem: { projetos: string[]; commits: number }
   emails: number
+  convite: { title: string; start: string; allDay: boolean; location: string | null; link: string | null; email: string } | null
 }
 export type DavidWs = { kind: 'conversa'; conversa: DavidConversa } | { kind: 'evento'; evento: DavidEvento }
 
