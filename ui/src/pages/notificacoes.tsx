@@ -19,7 +19,7 @@ export function Notificacoes() {
       <div className="flex flex-1 flex-col gap-6 px-8 py-7">
         <div className="flex items-center gap-3">
           <div className="flex flex-col gap-1">
-            <h1 className="text-[28px] font-medium tracking-[-0.025em]">Notificações</h1>
+            <h1 className="text-[30px] font-semibold tracking-[-0.03em]">Notificações</h1>
             <span className="text-muted-foreground">Avisos do studio, do OpenProject e dos kanbans do GitHub num lugar só.</span>
           </div>
           {unread > 0 && (

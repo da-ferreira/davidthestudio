@@ -92,14 +92,14 @@
     --chart-3: #737373;
     --chart-4: #404040;
     --chart-5: #0a0a0a;
-    --radius: 0.625rem;
-    --sidebar: #fcfcfc;
+    --radius: 0.75rem;
+    --sidebar: #f7f7f6;
     --sidebar-foreground: #3f3f3f;
     --sidebar-primary: #0a0a0a;
     --sidebar-primary-foreground: #ffffff;
-    --sidebar-accent: #f2f2f2;
+    --sidebar-accent: #efefed;
     --sidebar-accent-foreground: #0a0a0a;
-    --sidebar-border: #f0f0f0;
+    --sidebar-border: #ececea;
     --sidebar-ring: #a3a3a3;
     --line: #efefef;
     --line-strong: #d4d4d4;

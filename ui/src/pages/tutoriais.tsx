@@ -27,7 +27,7 @@ export function Tutoriais() {
     <>
       <Topbar crumbs={['Tutoriais']} actions={<Button onClick={() => navigate('/tutoriais/novo')}>Novo tutorial</Button>} />
       <div className="flex flex-1 flex-col gap-8 px-8 py-7">
-        <h1 className="text-[28px] font-medium tracking-[-0.025em]">Tutoriais</h1>
+        <h1 className="text-[30px] font-semibold tracking-[-0.03em]">Tutoriais</h1>
         {items?.length === 0 && (
           <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed py-16 text-center">
             <div className="font-medium">Nenhum tutorial ainda</div>

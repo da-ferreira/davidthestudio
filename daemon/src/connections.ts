@@ -74,24 +74,6 @@ export function codexEnv(user: Owner): Env | undefined {
   return dir ? { ...cleanEnv(), CODEX_HOME: dir } : undefined
 }
 
-// Token por cima de qualquer credential helper da máquina, só para o github.com.
-export function gitEnv(user: Owner): Env {
-  const token = credential(user.id, 'github')?.secret
-  if (!token) {
-    if (usesMachine(user)) return {}
-    throw new HttpError(400, 'Conecte o GitHub na tela Conexões')
-  }
-  return {
-    STUDIO_GH_TOKEN: token,
-    GH_TOKEN: token,
-    GIT_CONFIG_COUNT: '2',
-    GIT_CONFIG_KEY_0: 'credential.https://github.com.helper',
-    GIT_CONFIG_VALUE_0: '',
-    GIT_CONFIG_KEY_1: 'credential.https://github.com.helper',
-    GIT_CONFIG_VALUE_1: '!f() { echo username=x-access-token; echo "password=$STUDIO_GH_TOKEN"; }; f',
-  }
-}
-
 // A CLI do agente, na máquina ou no container (onde as credenciais ficam no formato do Linux).
 function spawnCli(user: Owner, agent: AgentKind, args: string[]): ChildProcess {
   const env = agent === 'claude' ? claudeEnv(user) : codexEnv(user)

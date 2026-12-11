@@ -3,7 +3,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify'
 import websocket from '@fastify/websocket'
-import type { AgentKind, ApiError, DemandaOrigem, DemandaPatch, DemandaPerson, DemandaQuery, DocStage, EmailOutgoing, EmailRef, EmailServer, LousaSave, NewDemanda, NewTerminal, Health, ImprovementPatch, NewConversation, NewImprovement, NewTicket, NewTutorial, NewUser, Reply, TerminalIn, TerminalOut, TerminalPatch, UploadedImage, User, WsMessage } from '@studio/shared'
+import type { AgentKind, ApiError, DemandaOrigem, DemandaPatch, DemandaPerson, DemandaQuery, EmailOutgoing, EmailRef, EmailServer, LousaSave, NewDemanda, NewTerminal, Health, NewTutorial, NewUser, TerminalIn, TerminalOut, TerminalPatch, UploadedImage, User } from '@studio/shared'
 import * as auth from './auth.ts'
 import { startBackups } from './backup.ts'
 import * as conn from './connections.ts'
@@ -18,17 +18,12 @@ import { nativelyViewable, quickLook } from './preview.ts'
 import * as githubKanbans from './demandas/github.ts'
 import * as openproject from './demandas/openproject.ts'
 import { draftComment, draftDemanda } from './comment-draft.ts'
-import * as tests from './tests.ts'
-import * as conversations from './conversations.ts'
-import * as improvements from './improvements.ts'
 import * as lousas from './lousas.ts'
 import * as terminals from './terminals.ts'
 import * as sessions from './terminal-sessions.ts'
 import * as oficina from './oficina.ts'
-import * as tickets from './tickets.ts'
 import * as tutorials from './tutorials.ts'
 import * as usage from './usage.ts'
-import * as ws from './workspaces.ts'
 
 const PORT = Number(process.env.STUDIO_PORT ?? 4700)
 const HOST = process.env.STUDIO_HOST ?? '127.0.0.1'
@@ -167,7 +162,7 @@ app.get('/api/demandas/nova/opcoes', async (req) => githubKanbans.createOptions(
 app.post<{ Body: { kanban: string; repo: string | null; idea: string } }>('/api/demandas/nova/rascunho', async (req) => draftDemanda(req.user, req.body))
 app.post<{ Body: NewDemanda }>('/api/demandas', async (req) => githubKanbans.createDemanda(req.user, req.body))
 app.get<{ Params: { id: string } }>('/api/demandas/:id', async (req) => demandas.getDemanda(req.user, req.params.id))
-app.get('/api/demandas/ativas', async () => tickets.activeDemandas())
+app.get('/api/demandas/ativas', async () => Object.fromEntries(sessions.openTerminalDemandas().map((d) => [d, ['terminal aberto']])))
 app.get('/api/terminal/aparencia', async () => terminals.itermLook())
 app.get('/api/terminais', async (req) => sessions.listTerminals(req.user))
 app.get('/api/terminais/pastas', async (req) => sessions.recentFolders(req.user))
@@ -345,134 +340,6 @@ app.get('/ws/notifications', { websocket: true }, (socket, req) => {
   socket.on('close', off)
 })
 
-app.get('/api/workspaces', async () => ws.listWorkspaces())
-app.post<{ Body: { path: string } }>('/api/workspaces', async (req) => ws.registerWorkspace(req.body.path))
-app.post<{ Body: { name: string } }>('/api/workspaces/empty', async (req) => ws.createEmptyWorkspace(req.body.name ?? ''))
-app.post<{ Body: { url: string } }>('/api/workspaces/import', async (req) => ws.importWorkspace(req.body.url ?? '', req.user))
-app.get<{ Params: { id: string } }>('/api/workspaces/:id', async (req) => ws.getWorkspace(req.params.id))
-app.delete<{ Params: { id: string } }>('/api/workspaces/:id', async (req) => {
-  await ws.removeWorkspace(req.params.id)
-  return ws.listWorkspaces()
-})
-app.post<{ Params: { id: string } }>('/api/workspaces/:id/rescan', async (req) => {
-  await ws.rescanWorkspace(req.params.id)
-  return ws.getWorkspace(req.params.id)
-})
-app.post<{ Params: { id: string } }>('/api/workspaces/:id/context/unify', async (req) => {
-  ws.unifyContext(req.params.id)
-  return ws.getWorkspace(req.params.id)
-})
-
-app.post<{ Params: { id: string }; Body: { url: string; branch?: string } }>('/api/workspaces/:id/repos', async (req) => {
-  await ws.addRepo(req.params.id, req.body.url, req.body.branch, req.user)
-  return ws.getWorkspace(req.params.id)
-})
-app.post<{ Params: { id: string; name: string } }>('/api/workspaces/:id/repos/:name/clone', async (req) => {
-  await ws.cloneMissingRepo(req.params.id, req.params.name, req.user)
-  return ws.getWorkspace(req.params.id)
-})
-app.get<{ Params: { id: string; name: string } }>('/api/workspaces/:id/repos/:name/branches', async (req) =>
-  ws.repoBranches(req.params.id, req.params.name, req.user),
-)
-app.put<{ Params: { id: string; name: string }; Body: { branch: string; create?: boolean } }>('/api/workspaces/:id/repos/:name/branch', async (req) => {
-  await ws.switchBranch(req.params.id, req.params.name, req.body.branch ?? '', !!req.body.create, req.user)
-  return ws.getWorkspace(req.params.id)
-})
-app.get<{ Params: { id: string; name: string } }>('/api/workspaces/:id/repos/:name/removal', async (req) => ({
-  reasons: await ws.removalBlockers(req.params.id, req.params.name),
-}))
-app.put<{ Params: { id: string; name: string }; Body: { command: string | null } }>('/api/workspaces/:id/repos/:name/test', async (req) => {
-  ws.setTestCommand(req.params.id, req.params.name, req.body.command)
-  return ws.getWorkspace(req.params.id)
-})
-app.get<{ Params: { id: string; name: string } }>('/api/workspaces/:id/repos/:name/env', async (req) => ({
-  content: ws.repoEnv(req.params.id, req.params.name),
-}))
-app.put<{ Params: { id: string; name: string }; Body: { content: string } }>('/api/workspaces/:id/repos/:name/env', async (req) => {
-  ws.setRepoEnv(req.params.id, req.params.name, req.body.content ?? '')
-  return ws.getWorkspace(req.params.id)
-})
-app.delete<{ Params: { id: string; name: string } }>('/api/workspaces/:id/repos/:name', async (req) => {
-  await ws.removeRepo(req.params.id, req.params.name)
-  return ws.getWorkspace(req.params.id)
-})
-
-app.get<{ Params: { id: string } }>('/api/workspaces/:id/tickets', async (req) => {
-  ws.workspaceRoot(req.params.id)
-  return tickets.listTickets(req.params.id)
-})
-app.post<{ Params: { id: string }; Body: NewTicket }>('/api/workspaces/:id/tickets', async (req) =>
-  tickets.createTicket(req.params.id, req.body, req.user),
-)
-app.get<{ Params: { id: string } }>('/api/tickets/:id', async (req) => tickets.getTicketDetail(req.params.id))
-app.post<{ Params: { id: string }; Body: { text: string; images?: string[] } }>('/api/tickets/:id/messages', async (req) => {
-  tickets.sendMessage(req.params.id, req.body.text, req.body.images)
-  return tickets.getTicket(req.params.id)
-})
-app.post<{ Params: { id: string } }>('/api/tickets/:id/stop', async (req) => {
-  await tickets.stopTicket(req.params.id)
-  return tickets.getTicket(req.params.id)
-})
-app.post<{ Params: { id: string }; Body: { on: boolean } }>('/api/tickets/:id/autonomous', async (req) => {
-  return tickets.setAutonomous(req.params.id, !!req.body?.on)
-})
-app.get<{ Params: { id: string } }>('/api/tickets/:id/docs', async (req) => tickets.getDocs(req.params.id))
-app.put<{ Params: { id: string; stage: DocStage }; Body: { content: string } }>('/api/tickets/:id/docs/:stage', async (req) => {
-  tickets.editDoc(req.params.id, req.params.stage, req.body.content)
-  return tickets.getDocs(req.params.id)
-})
-app.post<{ Params: { id: string }; Body: { stage: DocStage } }>('/api/tickets/:id/approve', async (req) => {
-  await tickets.approveDoc(req.params.id, req.body.stage)
-  return tickets.getTicket(req.params.id)
-})
-app.get<{ Params: { id: string } }>('/api/tickets/:id/diff', async (req) => tickets.getDiff(req.params.id))
-app.get<{ Params: { id: string } }>('/api/tickets/:id/commit', async (req) => ({ message: tickets.suggestedCommit(req.params.id) }))
-app.post<{ Params: { id: string }; Body: { message: string } }>('/api/tickets/:id/commit', async (req) => {
-  await tickets.commitTicket(req.params.id, req.body.message, req.user)
-  return tickets.getDiff(req.params.id)
-})
-app.post<{ Params: { id: string } }>('/api/tickets/:id/pr', async (req) => {
-  await tickets.openPrs(req.params.id, req.user)
-  return tickets.getDiff(req.params.id)
-})
-app.post<{ Params: { id: string }; Body: { discard?: boolean } }>('/api/tickets/:id/close', async (req) => {
-  await tickets.closeTicket(req.params.id, !!req.body?.discard)
-  return tickets.getTicket(req.params.id)
-})
-app.post<{ Params: { id: string } }>('/api/tickets/:id/tests', async (req) => {
-  tests.runTests(req.params.id)
-  return { ok: true }
-})
-app.get<{ Params: { id: string } }>('/api/tickets/:id/tests/warnings', (req) => tests.testWarnings(req.params.id))
-app.post<{ Params: { id: string; run: string } }>('/api/tickets/:id/tests/:run/send', async (req) => {
-  tests.sendFailure(req.params.id, Number(req.params.run))
-  return { ok: true }
-})
-app.post<{ Params: { id: string } }>('/api/tickets/:id/tests/stop', async (req) => {
-  tests.stopTests(req.params.id)
-  return { ok: true }
-})
-app.post<{ Params: { id: string; askId: string }; Body: Reply }>('/api/tickets/:id/asks/:askId', async (req) => {
-  tickets.answerAsk(req.params.id, req.params.askId, req.body)
-  return tickets.getTicket(req.params.id)
-})
-
-app.get<{ Params: { id: string } }>('/api/workspaces/:id/improvements', async (req) => improvements.listImprovements(req.params.id))
-app.post<{ Params: { id: string }; Body: NewImprovement }>('/api/workspaces/:id/improvements', async (req) =>
-  improvements.createImprovement(req.params.id, req.body ?? { title: '' }, req.user.id),
-)
-app.get<{ Params: { id: string } }>('/api/workspaces/:id/improvements/import', async (req) => improvements.importPreview(req.params.id))
-app.post<{ Params: { id: string }; Body: { text: string; dryRun?: boolean } }>('/api/workspaces/:id/improvements/import', async (req) =>
-  improvements.importMarkdown(req.params.id, req.body?.text ?? '', req.user, !!req.body?.dryRun),
-)
-app.put<{ Params: { id: string; itemId: string }; Body: ImprovementPatch }>('/api/workspaces/:id/improvements/:itemId', async (req) =>
-  improvements.updateImprovement(req.params.id, req.params.itemId, req.body ?? {}),
-)
-app.delete<{ Params: { id: string; itemId: string } }>('/api/workspaces/:id/improvements/:itemId', async (req) => {
-  improvements.deleteImprovement(req.params.id, req.params.itemId)
-  return { ok: true }
-})
-
 // A imagem vai em base64 no JSON; 5 MB viram cerca de 6,7 MB.
 app.post<{ Body: { mediaType: string; data: string } }>('/api/images', { bodyLimit: 8 * 1024 * 1024 }, async (req): Promise<UploadedImage> => ({
   id: images.saveImage(req.body?.mediaType, req.body?.data),
@@ -483,59 +350,9 @@ app.get<{ Params: { id: string } }>('/api/images/:id', async (req, reply) => {
   return reply.type(images.mediaTypeOf(req.params.id)).header('cache-control', 'private, max-age=31536000, immutable').send(fs.createReadStream(file))
 })
 
-app.get<{ Params: { id: string } }>('/api/workspaces/:id/conversations', async (req) => conversations.listConversations(req.params.id))
-app.post<{ Params: { id: string }; Body: NewConversation }>('/api/workspaces/:id/conversations', async (req) =>
-  conversations.createConversation(req.params.id, req.body ?? {}, req.user),
-)
-app.post<{ Params: { id: string }; Body: { text: string; images?: string[] } }>('/api/conversations/:id/messages', async (req) => {
-  conversations.sendMessage(req.params.id, req.body?.text, req.user, req.body?.images)
-  return { ok: true }
-})
-app.post<{ Params: { id: string } }>('/api/conversations/:id/stop', async (req) => {
-  await conversations.stopConversation(req.params.id)
-  return { ok: true }
-})
-app.post<{ Params: { id: string; pid: string }; Body: { ticket?: NewTicket } }>('/api/conversations/:id/proposals/:pid', async (req) => ({
-  ticketId: await conversations.resolveProposal(req.params.id, req.params.pid, req.body?.ticket ?? null, req.user),
-}))
-app.delete<{ Params: { id: string } }>('/api/conversations/:id', async (req) => {
-  await conversations.deleteConversation(req.params.id, req.user)
-  return { ok: true }
-})
-app.get<{ Params: { id: string } }>('/ws/conversations/:id', { websocket: true }, (socket, req) => {
-  const send = (m: WsMessage) => socket.send(JSON.stringify(m))
-  let conversation
-  try {
-    conversation = conversations.getConversation(req.params.id)
-  } catch {
-    return socket.close(4404, 'Conversa não encontrada')
-  }
-  send({ kind: 'conversation', conversation })
-  for (const event of conversations.listEvents(conversation.id)) send({ kind: 'event', event })
-  const off = tickets.subscribe(conversation.id, send)
-  socket.on('close', off)
-})
-
-// Manda o histórico gravado e depois os eventos novos. Tudo no mesmo tick,
-// então nenhum evento cai entre a leitura do banco e a inscrição.
-app.get<{ Params: { id: string } }>('/ws/tickets/:id', { websocket: true }, (socket, req) => {
-  const send = (m: WsMessage) => socket.send(JSON.stringify(m))
-  let ticket
-  try {
-    ticket = tickets.getTicket(req.params.id)
-  } catch {
-    return socket.close(4404, 'Ticket não encontrado')
-  }
-  send({ kind: 'ticket', ticket })
-  for (const event of tickets.listEvents(ticket.id)) send({ kind: 'event', event })
-  for (const run of tests.listRuns(ticket.id)) send({ kind: 'test', run })
-  const off = tickets.subscribe(ticket.id, send)
-  socket.on('close', off)
-})
-
-// ?ticket=STU-N abre na pasta da tarefa; ?id= é um terminal da tela de Terminais.
+// ?id= é um terminal da Oficina.
 // O listener de mensagens entra antes do await: o que chegar enquanto o terminal abre não se perde.
-app.get<{ Querystring: { ticket?: string; id?: string; cols?: string; rows?: string } }>('/ws/terminal', { websocket: true }, async (socket, req) => {
+app.get<{ Querystring: { id?: string; cols?: string; rows?: string } }>('/ws/terminal', { websocket: true }, async (socket, req) => {
   const send = (m: TerminalOut) => socket.readyState === socket.OPEN && socket.send(JSON.stringify(m))
   const size = { cols: Number(req.query.cols) || 120, rows: Number(req.query.rows) || 32 }
   let key: string | null = null
@@ -558,10 +375,9 @@ app.get<{ Querystring: { ticket?: string; id?: string; cols?: string; rows?: str
   let off = () => {}
   socket.on('close', () => off())
   try {
-    const { ticket, id } = req.query
-    if (ticket) key = tickets.ticketTerminal(ticket, size)
-    else if (id) key = await sessions.startTerminal(req.user, id, size)
-    else throw new HttpError(400, 'Diga o ticket ou o terminal')
+    const { id } = req.query
+    if (id) key = await sessions.startTerminal(req.user, id, size)
+    else throw new HttpError(400, 'Diga o terminal')
   } catch (err) {
     send({ type: 'error', message: err instanceof Error ? err.message : 'Falha ao abrir o terminal' })
     return socket.close()
@@ -592,7 +408,6 @@ if (CONTAINERS) {
   console.log(`Preparando a imagem do agente (${IMAGE})…`)
   await ensureImage()
 }
-tickets.adoptTerminalSessions()
 await claudeCode.serve()
 await app.listen({ port: PORT, host: HOST })
 startBackups()

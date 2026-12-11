@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink, useMatch } from 'react-router'
-import { ArrowLeft, Bell, BookOpen, FolderGit2, FolderKanban, LayoutGrid, Lightbulb, LogOut, Mail, MessagesSquare, Monitor, Moon, Plug, Presentation, SquareTerminal, Sun, Ticket, Users, type LucideIcon } from 'lucide-react'
-import type { Workspace } from '@studio/shared'
+import { Link, NavLink } from 'react-router'
+import { Bell, BookOpen, FolderKanban, LogOut, Mail, Monitor, Moon, Plug, Shapes, SquareTerminal, Sun, Users, type LucideIcon } from 'lucide-react'
 import {
   Sidebar,
   SidebarContent,
@@ -21,18 +20,16 @@ import { useNotifications } from '@/lib/notifications'
 import { getTheme, setTheme, type Theme } from '@/lib/theme'
 
 export function AppSidebar() {
-  const wsId = useMatch('/w/:id/*')?.params.id
-
   return (
     <Sidebar>
-      <SidebarHeader className="px-4 pt-4 pb-2">
+      <SidebarHeader className="px-4 pt-5 pb-3">
         <span className="flex items-center gap-2">
-          <img src="/logo.png" alt="" className="size-7" />
+          <img src="/icone.png" alt="" className="size-8 rounded-[9px]" />
           <span className="font-semibold text-[17px] tracking-[-0.03em] text-foreground">david the studio</span>
         </span>
       </SidebarHeader>
       <SidebarContent>
-        {wsId ? <WorkspaceNav id={wsId} /> : <GlobalNav />}
+        <GlobalNav />
       </SidebarContent>
       <SidebarFooter className="gap-3 px-4 pb-4">
         <Account />
@@ -48,7 +45,7 @@ const GLOBAL_MENU = 'studio.menu.global'
 export function firstMenuPage() {
   try {
     const first = (JSON.parse(localStorage.getItem(GLOBAL_MENU) ?? '[]') as string[])[0]
-    return first && first !== 'workspaces' ? `/${first}` : '/'
+    return first && first !== 'workspaces' ? `/${first === 'lousa' ? 'quadro' : first}` : '/'
   } catch {
     return '/'
   }
@@ -180,11 +177,10 @@ function GlobalNav() {
       .catch(() => {})
   }, [items])
   const nav: NavItem[] = [
-    { id: 'workspaces', to: '/', end: true, icon: LayoutGrid, label: 'Workspaces' },
     { id: 'demandas', to: '/demandas', icon: FolderKanban, label: 'Demandas' },
     { id: 'terminais', to: '/terminais', icon: SquareTerminal, label: 'Oficina' },
     { id: 'tutoriais', to: '/tutoriais', icon: BookOpen, label: 'Tutoriais' },
-    { id: 'lousa', to: '/lousa', icon: Presentation, label: 'Lousa' },
+    { id: 'quadro', to: '/quadro', icon: Shapes, label: 'Quadro' },
     { id: 'email', to: '/email', icon: Mail, label: 'E-mail', count: mail },
     { id: 'notificacoes', to: '/notificacoes', icon: Bell, label: 'Notificações', count: unread },
     { id: 'conexoes', to: '/conexoes', icon: Plug, label: 'Conexões' },
@@ -194,43 +190,6 @@ function GlobalNav() {
     <SidebarGroup>
       <SidebarGroupContent>
         <SortableMenu storageKey={GLOBAL_MENU} items={nav} />
-      </SidebarGroupContent>
-    </SidebarGroup>
-  )
-}
-
-function WorkspaceNav({ id }: { id: string }) {
-  const [ws, setWs] = useState<Workspace | null>(null)
-
-  useEffect(() => {
-    api<Workspace[]>('/workspaces')
-      .then((all) => setWs(all.find((w) => w.id === id) ?? null))
-      .catch(() => setWs(null))
-  }, [id])
-
-  const nav: NavItem[] = [
-    { id: 'tickets', to: `/w/${id}/tickets`, icon: Ticket, label: 'Tickets' },
-    { id: 'conversar', to: `/w/${id}/conversar`, icon: MessagesSquare, label: 'Conversar' },
-    { id: 'melhorias', to: `/w/${id}/melhorias`, icon: Lightbulb, label: 'Melhorias' },
-    { id: 'repos', to: `/w/${id}/repos`, icon: FolderGit2, label: 'Repositórios' },
-  ]
-
-  return (
-    <SidebarGroup className="gap-3">
-      <div className="flex flex-col gap-2 rounded-xl border bg-card p-3">
-        <div className="flex items-center gap-2.5">
-          <div className="flex size-7 items-center justify-center rounded-[7px] bg-primary text-[13px] font-semibold text-primary-foreground">
-            {ws?.name[0]?.toUpperCase() ?? '·'}
-          </div>
-          <span className="truncate font-medium">{ws?.name ?? '…'}</span>
-        </div>
-        <Link to="/" className="flex items-center gap-1.5 text-[12px] text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="size-3" />
-          Todos os workspaces
-        </Link>
-      </div>
-      <SidebarGroupContent>
-        <SortableMenu storageKey="studio.menu.workspace" items={nav} />
       </SidebarGroupContent>
     </SidebarGroup>
   )

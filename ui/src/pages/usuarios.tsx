@@ -48,7 +48,7 @@ export function Usuarios() {
     <>
       <Topbar crumbs={['Usuários']} actions={<Button onClick={invite}>Convidar</Button>} />
       <div className="flex flex-1 flex-col gap-8 px-8 py-7">
-        <h1 className="text-[28px] font-medium tracking-[-0.025em]">Usuários</h1>
+        <h1 className="text-[30px] font-semibold tracking-[-0.03em]">Usuários</h1>
         <div className="rounded-xl border">
           <Table>
             <TableHeader>

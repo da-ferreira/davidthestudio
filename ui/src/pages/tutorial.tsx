@@ -166,7 +166,7 @@ export function Tutorial() {
       <div className="flex flex-1 flex-col gap-8 px-8 py-7">
         <div className="flex max-w-[760px] flex-col gap-2">
           <div className="flex items-center gap-3">
-            <h1 className="text-[28px] font-medium tracking-[-0.025em]">{t.title}</h1>
+            <h1 className="text-[30px] font-semibold tracking-[-0.03em]">{t.title}</h1>
             <Badge className={TUTORIAL_STATUS[t.status].className}>{TUTORIAL_STATUS[t.status].label}</Badge>
           </div>
           <p className="whitespace-pre-wrap text-muted-foreground">{t.prompt}</p>

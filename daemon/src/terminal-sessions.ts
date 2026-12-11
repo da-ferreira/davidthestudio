@@ -9,8 +9,6 @@ import * as demandas from './demandas/index.ts'
 import { HttpError } from './http-error.ts'
 import { notifySystem } from './notifications.ts'
 import * as term from './terminals.ts'
-import * as tickets from './tickets.ts'
-import { listWorkspaces } from './workspaces.ts'
 
 type Row = { id: string; folder: string; name: string | null; auto_title: string | null; demanda: string | null; session_id: string; archived_at: string | null; updated_at: string }
 
@@ -42,7 +40,6 @@ function toTerminal(r: Row): StudioTerminal {
     folder: r.folder,
     title: r.name || r.auto_title || (demanda ? `${demanda.label} ${demanda.subject}`.trim() : 'Nova conversa'),
     demanda,
-    ticket: null,
     running: term.hasTerminal(key(r.id)),
     archived: !!r.archived_at,
     updatedAt: r.updated_at,
@@ -51,19 +48,10 @@ function toTerminal(r: Row): StudioTerminal {
 
 export function listTerminals(user: User): TerminalList {
   const own = (db.prepare('SELECT * FROM terminals WHERE user_id = ?').all(user.id) as Row[]).map(toTerminal)
-  const fromTickets: StudioTerminal[] = tickets.terminalTickets().map((t) => ({
-    id: t.id,
-    folder: t.folder,
-    title: t.title,
-    demanda: t.demanda ? { id: t.demanda.id, label: t.demanda.label ?? `#${t.demanda.id}`, subject: '', url: t.demanda.url } : null,
-    ticket: { id: t.id, workspaceId: t.workspaceId },
-    running: t.running,
-    archived: false,
-    updatedAt: t.updatedAt,
-  }))
-  const terminals = [...own, ...fromTickets].sort((a, b) => Number(b.running) - Number(a.running) || b.updatedAt.localeCompare(a.updatedAt))
+  const terminals = own.sort((a, b) => Number(b.running) - Number(a.running) || b.updatedAt.localeCompare(a.updatedAt))
 
-  const names = new Map(listWorkspaces().map((w) => [w.path, w.name]))
+  // Pastas que foram workspaces continuam como projetos; o cadastro antigo fica só para isto.
+  const names = new Map((db.prepare('SELECT name, path FROM workspaces').all() as { name: string; path: string }[]).map((w) => [w.path, w.name]))
   const added = (db.prepare('SELECT folder FROM terminal_folders WHERE user_id = ?').all(user.id) as { folder: string }[]).map((r) => r.folder)
   const used = new Set(terminals.map((t) => t.folder))
   const projects = [...new Set([...names.keys(), ...added, ...used])]
@@ -128,13 +116,11 @@ export async function updateTerminal(user: User, id: string, p: TerminalPatch) {
 }
 
 export function terminalKey(user: User, id: string) {
-  if (id.startsWith('STU-')) return tickets.termKey(id)
   getRow(user, id)
   return key(id)
 }
 
 export function stopTerminal(user: User, id: string) {
-  if (id.startsWith('STU-')) return tickets.stopTicketTerminal(id)
   getRow(user, id)
   term.kill(key(id))
 }
@@ -190,10 +176,6 @@ export function openTerminalDemandas(): string[] {
 // Onde o Claude do terminal trabalha e qual conversa está aberta, para o painel lateral da Oficina.
 export function terminalContext(user: User, id: string): { root: string; sessionId: string | null; env: Record<string, string> | undefined } {
   const env = claudeEnv(user)
-  if (id.startsWith('STU-')) {
-    const t = tickets.getTicket(id)
-    return { root: t.taskDir, sessionId: t.sessionId, env }
-  }
   const row = getRow(user, id)
   return { root: folderPath(row.folder), sessionId: term.peekSession(key(id)) ?? row.session_id, env }
 }

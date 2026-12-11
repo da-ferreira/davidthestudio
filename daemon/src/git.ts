@@ -43,27 +43,6 @@ export async function changedFiles(cwd: string): Promise<number> {
   return out ? out.split('\n').length : 0
 }
 
-// Branches locais com commits que não estão em nenhum remote.
-export async function unpushedBranches(cwd: string): Promise<string[]> {
-  const branches = (await git(cwd, ['for-each-ref', '--format=%(refname:short)', 'refs/heads'])).split('\n').filter(Boolean)
-  const result: string[] = []
-  for (const b of branches) {
-    const count = await git(cwd, ['rev-list', '--count', b, '--not', '--remotes'])
-    if (count !== '0') result.push(b)
-  }
-  return result
-}
-
-export async function stashCount(cwd: string): Promise<number> {
-  const out = await git(cwd, ['stash', 'list'])
-  return out ? out.split('\n').length : 0
-}
-
-export async function clone(url: string, parent: string, name: string, extraEnv: Record<string, string> = {}, branch?: string) {
-  const args = ['clone', ...(branch ? [`--branch=${branch}`] : []), '--', url, name]
-  await exec('git', args, { cwd: parent, env: { ...env, ...extraEnv }, maxBuffer: 64 * 1024 * 1024 })
-}
-
 // Locais e do origin, sem o prefixo origin/.
 export async function branches(cwd: string): Promise<string[]> {
   const out = await git(cwd, ['for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes/origin'])
@@ -72,33 +51,6 @@ export async function branches(cwd: string): Promise<string[]> {
     .filter((r) => r && r !== 'refs/remotes/origin/HEAD')
     .map((r) => r.replace(/^refs\/(heads|remotes\/origin)\//, ''))
   return [...new Set(names)].sort()
-}
-
-export async function addWorktree(repo: string, dir: string, branch: string, base: string) {
-  await git(repo, ['worktree', 'add', '--no-track', '-b', branch, dir, base])
-}
-
-// Traz a branch do origin sem mexer na pasta do repo (só a referência origin/<branch> muda) e diz
-// de onde partir. Sem remote, ou se o fetch falhar, fica com o que já existe localmente.
-export async function freshBase(repo: string, branch: string, extraEnv: Record<string, string> = {}): Promise<{ ref: string; error: string | null }> {
-  let error: string | null = null
-  if (await remoteUrl(repo)) {
-    try {
-      await git(repo, ['fetch', '-q', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`], extraEnv)
-    } catch (err) {
-      error = (err as { stderr?: string }).stderr?.trim() || String(err)
-    }
-  }
-  const remote = await gitOrNull(repo, ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${branch}`])
-  return { ref: remote ? `origin/${branch}` : branch, error }
-}
-
-export async function removeWorktree(repo: string, dir: string) {
-  await gitOrNull(repo, ['worktree', 'remove', '--force', dir])
-}
-
-export function forkPoint(dir: string, baseBranch: string) {
-  return git(dir, ['merge-base', 'HEAD', baseBranch])
 }
 
 // Do ponto de partida até o estado atual da worktree, incluindo arquivos novos.
@@ -136,19 +88,6 @@ export async function worktreeDiff(dir: string, base: string): Promise<FileChang
         const [status, p] = l.split('\t')
         return { path: p, status: status as FileChange['status'], ...(stats.get(p) ?? { additions: 0, deletions: 0 }), patch: patches.get(p) ?? '' }
       })
-  } finally {
-    fs.rmSync(index, { force: true })
-  }
-}
-
-// Hash do conteúdo atual da worktree (commitado ou não, fora os ignorados): muda se qualquer arquivo mudar.
-export async function worktreeTree(dir: string): Promise<string> {
-  const index = path.join(os.tmpdir(), `studio-index-${randomUUID()}`)
-  const e = { GIT_INDEX_FILE: index }
-  try {
-    await git(dir, ['read-tree', 'HEAD'], e)
-    await git(dir, ['add', '-A'], e)
-    return await git(dir, ['write-tree'], e)
   } finally {
     fs.rmSync(index, { force: true })
   }

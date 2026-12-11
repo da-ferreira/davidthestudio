@@ -366,7 +366,7 @@ export function Demandas() {
       <div className="flex min-w-0 flex-1 flex-col gap-6 px-8 py-7">
         <div className="flex items-end gap-4">
           <div className="flex flex-col gap-1">
-            <h1 className="text-[28px] font-medium tracking-[-0.025em]">Demandas</h1>
+            <h1 className="text-[30px] font-semibold tracking-[-0.03em]">Demandas</h1>
             <span className="text-muted-foreground">
               {origem === 'github' ? 'Dos kanbans do GitHub' : outras ? 'Dos projetos do OpenProject que você acessa, sem estar no seu nome' : 'Do OpenProject'}
               {page && ` · ${page.total} ${page.total === 1 ? 'demanda' : 'demandas'}`}

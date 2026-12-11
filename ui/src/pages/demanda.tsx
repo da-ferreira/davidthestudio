@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { BookOpen, Check, ChevronDown, Copy, Eye, EyeOff, ExternalLink, FileText, Loader2, MessageSquare, MoreHorizontal, Paperclip, Pencil, Plus, Sparkles, Terminal } from 'lucide-react'
-import type { DemandaActivity, DemandaAttachment, DemandaDetail, DemandaEditOptions, DemandaPatch, DemandaPerson, DemandasMeta, TerminalList, Workspace } from '@studio/shared'
+import type { DemandaActivity, DemandaAttachment, DemandaDetail, DemandaEditOptions, DemandaPatch, DemandaPerson, DemandasMeta, TerminalList } from '@studio/shared'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
@@ -259,7 +259,6 @@ export function Demanda() {
   const [mentions, setMentions] = useState<DemandaPerson[]>([])
   const fileInput = useRef<HTMLInputElement>(null)
   const [viewing, setViewing] = useState<DemandaAttachment | null>(null)
-  const [workspaces, setWorkspaces] = useState<Workspace[]>([])
   const [copied, setCopied] = useState(false)
   const [editingDescription, setEditingDescription] = useState(false)
   const navigate = useNavigate()
@@ -277,12 +276,6 @@ export function Demanda() {
       .then(setMeta)
       .catch(() => {})
   }, [demandaId])
-
-  useEffect(() => {
-    api<Workspace[]>('/workspaces')
-      .then(setWorkspaces)
-      .catch(() => {})
-  }, [])
 
   const canEdit = !!d?.can.edit
   const lockVersion = d?.lockVersion
@@ -387,23 +380,6 @@ export function Demanda() {
         actions={
           d && (
             <div className="flex items-center gap-2">
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button size="sm">
-                    <Plus className="size-3.5" />
-                    Criar ticket
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuLabel className="text-muted-foreground">Em qual workspace?</DropdownMenuLabel>
-                  {workspaces.length === 0 && <DropdownMenuItem disabled>Nenhum workspace cadastrado</DropdownMenuItem>}
-                  {workspaces.map((w) => (
-                    <DropdownMenuItem key={w.id} onSelect={() => navigate(`/w/${w.id}/tickets/novo?demanda=${d.id}`)}>
-                      {w.name}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
               <TerminalButton demandaId={d.id} />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>

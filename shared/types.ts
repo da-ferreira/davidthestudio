@@ -204,104 +204,12 @@ export type EmailOutgoing = {
   files: { fileName: string; contentType: string; data: string }[]
 }
 
-// Formato do workspace.json na raiz do workspace.
-export type ImportResult = { workspace: Workspace; failed: { name: string; error: string }[] }
-
-export type Manifest = {
-  name: string
-  repos: ManifestRepo[]
-}
-
-export type ManifestRepo = {
-  name: string
-  remote: string | null
-  defaultBranch: string
-  // Comando que roda os testes na worktree. Ausente: ainda não sugerido; null: o humano deixou sem.
-  test?: string | null
-}
-
-export type Workspace = {
-  id: string
-  name: string
-  path: string
-  repoCount: number
-}
-
-export type RepoStatus = ManifestRepo & {
-  present: boolean
-  branch: string | null
-  changes: number
-  unpushed: string[]
-  hasEnv: boolean
-}
-
-// Como os agentes leem o contexto da raiz do workspace. 'unified': CLAUDE.md só importa o
-// AGENTS.md, então Claude e Codex leem o mesmo arquivo.
-export type ContextFiles = 'unified' | 'claude' | 'agents' | 'both' | 'none'
-
-export type WorkspaceDetail = Workspace & { repos: RepoStatus[]; context: ContextFiles }
-
 export type ApiError = { error: string; reasons?: string[] }
-
-// waiting: o agente parou numa pergunta ou pedido de permissão e espera a resposta na tela.
-// approval: a spec ou o plano ficou pronto e espera o humano aprovar.
-// closed/discarded: encerrado; as worktrees foram removidas e o diff ficou gravado.
-export type TicketStatus = 'running' | 'waiting' | 'approval' | 'done' | 'error' | 'interrupted' | 'closed' | 'discarded'
-
-export type Stage = 'spec' | 'plan' | 'implement' | 'review'
-
-// Etapas que produzem documento e podem parar para aprovação.
-export type DocStage = 'spec' | 'plan'
 
 export type AgentKind = 'claude' | 'codex'
 
 // Modelo que a conta conectada oferece. No Codex, id vazio é o padrão da conta.
 export type AgentModel = { id: string; label: string }
-
-export type Ticket = {
-  id: string
-  workspaceId: string
-  title: string
-  description: string
-  repos: string[]
-  // O agente escolhe os repos na spec; até a aprovação, repos são todos os do workspace.
-  pickRepos: boolean
-  agent: AgentKind
-  // No Codex, vazio é o modelo padrão da conta.
-  model: string
-  status: TicketStatus
-  branch: string
-  taskDir: string
-  sessionId: string | null
-  stage: Stage
-  // Etapas que param para o humano aprovar; as outras avançam sozinhas.
-  gates: DocStage[]
-  // Liga/desliga durante a criação ou a execução: pedidos de permissão de ferramenta passam
-  // direto, exceto AskUserQuestion e comandos git de commit/push/troca de branch.
-  autonomous: boolean
-  // repo -> URL do PR aberto pelo studio
-  prs: Record<string, string>
-  // Demanda de onde o ticket nasceu; recebe um comentário com o link de cada PR.
-  demanda: DemandaLink | null
-  // Nome de quem criou.
-  author: string | null
-  createdAt: string
-  // Soma das durações informadas nos eventos result; null enquanto não houver resultado.
-  durationMs: number | null
-  // Data do evento persistido mais recente; se não houver eventos, equivale a createdAt.
-  updatedAt: string
-  // O Claude interativo está aberto na pasta da tarefa; enquanto isso o chat do ticket fica bloqueado.
-  terminal: boolean
-}
-
-// sdd false: ticket rápido, começa direto na implementação.
-// repos vazio (só com spec): o agente decide.
-// images: ids devolvidos por POST /api/images.
-// terminal: cria as worktrees sem rodar o agente pela tela; o pedido vira o primeiro prompt do terminal.
-export type NewTicket = { title: string; description: string; repos: string[]; agent: AgentKind; model: string; sdd: boolean; gates: DocStage[]; autonomous?: boolean; images?: string[]; demanda?: string; terminal?: boolean }
-
-// Conteúdo de spec.md e plan.md; null enquanto o agente não escreveu.
-export type TicketDocs = Record<DocStage, string | null>
 
 // Evento do agente já traduzido pelo adaptador; é o que fica gravado e vai para a UI.
 export type AgentEvent =
@@ -339,81 +247,12 @@ export type Ask =
 // answers: texto da pergunta -> resposta (várias opções separadas por vírgula).
 export type Reply = { allow: boolean; answers?: Record<string, string> }
 
-export type TicketEvent = { seq: number; at: string; event: AgentEvent }
-
-export type TicketDetail = Ticket & { events: TicketEvent[] }
-
-// Modo Conversar: conversa sobre o código do workspace, sem editar arquivos; só propõe tickets e mexe nas melhorias.
-export type ConversationStatus = 'running' | 'idle' | 'error' | 'interrupted'
-
-export type Conversation = {
-  id: string
-  workspaceId: string
-  title: string
-  agent: AgentKind
-  model: string
-  status: ConversationStatus
-  authorId: string
-  author: string | null
-  createdAt: string
-}
-
-export type NewConversation = { text: string; agent: AgentKind; model: string; images?: string[] }
-
 // O que vai para o agente numa mensagem: texto e ids das imagens anexadas.
 export type Prompt = { text: string; images: string[] }
 
 export type UploadedImage = { id: string }
 
-// open: aberta; ticket: virou ticket (ticketId); done: feita.
-export type ImprovementStatus = 'open' | 'ticket' | 'done'
-
-export type Improvement = {
-  id: string
-  workspaceId: string
-  title: string
-  description: string
-  status: ImprovementStatus
-  ticketId: string | null
-  author: string | null
-  createdAt: string
-  updatedAt: string
-}
-
-export type NewImprovement = { title: string; description?: string }
-
-export type ImprovementPatch = { title?: string; description?: string; status?: ImprovementStatus; ticketId?: string | null }
-
-// text: MELHORIAS.md achado na raiz dos repos (vazio se não houver).
-export type ImportPreview = { text: string }
-
-// dryRun: só conta o que seria criado e o que seria pulado.
-export type ImprovementImport = { created: number; skipped: number }
-
-// error: não chegou a rodar até o fim (instalação falhou, tempo esgotado). interrupted: o daemon caiu no meio.
-export type TestStatus = 'running' | 'passed' | 'failed' | 'stopped' | 'error' | 'interrupted'
-
-export type TestRun = {
-  id: number
-  ticketId: string
-  repo: string
-  command: string
-  status: TestStatus
-  exitCode: number | null
-  output: string
-  startedAt: string
-  finishedAt: string | null
-}
-
-// Por que avisar antes do commit: nunca rodou, o último não passou, ou o código mudou depois dele.
-export type TestWarning = { repo: string; reason: 'never' | 'failed' | 'stale' }
-
 export type WsMessage =
-  | { kind: 'event'; event: TicketEvent }
-  | { kind: 'ticket'; ticket: Ticket }
-  | { kind: 'conversation'; conversation: Conversation }
-  | { kind: 'test'; run: TestRun }
-  | { kind: 'test-output'; runId: number; chunk: string }
   | { kind: 'notification'; notification: StudioNotification }
   | { kind: 'notifications' }
   | { kind: 'lousa'; id: string }
@@ -440,16 +279,6 @@ export type ProviderUsage = {
 }
 
 export type Usage = { claude: ProviderUsage; codex: ProviderUsage }
-
-export type RepoDiff = {
-  repo: string
-  base: string
-  files: FileChange[]
-  uncommitted: number
-  commits: { sha: string; subject: string }[]
-  unpushed: number
-  pr: string | null
-}
 
 // planning: o agente lista os prints; shots: esperando as imagens; writing: o agente monta o tutorial.
 export type TutorialStatus = 'planning' | 'shots' | 'writing' | 'done' | 'error'
@@ -483,7 +312,6 @@ export type StudioTerminal = {
   folder: string
   title: string
   demanda: TerminalDemanda | null
-  ticket: { id: string; workspaceId: string } | null
   running: boolean
   archived: boolean
   updatedAt: string

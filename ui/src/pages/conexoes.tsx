@@ -441,7 +441,7 @@ function ClaudeCodeCard() {
     >
       <span className="text-[13px] text-muted-foreground">
         {connected
-          ? 'O Claude Code desta máquina (e o da Oficina) usa o servidor MCP "david": lê o seu e-mail, só leitura, e desenha na Lousa. Peça, por exemplo, "analisa meu último e-mail" ou "desenha na lousa o fluxo de login". Abra uma sessão nova do Claude Code para ele aparecer.'
+          ? 'O Claude Code desta máquina (e o da Oficina) usa o servidor MCP "david": lê o seu e-mail, só leitura, e desenha no Quadro. Peça, por exemplo, "analisa meu último e-mail" ou "desenha na lousa o fluxo de login". Abra uma sessão nova do Claude Code para ele aparecer.'
           : 'Deixa o Claude Code desta máquina, inclusive o da Oficina, ler os e-mails conectados aqui (só leitura) e desenhar na Lousa.'}
       </span>
       <ErrorText text={error} />
@@ -469,7 +469,7 @@ export function Conexoes() {
       <Topbar crumbs={['Conexões']} />
       <div className="flex flex-1 flex-col gap-6 px-8 py-7">
         <div className="flex flex-col gap-1">
-          <h1 className="text-[28px] font-medium tracking-[-0.025em]">Conexões</h1>
+          <h1 className="text-[30px] font-semibold tracking-[-0.03em]">Conexões</h1>
           <span className="text-muted-foreground">Os seus tickets rodam com os agentes conectados aqui.</span>
         </div>
         {c && (

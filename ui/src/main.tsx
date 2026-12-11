@@ -1,17 +1,10 @@
 import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import './index.css'
 import '@/lib/theme'
 import { Layout } from '@/components/layout'
-import { Workspaces } from '@/pages/workspaces'
-import { Repositorios } from '@/pages/repositorios'
-import { Tickets } from '@/pages/tickets'
-import { NovoTicket } from '@/pages/novo-ticket'
-import { Ticket } from '@/pages/ticket'
 import { Conexoes } from '@/pages/conexoes'
-import { Conversar } from '@/pages/conversar'
-import { Melhorias } from '@/pages/melhorias'
 import { Convite } from '@/pages/entrar'
 import { Usuarios } from '@/pages/usuarios'
 import { Conta } from '@/pages/conta'
@@ -35,11 +28,6 @@ if (navigator.userAgent.includes('Electron') && location.pathname !== '/rapido' 
 // O Excalidraw é pesado: só carrega ao abrir uma lousa.
 const LousaEditor = lazy(() => import('@/pages/lousa').then((m) => ({ default: m.LousaEditor })))
 
-// O modo Perguntar virou Conversar; links antigos continuam abrindo a conversa.
-function RedirectPerguntar() {
-  const { id, conversationId } = useParams()
-  return <Navigate replace to={`/w/${id}/conversar${conversationId ? `/${conversationId}` : ''}`} />
-}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -63,7 +51,7 @@ createRoot(document.getElementById('root')!).render(
               </AuthGate>
             }
           >
-            <Route index element={<Workspaces />} />
+            <Route index element={<Navigate replace to="/terminais" />} />
             <Route path="conexoes" element={<Conexoes />} />
             <Route path="usuarios" element={<Usuarios />} />
             <Route path="conta" element={<Conta />} />
@@ -72,9 +60,9 @@ createRoot(document.getElementById('root')!).render(
             <Route path="demandas" element={<Demandas />} />
             <Route path="demandas/:demandaId" element={<Demanda />} />
             <Route path="email" element={<Email />} />
-            <Route path="lousa" element={<Lousas />} />
+            <Route path="quadro" element={<Lousas />} />
             <Route
-              path="lousa/:lousaId"
+              path="quadro/:lousaId"
               element={
                 <Suspense>
                   <LousaEditor />
@@ -84,14 +72,6 @@ createRoot(document.getElementById('root')!).render(
             <Route path="tutoriais" element={<Tutoriais />} />
             <Route path="tutoriais/novo" element={<NovoTutorial />} />
             <Route path="tutoriais/:tutorialId" element={<Tutorial />} />
-            <Route path="w/:id/tickets" element={<Tickets />} />
-            <Route path="w/:id/tickets/novo" element={<NovoTicket />} />
-            <Route path="w/:id/tickets/:ticketId" element={<Ticket />} />
-            <Route path="w/:id/conversar" element={<Conversar />} />
-            <Route path="w/:id/conversar/:conversationId" element={<Conversar />} />
-            <Route path="w/:id/perguntar/:conversationId?" element={<RedirectPerguntar />} />
-            <Route path="w/:id/melhorias" element={<Melhorias />} />
-            <Route path="w/:id/repos" element={<Repositorios />} />
           </Route>
         </Routes>
       </BrowserRouter>

@@ -36,8 +36,8 @@ export function Lousas() {
   }, [load])
 
   const create = async () => {
-    const l = await api<LousaSummary>('/lousas', { method: 'POST', body: { name: 'Lousa sem nome' } })
-    navigate(`/lousa/${l.id}`)
+    const l = await api<LousaSummary>('/lousas', { method: 'POST', body: { name: 'Quadro sem nome' } })
+    navigate(`/quadro/${l.id}`)
   }
 
   const rename = async () => {
@@ -50,21 +50,21 @@ export function Lousas() {
   return (
     <>
       <Topbar
-        crumbs={['Lousa']}
+        crumbs={['Quadro']}
         actions={
           <Button size="sm" onClick={create}>
             <Plus />
-            Nova lousa
+            Novo quadro
           </Button>
         }
       />
       <div className="flex flex-1 flex-col gap-8 px-8 py-7">
-        <h1 className="text-[28px] font-medium tracking-[-0.025em]">Lousa</h1>
+        <h1 className="text-[30px] font-semibold tracking-[-0.03em]">Quadro</h1>
         {items?.length === 0 && (
           <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed py-16 text-center">
-            <div className="font-medium">Nenhuma lousa ainda</div>
+            <div className="font-medium">Nenhum quadro ainda</div>
             <p className="max-w-md text-muted-foreground">
-              Desenhe à mão ou peça ao Claude, aqui ou na Oficina: "desenha na lousa o fluxo de login" ou "cria um protótipo da tela de pedidos".
+              Desenhe à mão ou peça ao Claude, aqui ou na Oficina: "desenha no quadro o fluxo de login" ou "cria um protótipo da tela de pedidos".
             </p>
           </div>
         )}
@@ -72,7 +72,7 @@ export function Lousas() {
           <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-5">
             {items.map((l) => (
               <div key={l.id} className="group flex flex-col overflow-hidden rounded-xl border hover:border-foreground/20">
-                <button type="button" onClick={() => navigate(`/lousa/${l.id}`)} className="relative flex h-44 items-center justify-center overflow-hidden border-b bg-white">
+                <button type="button" onClick={() => navigate(`/quadro/${l.id}`)} className="relative flex h-44 items-center justify-center overflow-hidden border-b bg-white">
                   {l.thumbnail ? (
                     <img src={l.thumbnail} alt="" className="absolute inset-0 size-full object-contain p-4" />
                   ) : (
@@ -80,7 +80,7 @@ export function Lousas() {
                   )}
                 </button>
                 <div className="flex items-center gap-2 px-3 py-2.5">
-                  <button type="button" onClick={() => navigate(`/lousa/${l.id}`)} className="min-w-0 flex-1 text-left">
+                  <button type="button" onClick={() => navigate(`/quadro/${l.id}`)} className="min-w-0 flex-1 text-left">
                     <div className="truncate font-medium">{l.name}</div>
                     <div className="text-[13px] text-muted-foreground">{new Date(l.updatedAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</div>
                   </button>
@@ -113,7 +113,7 @@ export function Lousas() {
       <Dialog open={!!renaming} onOpenChange={(o) => !o && setRenaming(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Renomear lousa</DialogTitle>
+            <DialogTitle>Renomear quadro</DialogTitle>
           </DialogHeader>
           <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && rename()} />
           <DialogFooter>

@@ -22,7 +22,7 @@ const toSummary = (r: Row): LousaSummary => ({ id: r.id, name: r.name, thumbnail
 
 function getRow(userId: string, id: string): Row {
   const row = db.prepare(`${SELECT} WHERE l.id = ? AND l.user_id = ?`).get(id, userId) as Row | undefined
-  if (!row) throw new HttpError(404, 'Lousa não encontrada')
+  if (!row) throw new HttpError(404, 'Quadro não encontrado')
   return row
 }
 
@@ -38,13 +38,13 @@ export function getLousa(userId: string, id: string): Lousa {
 
 export function createLousa(userId: string, name: string): LousaSummary {
   const id = randomUUID()
-  db.prepare('INSERT INTO lousas (id, user_id, name) VALUES (?, ?, ?)').run(id, userId, name.trim() || 'Lousa sem nome')
+  db.prepare('INSERT INTO lousas (id, user_id, name) VALUES (?, ?, ?)').run(id, userId, name.trim() || 'Quadro sem nome')
   return toSummary(getRow(userId, id))
 }
 
 export function renameLousa(userId: string, id: string, name: string): LousaSummary {
   getRow(userId, id)
-  if (!name.trim()) throw new HttpError(400, 'Dê um nome à lousa')
+  if (!name.trim()) throw new HttpError(400, 'Dê um nome ao quadro')
   db.prepare("UPDATE lousas SET name = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?").run(name.trim(), id)
   return toSummary(getRow(userId, id))
 }
@@ -101,7 +101,7 @@ export const pendingLousas = (userId: string): string[] =>
 
 export function deleteLousa(userId: string, id: string) {
   getRow(userId, id)
-  if (running.has(id)) throw new HttpError(409, 'A IA está desenhando nesta lousa')
+  if (running.has(id)) throw new HttpError(409, 'A IA está desenhando neste quadro')
   db.transaction(() => {
     db.prepare('DELETE FROM lousa_ops WHERE lousa_id = ?').run(id)
     db.prepare('DELETE FROM lousas WHERE id = ?').run(id)
@@ -132,8 +132,8 @@ export const FORMATO = [
   '- Linha: {"type":"line","x":0,"y":0,"points":[[0,0],[300,0]]}',
   '- Frame (tela de protótipo, quadro com nome): {"type":"frame","name":"Tela de login","children":["id1","id2"]}; os filhos precisam de id e vêm antes no array. O frame se ajusta em volta deles; setas entre telas ficam fora de children.',
   '- Estilo opcional em qualquer um: strokeColor, backgroundColor ("#a5d8ff"), fillStyle ("solid"|"hachure"|"cross-hatch"), strokeWidth (1|2|4), strokeStyle ("solid"|"dashed"|"dotted"), roughness (0 traço limpo, 1 à mão), opacity (0–100), fontFamily (padrão 6 Nunito; 5 à mão, 3 mono), textAlign.',
-  'Setas só se ligam a elementos da mesma chamada: para ligar a um que já está na lousa, mande-o de novo com o mesmo id, posição, tamanho e estilo (ele é substituído; o que faltar volta ao padrão). O traçado da seta entre as formas ligadas é calculado pelo studio.',
-  'Antes de acrescentar, veja as posições com ver_lousa e deixe uns 80 px de folga do que já existe.',
+  'Setas só se ligam a elementos da mesma chamada: para ligar a um que já está no quadro, mande-o de novo com o mesmo id, posição, tamanho e estilo (ele é substituído; o que faltar volta ao padrão). O traçado da seta entre as formas ligadas é calculado pelo studio.',
+  'Antes de acrescentar, veja as posições com ver_quadro e deixe uns 80 px de folga do que já existe.',
   'Coordenadas em px, y cresce para baixo. Dê id aos elementos que forem ligados por setas, entrarem em frame ou puderem ser editados depois.',
   'Para protótipos de tela: um frame por tela (ex.: 390×844 celular, 1440×900 desktop), roughness 0 e setas entre frames para a navegação.',
 ].join('\n')
@@ -146,7 +146,7 @@ function elementos(v: unknown): unknown[] | undefined {
 
 function lousaId(a: Args, c: Ctx) {
   const id = str(a.id) ?? c.lousaId
-  if (!id) throw new HttpError(400, 'Diga o id da lousa (veja listar_lousas)')
+  if (!id) throw new HttpError(400, 'Diga o id do quadro (veja listar_quadros)')
   return getRow(c.userId, id).id
 }
 
@@ -176,7 +176,7 @@ export function describe(userId: string, id: string): string {
       if (e.backgroundColor && e.backgroundColor !== 'transparent') parts.push(`fundo=${e.backgroundColor}`)
       return parts.join(' ')
     })
-  let out = [`Lousa "${l.name}" (id ${l.id}) · ${lines.length} elementos`, ...lines].join('\n')
+  let out = [`Quadro "${l.name}" (id ${l.id}) · ${lines.length} elementos`, ...lines].join('\n')
   if (l.ops.length) {
     out += `\n\n${l.ops.length} alteração(ões) da IA ainda sendo montada(s) pelo studio (leva alguns segundos; se o app estiver fechado, monta quando abrir).\n`
     out += l.ops.map((o) => JSON.stringify(o)).join('\n')
@@ -184,28 +184,28 @@ export function describe(userId: string, id: string): string {
   return out.length > MAX_SUMMARY ? `${out.slice(0, MAX_SUMMARY)}\n[cortado]` : out
 }
 
-const ONDE = 'A pessoa vê em david the studio → Lousa.'
+const ONDE = 'A pessoa vê em david the studio → Quadro.'
 
 export const LOUSA_TOOLS: Tool<Ctx>[] = [
   {
-    name: 'listar_lousas',
-    description: 'Lista as lousas (quadros brancos do Excalidraw) do david the studio: id, nome e última alteração.',
+    name: 'listar_quadros',
+    description: 'Lista os quadros (quadros brancos do Excalidraw) do david the studio: id, nome e última alteração.',
     inputSchema: { type: 'object', properties: {} },
     run: (_a, c) => {
       const items = listLousas(c.userId)
-      if (!items.length) return 'Nenhuma lousa ainda.'
+      if (!items.length) return 'Nenhum quadro ainda.'
       return items.map((l) => `- id ${l.id} · ${l.name} · ${new Date(l.updatedAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}`).join('\n')
     },
   },
   {
-    name: 'ver_lousa',
-    description: 'Mostra o que está desenhado numa lousa: uma linha por elemento com tipo, id, posição, tamanho, texto e ligações das setas. Use antes de alterar.',
+    name: 'ver_quadro',
+    description: 'Mostra o que está desenhado num quadro: uma linha por elemento com tipo, id, posição, tamanho, texto e ligações das setas. Use antes de alterar.',
     inputSchema: { type: 'object', properties: { id: { type: 'string' } } },
     run: (a, c) => describe(c.userId, lousaId(a, c)),
   },
   {
-    name: 'criar_lousa',
-    description: `Cria uma lousa nova, já com um desenho se mandar elementos ou mermaid. ${ONDE}\n\n${FORMATO}`,
+    name: 'criar_quadro',
+    description: `Cria um quadro novo, já com um desenho se mandar elementos ou mermaid. ${ONDE}\n\n${FORMATO}`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -219,13 +219,13 @@ export const LOUSA_TOOLS: Tool<Ctx>[] = [
       const els = elementos(a.elementos)
       const l = createLousa(c.userId, str(a.nome) ?? '')
       if (els?.length || str(a.mermaid)) addOp(c.userId, l.id, { modo: 'acrescentar', elementos: els, mermaid: str(a.mermaid) })
-      return `Lousa criada: id ${l.id} · ${l.name}. ${ONDE}`
+      return `Quadro criado: id ${l.id} · ${l.name}. ${ONDE}`
     },
   },
   {
-    name: 'desenhar_na_lousa',
+    name: 'desenhar_no_quadro',
     description:
-      'Desenha numa lousa existente. modo "acrescentar" (padrão) soma ao que já existe; um elemento com o id de um que já existe o substitui. ' +
+      'Desenha num quadro existente. modo "acrescentar" (padrão) soma ao que já existe; um elemento com o id de um que já existe o substitui. ' +
       'modo "substituir" apaga tudo antes. remover: ids a apagar (o texto de dentro vai junto). ' +
       `Mermaid acrescentado vai à direita do desenho atual. ${ONDE}\n\n${FORMATO}`,
     inputSchema: {
@@ -245,7 +245,7 @@ export const LOUSA_TOOLS: Tool<Ctx>[] = [
       const remover = Array.isArray(a.remover) ? a.remover.map(String) : undefined
       if (modo === 'acrescentar' && !els?.length && !str(a.mermaid) && !remover?.length) throw new HttpError(400, 'Mande elementos, mermaid ou ids para remover')
       addOp(c.userId, id, { modo, elementos: els, mermaid: str(a.mermaid), remover })
-      return `Enviado para a lousa ${id}. ${ONDE}`
+      return `Enviado para o quadro ${id}. ${ONDE}`
     },
   },
 ]
@@ -257,7 +257,7 @@ const running = new Set<string>()
 export async function draw(user: User, id: string, text: string): Promise<{ reply: string }> {
   const r = getRow(user.id, id)
   if (!text?.trim()) throw new HttpError(400, 'Diga o que desenhar')
-  if (running.has(id)) throw new HttpError(409, 'A IA já está desenhando nesta lousa')
+  if (running.has(id)) throw new HttpError(409, 'A IA já está desenhando neste quadro')
   running.add(id)
   const dir = path.join(DIR, id)
   fs.mkdirSync(dir, { recursive: true })
@@ -272,8 +272,8 @@ export async function draw(user: User, id: string, text: string): Promise<{ repl
       prompt: { text: text.trim(), images: [] },
       model: 'opus',
       instructions: [
-        `Você desenha na lousa "${r.name}" (id ${id}) do david the studio, um quadro branco do Excalidraw que a pessoa está vendo agora.`,
-        'Use ver_lousa para saber o que já existe e desenhar_na_lousa para desenhar; o desenho aparece na tela da pessoa na hora.',
+        `Você desenha no quadro "${r.name}" (id ${id}) do david the studio, um quadro branco do Excalidraw que a pessoa está vendo agora.`,
+        'Use ver_quadro para saber o que já existe e desenhar_no_quadro para desenhar; o desenho aparece na tela da pessoa na hora.',
         'Não crie arquivos nem rode comandos. Ao terminar, responda em uma ou duas frases, em português do Brasil, o que desenhou.',
       ].join('\n'),
       resume: r.session_id,

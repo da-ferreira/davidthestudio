@@ -114,37 +114,7 @@ export function spawnInContainer(o: {
   return child
 }
 
-// O sandbox do Codex (bubblewrap) cria namespaces, o que o seccomp padrão do Docker bloqueia.
-const CODEX_SANDBOX = ['--security-opt', 'seccomp=unconfined']
-
-// O SDK do Codex só aceita o caminho de um executável; este script chama o docker no lugar do codex.
-export function codexLauncher(name: string, cwd: string, mounts: Mount[], envKeys: string[]): string {
-  fs.mkdirSync(RUN_DIR, { recursive: true, mode: 0o700 })
-  const file = path.join(RUN_DIR, `${name}.sh`)
-  const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
-  fs.writeFileSync(file, `#!/bin/sh\nexec docker ${[...runArgs(name, cwd, mounts, envKeys, CODEX_SANDBOX), 'codex'].map(q).join(' ')} "$@"\n`, { mode: 0o700 })
-  return file
-}
-
 export const containerName = (kind: string, id: string) => `studio-${kind}-${id.toLowerCase().replace(/[^a-z0-9_.-]/g, '-')}`
-
-// Pastas do contexto (links da raiz da tarefa) e do git que o container precisa ver.
-// O .git principal e o arquivo .git da worktree ficam só leitura: um hook ou config
-// plantado ali rodaria fora do container no próximo comando git do daemon.
-export function taskMounts(dir: string, repos: string[], root: string, writable: boolean): Mount[] {
-  const mounts: Mount[] = [{ path: dir, readOnly: !writable }]
-  for (const entry of fs.readdirSync(dir)) {
-    const p = path.join(dir, entry)
-    if (!repos.includes(entry) && fs.lstatSync(p).isSymbolicLink()) mounts.push({ path: fs.realpathSync(p), readOnly: !writable })
-  }
-  for (const repo of repos) {
-    mounts.push({ path: path.join(root, repo, '.git'), readOnly: true })
-    mounts.push({ path: path.join(dir, repo, '.git'), readOnly: true })
-    const modules = path.join(dir, repo, 'node_modules')
-    if (fs.existsSync(modules) && fs.lstatSync(modules).isSymbolicLink()) mounts.push({ path: fs.realpathSync(modules), readOnly: true })
-  }
-  return mounts
-}
 
 // Variáveis que chegam ao processo dentro do container: login e chaves dos agentes, e as que os SDKs definem.
 const FORWARD = /^(CLAUDE|ANTHROPIC|CODEX|OPENAI)_|^DEBUG_CLAUDE/

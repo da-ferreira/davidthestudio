@@ -96,7 +96,7 @@ export function LousaEditor() {
   return (
     <div className="flex h-svh flex-col">
       <Topbar
-        crumbs={['Lousa', lousa?.name ?? '']}
+        crumbs={['Quadro', lousa?.name ?? '']}
         actions={
           <Tooltip>
             <TooltipTrigger asChild>
@@ -161,7 +161,7 @@ function IaPanel({ lousaId, onClose }: { lousaId: string; onClose: () => void })
         </Button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
-        {!turns.length && <p className="text-muted-foreground">Peça um diagrama, um fluxo ou um protótipo de tela. O desenho aparece na lousa enquanto a IA trabalha.</p>}
+        {!turns.length && <p className="text-muted-foreground">Peça um diagrama, um fluxo ou um protótipo de tela. O desenho aparece no quadro enquanto a IA trabalha.</p>}
         {turns.map((t, i) => (
           <div
             key={i}

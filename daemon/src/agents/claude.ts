@@ -17,10 +17,10 @@ type StartOptions = {
   writableDir?: string
   // Pastas fora do cwd que o agente acessa sem pedir permissão.
   extraDirs?: string[]
-  // Só leitura (modo Conversar): ferramentas que pedem permissão são recusadas sem ir à tela,
+  // Só leitura: ferramentas que pedem permissão são recusadas sem ir à tela,
   // menos as do servidor MCP do studio (mcp).
   readOnly?: boolean
-  // Servidor MCP stdio com as ferramentas do studio (criar melhoria, propor ticket).
+  // Servidor MCP stdio com as ferramentas do studio.
   mcp?: { command: string; args: string[] }
   // Ambiente completo do processo (login do usuário); ausente herda o do daemon.
   env?: Record<string, string>

@@ -1,38 +1,20 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { AlertCircle, CircleDot, FileText, GitPullRequest, MessageCircleQuestion, Plus, Search, ShieldCheck } from 'lucide-react'
-import type { DemandaOrigem, DemandaPage, DemandasMeta, Ticket, Workspace } from '@studio/shared'
+import { FileText, Search } from 'lucide-react'
+import type { DemandaOrigem, DemandaPage, DemandasMeta } from '@studio/shared'
 import { DueDate, isDueDateSettled } from '@/components/demanda-badges'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
-// Janelinha do ícone no topo do Mac: busca, o que precisa de você e criação rápida.
+// Janelinha do ícone no topo do Mac: busca e demandas abertas.
 // Os links abrem com window.open; o app do Mac intercepta e mostra na janela principal.
 
-type WsTicket = Ticket & { workspaceName: string }
 type Item = { key: string; icon: ReactNode; title: string; hint: ReactNode; link: string }
 type Section = { title: string; items: Item[] }
-
-const PENDING: Partial<Record<Ticket['status'], { label: string; icon: ReactNode }>> = {
-  waiting: { label: 'Esperando sua resposta', icon: <MessageCircleQuestion className="text-warning" /> },
-  approval: { label: 'Aguardando aprovação', icon: <ShieldCheck className="text-warning" /> },
-  error: { label: 'Parou com erro', icon: <AlertCircle className="text-danger" /> },
-  done: { label: 'Diff pronto para revisar', icon: <GitPullRequest className="text-success" /> },
-}
-
-const ticketItem = (t: WsTicket, hint?: string): Item => ({
-  key: `t-${t.id}`,
-  icon: PENDING[t.status]?.icon ?? <CircleDot className="text-muted-foreground" />,
-  title: t.title,
-  hint: `${t.workspaceName} · ${hint ?? PENDING[t.status]?.label ?? 'Ticket'}`,
-  link: `/w/${t.workspaceId}/tickets/${t.id}`,
-})
 
 const ORIGENS: DemandaOrigem[] = ['openproject', 'github']
 
 export function Rapido() {
   const [query, setQuery] = useState('')
-  const [workspaces, setWorkspaces] = useState<Workspace[]>([])
-  const [tickets, setTickets] = useState<WsTicket[]>([])
   const [abertas, setAbertas] = useState<DemandaPage['items']>([])
   const [metas, setMetas] = useState<Partial<Record<DemandaOrigem, DemandasMeta>>>({})
   const [found, setFound] = useState<DemandaPage['items']>([])
@@ -41,10 +23,6 @@ export function Rapido() {
   const list = useRef<HTMLDivElement>(null)
 
   const load = useCallback(async () => {
-    const all = await api<Workspace[]>('/workspaces').catch(() => [])
-    setWorkspaces(all)
-    const per = await Promise.all(all.map((w) => api<Ticket[]>(`/workspaces/${w.id}/tickets`).then((ts) => ts.map((t) => ({ ...t, workspaceName: w.name })), () => [])))
-    setTickets(per.flat().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)))
     // Origem não conectada só não aparece.
     const byOrigem = await Promise.all(
       ORIGENS.map((o) => Promise.all([api<DemandasMeta>(`/demandas/meta?origem=${o}`).catch(() => null), api<DemandaPage>(`/demandas?origem=${o}&ordem=prazo`).catch(() => null)])),
@@ -104,27 +82,9 @@ export function Rapido() {
 
   const sections: Section[] = q
     ? [
-        {
-          title: 'Criar',
-          items: workspaces.map((w) => ({
-            key: `n-${w.id}`,
-            icon: <Plus className="text-muted-foreground" />,
-            title: `Novo ticket: ${q}`,
-            hint: w.name,
-            link: `/w/${w.id}/tickets/novo?${new URLSearchParams({ titulo: q })}`,
-          })),
-        },
-        {
-          title: 'Tickets',
-          items: tickets
-            .filter((t) => t.status !== 'discarded' && (t.title.toLowerCase().includes(q.toLowerCase()) || t.id === q))
-            .slice(0, 8)
-            .map((t) => ticketItem(t, PENDING[t.status]?.label ?? (t.status === 'closed' ? 'Encerrado' : 'Ticket'))),
-        },
         { title: 'Demandas', items: found.map(demandaItem) },
       ]
     : [
-        { title: 'Precisa de você', items: tickets.filter((t) => PENDING[t.status]).map((t) => ticketItem(t)) },
         { title: 'Demandas abertas', items: abertas.map(demandaItem) },
       ]
   const visible = sections.filter((s) => s.items.length)
@@ -158,7 +118,7 @@ export function Rapido() {
             setQuery(e.target.value)
             setSelected(0)
           }}
-          placeholder="Buscar demandas e tickets, ou digitar um novo ticket…"
+          placeholder="Buscar demandas"
           className="h-12 flex-1 bg-transparent text-[15px] outline-none placeholder:text-subtle"
         />
       </div>

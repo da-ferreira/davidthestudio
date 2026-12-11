@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { Archive, ArchiveRestore, Code, Copy, ExternalLink, Link2, Maximize2, Minimize2, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PanelRightOpen, Pencil, Play, Plus, Power, X } from 'lucide-react'
+import { Archive, ArchiveRestore, Code, Copy, Link2, Maximize2, Minimize2, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PanelRightOpen, Pencil, Play, Plus, Power, X } from 'lucide-react'
 import type { DemandaDetail, StudioTerminal, TerminalList, TerminalProject } from '@studio/shared'
 import { Topbar } from '@/components/topbar'
 import { TerminalPanel } from '@/components/terminal-panel'
@@ -73,9 +73,8 @@ export function Terminais() {
     if (!selected) return
     localStorage.setItem(LAST_PROJECT, selected.folder)
     localStorage.setItem(LAST_TERMINAL + selected.folder, selected.id)
-    // Escolher um terminal já o abre (retomando a conversa); os de ticket esperam o "Continuar".
-    if (selected.running || !selected.ticket) setOpened(selected.id)
-    else setOpened((cur) => (cur === selected.id ? cur : null))
+    // Escolher um terminal já o abre, retomando a conversa.
+    setOpened(selected.id)
   }, [selected?.id, selected?.folder])
 
   // Vindo da demanda: abre o "Novo terminal" já ligado a ela.
@@ -107,7 +106,7 @@ export function Terminais() {
   // Clicar de novo num terminal encerrado também o reabre.
   const pick = (t: StudioTerminal) => {
     select(t.folder, t.id)
-    if (!t.ticket) setOpened(t.id)
+    setOpened(t.id)
   }
   const toggleList = () => {
     localStorage.setItem(COLLAPSED, collapsed ? '0' : '1')
@@ -136,7 +135,6 @@ export function Terminais() {
       <span className="flex min-w-0 flex-col">
         <span className="truncate font-medium">{t.title}</span>
         <span className="truncate text-[12px] text-muted-foreground">
-          {t.ticket && `${t.ticket.id} · `}
           {t.running ? 'Aberto' : `Parado · ${timeAgo(t.updatedAt)}`}
         </span>
       </span>
@@ -237,7 +235,7 @@ export function Terminais() {
                   </Link>
                 )}
                 <span className="min-w-0 shrink-[3] truncate text-[12px] text-muted-foreground">
-                  {project?.name} · <span className="font-mono">{selected.ticket ? `pasta da tarefa ${selected.ticket.id}` : project?.path}</span>
+                  {project?.name} · <span className="font-mono">{project?.path}</span>
                 </span>
                 {!side && (
                   <Button size="sm" variant="outline" className="ml-auto size-8 shrink-0 p-0" aria-label="Abrir o painel" title="Arquivos, alterações, instruções e memória" onClick={toggleSide}>
@@ -255,25 +253,14 @@ export function Terminais() {
                   </DropdownMenuTrigger>
                   {/* O foco volta ao terminal ou ao diálogo, não ao botão dos três pontinhos. */}
                   <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
-                    {selected.ticket ? (
-                      <DropdownMenuItem asChild>
-                        <Link to={`/w/${selected.ticket.workspaceId}/tickets/${selected.ticket.id}`}>
-                          <ExternalLink />
-                          Abrir o ticket
-                        </Link>
-                      </DropdownMenuItem>
-                    ) : (
-                      <>
-                        <DropdownMenuItem onSelect={() => setDialog({ kind: 'rename', terminal: selected })}>
-                          <Pencil />
-                          Renomear
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onSelect={() => setDialog({ kind: 'link', terminal: selected })}>
-                          <Link2 />
-                          Ligar a uma demanda
-                        </DropdownMenuItem>
-                      </>
-                    )}
+                    <DropdownMenuItem onSelect={() => setDialog({ kind: 'rename', terminal: selected })}>
+                      <Pencil />
+                      Renomear
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setDialog({ kind: 'link', terminal: selected })}>
+                      <Link2 />
+                      Ligar a uma demanda
+                    </DropdownMenuItem>
                     {selected.demanda && (
                       <DropdownMenuItem onSelect={() => act(api<DemandaDetail>(`/demandas/${selected.demanda!.id}`).then((d) => navigator.clipboard.writeText(demandaClipboard(d))))}>
                         <Copy />
@@ -289,13 +276,11 @@ export function Terminais() {
                       <X />
                       {runningIn(selected.folder) > 0 ? 'Encerre os terminais para remover o projeto' : `Remover ${project?.name} da lista`}
                     </DropdownMenuItem>
-                    {(!selected.ticket || selected.running) && <DropdownMenuSeparator />}
-                    {!selected.ticket && (
-                      <DropdownMenuItem onSelect={() => act(api(`/terminais/${selected.id}`, { method: 'PATCH', body: { archived: true } }).then(() => select(selected.folder)))}>
-                        <Archive />
-                        Arquivar
-                      </DropdownMenuItem>
-                    )}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={() => act(api(`/terminais/${selected.id}`, { method: 'PATCH', body: { archived: true } }).then(() => select(selected.folder)))}>
+                      <Archive />
+                      Arquivar
+                    </DropdownMenuItem>
                     {selected.running && (
                       <DropdownMenuItem variant="destructive" onSelect={() => act(api(`/terminais/${selected.id}/encerrar`, { method: 'POST' }).then(() => setOpened(null)))}>
                         <Power />
@@ -308,7 +293,7 @@ export function Terminais() {
               <div className="flex min-h-0 flex-1">
                 <div className="flex min-w-0 flex-1 flex-col">
                   {live ? (
-                    <TerminalPanel key={selected.id} bare query={selected.ticket ? `ticket=${selected.ticket.id}` : `id=${selected.id}`} onState={load} />
+                    <TerminalPanel key={selected.id} bare query={`id=${selected.id}`} onState={load} />
                   ) : (
                     <div className="flex flex-1 flex-col items-center justify-center gap-3 bg-black text-[13px] text-neutral-400">
                       Terminal parado. A conversa continua guardada.
@@ -319,7 +304,7 @@ export function Terminais() {
                     </div>
                   )}
                 </div>
-                {side && <OficinaPanel key={selected.id} terminalId={selected.id} place={{ name: project?.name ?? '', path: selected.ticket ? `pasta da tarefa ${selected.ticket.id}` : (project?.path ?? '') }} onClose={toggleSide} />}
+                {side && <OficinaPanel key={selected.id} terminalId={selected.id} place={{ name: project?.name ?? '', path: project?.path ?? '' }} onClose={toggleSide} />}
               </div>
             </div>
           ) : (

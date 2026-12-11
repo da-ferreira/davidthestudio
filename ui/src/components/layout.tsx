@@ -3,7 +3,6 @@ import { Outlet, useLocation, useNavigate } from 'react-router'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { AppSidebar, firstMenuPage } from '@/components/app-sidebar'
-import { ChatBubble } from '@/components/chat-bubble'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { NotificationsProvider } from '@/lib/notifications'
 import { useLousaMontador } from '@/lib/lousa'
@@ -41,7 +40,6 @@ export function Layout() {
               <Outlet />
             </ErrorBoundary>
           </SidebarInset>
-          <ChatBubble />
           {!inApp && <Montador />}
         </SidebarProvider>
       </NotificationsProvider>

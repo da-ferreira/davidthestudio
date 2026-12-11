@@ -12,7 +12,7 @@ import { LOUSA_TOOLS } from './lousas.ts'
 import { BRIDGE, listenTools, type Tool } from './studio-tools.ts'
 
 // Servidor MCP que o Claude Code da pessoa (fora do studio e na Oficina) usa para ler o e-mail conectado
-// aqui (só leitura) e desenhar na Lousa. O token gravado no registro do Claude Code diz de quem é.
+// aqui (só leitura) e desenhar no Quadro. O token gravado no registro do Claude Code diz de quem é.
 const NAME = 'david'
 const SOCKET = path.join(RUN_DIR, 'claude-code.sock')
 const BRIDGE_COPY = path.join(RUN_DIR, 'mcp-bridge.mjs')

@@ -4,7 +4,7 @@ import type { User } from '@studio/shared'
 import * as claude from './agents/claude.ts'
 import { claudeEnv } from './connections.ts'
 import { CONTAINERS, containerName, homeMounts } from './containers.ts'
-import { DATA_DIR, db } from './db.ts'
+import { DATA_DIR } from './db.ts'
 import { HttpError } from './http-error.ts'
 import * as demandas from './demandas/index.ts'
 import * as github from './demandas/github.ts'
@@ -13,7 +13,7 @@ const DIR = path.join(DATA_DIR, 'drafts')
 
 const INSTRUCTIONS = [
   'Você escreve rascunhos de comentário para uma demanda (OpenProject ou GitHub), em português do Brasil, em nome da pessoa que vai revisar e postar.',
-  'Use só o que está na demanda, no histórico e nos tickets do studio enviados; não invente andamento, datas nem resultados.',
+  'Use só o que está na demanda, e no histórico enviados; não invente andamento, datas nem resultados.',
   'Seja direto e curto, no tom de um colega de trabalho. Markdown simples é permitido.',
   'Responda só com o texto do comentário, sem aspas e sem nada antes ou depois.',
 ].join('\n')
@@ -25,15 +25,11 @@ export async function draftComment(user: User, demandaId: string, hint: string):
     .filter((a) => a.comment || a.details.length)
     .slice(-20)
     .map((a) => `${a.createdAt.slice(0, 10)} ${a.author ?? 'alguém'}: ${a.comment || a.details.join('; ')}`)
-  const tickets = db
-    .prepare("SELECT id, title, status FROM tickets WHERE json_extract(demanda, '$.id') = ? ORDER BY num")
-    .all(String(d.id)) as { id: string; title: string; status: string }[]
   const text = [
     `Demanda ${d.label} (${demandas.NOME[d.origem]}): ${d.subject}`,
     `Status: ${d.status?.name ?? '—'}; atribuída a: ${d.assignee?.name ?? '—'}; prazo: ${d.dueDate ?? '—'}`,
     d.description.trim() && `Descrição:\n${d.description.trim()}`,
     history.length && `Histórico (mais antigo primeiro):\n${history.join('\n')}`,
-    tickets.length && `Tickets do studio ligados a esta demanda:\n${tickets.map((t) => `${t.id} (${t.status}): ${t.title}`).join('\n')}`,
     `Quem vai postar: ${user.name}`,
     hint.trim() ? `O que o comentário deve dizer (pode ser um rascunho para melhorar):\n${hint.trim()}` : 'Sem orientação: escreva uma atualização curta do andamento com base no histórico.',
   ]
