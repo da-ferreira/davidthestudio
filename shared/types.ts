@@ -346,6 +346,11 @@ export type OficinaContextSection = { title: string; rows: { name: string; detai
 export type OficinaContextDetail = { model: string; used: number; window: number; categories: OficinaContextCategory[]; sections: OficinaContextSection[] }
 
 // Lousa (Excalidraw). A cena é o JSON do Excalidraw, gravado só pela tela.
+// Memória do david: o que ele sabe da pessoa e usa em toda conversa.
+export type MemoriaCategoria = 'trabalho' | 'projetos' | 'pessoas' | 'rotina'
+export type Memoria = { id: string; categoria: MemoriaCategoria; texto: string; origem: string; createdAt: string; updatedAt: string }
+export type NovaMemoria = { categoria: MemoriaCategoria; texto: string }
+
 export type LousaScene = { elements: unknown[]; appState?: Record<string, unknown>; files?: Record<string, unknown> }
 // O que a IA manda desenhar. Os elementos simplificados e o Mermaid só viram desenho num navegador:
 // ficam pendentes até o montador (janela escondida do app, ou a tela aberta) converter e gravar.

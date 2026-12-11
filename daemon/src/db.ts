@@ -200,6 +200,15 @@ db.exec(`
     lousa_id TEXT NOT NULL REFERENCES lousas(id),
     data TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS memorias (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id),
+    categoria TEXT NOT NULL,
+    texto TEXT NOT NULL,
+    origem TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
 `)
 
 // Antes havia um e-mail por pessoa, em credentials; os avisos dele ganham o id da conta na frente.

@@ -18,6 +18,7 @@ import { Tutorial } from '@/pages/tutorial'
 import { Terminais } from '@/pages/terminais'
 import { Rapido } from '@/pages/rapido'
 import { Lousas } from '@/pages/lousas'
+import { Memoria } from '@/pages/memoria'
 import { LousaMontador } from '@/pages/lousa-montador'
 import { AuthGate } from '@/components/auth-gate'
 import { ErrorBoundary } from '@/components/error-boundary'
@@ -69,6 +70,7 @@ createRoot(document.getElementById('root')!).render(
                 </Suspense>
               }
             />
+            <Route path="memoria" element={<Memoria />} />
             <Route path="tutoriais" element={<Tutoriais />} />
             <Route path="tutoriais/novo" element={<NovoTutorial />} />
             <Route path="tutoriais/:tutorialId" element={<Tutorial />} />

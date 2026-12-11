@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink } from 'react-router'
-import { Bell, BookOpen, FolderKanban, LogOut, Mail, Monitor, Moon, Plug, Shapes, SquareTerminal, Sun, Users, type LucideIcon } from 'lucide-react'
+import { Bell, BookOpen, Brain, FolderKanban, LogOut, Mail, Monitor, Moon, Plug, Shapes, SquareTerminal, Sun, Users, type LucideIcon } from 'lucide-react'
 import {
   Sidebar,
   SidebarContent,
@@ -183,6 +183,7 @@ function GlobalNav() {
     { id: 'quadro', to: '/quadro', icon: Shapes, label: 'Quadro' },
     { id: 'email', to: '/email', icon: Mail, label: 'E-mail', count: mail },
     { id: 'notificacoes', to: '/notificacoes', icon: Bell, label: 'Notificações', count: unread },
+    { id: 'memoria', to: '/memoria', icon: Brain, label: 'Memória' },
     { id: 'conexoes', to: '/conexoes', icon: Plug, label: 'Conexões' },
     ...(user.admin ? [{ id: 'usuarios', to: '/usuarios', icon: Users, label: 'Usuários' }] : []),
   ]

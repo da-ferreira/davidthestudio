@@ -3,7 +3,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify'
 import websocket from '@fastify/websocket'
-import type { AgentKind, ApiError, DemandaOrigem, DemandaPatch, DemandaPerson, DemandaQuery, EmailOutgoing, EmailRef, EmailServer, LousaSave, NewDemanda, NewTerminal, Health, NewTutorial, NewUser, TerminalIn, TerminalOut, TerminalPatch, UploadedImage, User } from '@studio/shared'
+import type { AgentKind, ApiError, DemandaOrigem, DemandaPatch, DemandaPerson, DemandaQuery, EmailOutgoing, EmailRef, EmailServer, LousaSave, NewDemanda, NovaMemoria, NewTerminal, Health, NewTutorial, NewUser, TerminalIn, TerminalOut, TerminalPatch, UploadedImage, User } from '@studio/shared'
 import * as auth from './auth.ts'
 import { startBackups } from './backup.ts'
 import * as conn from './connections.ts'
@@ -19,6 +19,7 @@ import * as githubKanbans from './demandas/github.ts'
 import * as openproject from './demandas/openproject.ts'
 import { draftComment, draftDemanda } from './comment-draft.ts'
 import * as lousas from './lousas.ts'
+import * as memoria from './memoria.ts'
 import * as terminals from './terminals.ts'
 import * as sessions from './terminal-sessions.ts'
 import * as oficina from './oficina.ts'
@@ -286,6 +287,14 @@ app.post<{ Body: { conta?: string; pasta: string; uid: number; history?: email.E
 app.post<{ Body: { conta?: string; hint?: string; subject?: string; reply?: EmailRef; forward?: EmailRef } }>('/api/email/rascunho', async (req) =>
   email.draftEmail(req.user, email.account(req.user, req.body?.conta), req.body ?? {}),
 )
+
+app.get('/api/memorias', async (req) => memoria.listMemorias(req.user.id))
+app.post<{ Body: NovaMemoria }>('/api/memorias', async (req) => memoria.createMemoria(req.user.id, req.body ?? {}, 'você'))
+app.patch<{ Params: { id: string }; Body: Partial<NovaMemoria> }>('/api/memorias/:id', async (req) => memoria.updateMemoria(req.user.id, req.params.id, req.body ?? {}))
+app.delete<{ Params: { id: string } }>('/api/memorias/:id', async (req) => {
+  memoria.deleteMemoria(req.user.id, req.params.id)
+  return { ok: true }
+})
 
 app.get('/api/lousas', async (req) => lousas.listLousas(req.user.id))
 app.get('/api/lousas/pendentes', async (req) => lousas.pendingLousas(req.user.id))
