@@ -3,6 +3,7 @@ import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize from 'rehype-sanitize'
+import { Link } from 'react-router'
 import { Check, Copy } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -13,11 +14,17 @@ const components: Components = {
   h4: ({ children }) => <h6 className="font-medium">{children}</h6>,
   p: ({ children }) => <p>{children}</p>,
   strong: ({ children }) => <strong className="font-semibold text-foreground">{children}</strong>,
-  a: ({ href, children }) => (
-    <a href={href} target="_blank" rel="noreferrer" className="underline decoration-line-strong underline-offset-2 hover:decoration-muted-foreground">
-      {children}
-    </a>
-  ),
+  // Link para uma tela do studio (ex.: /demandas/891) navega aqui mesmo; os outros abrem fora.
+  a: ({ href, children }) =>
+    href?.startsWith('/') ? (
+      <Link to={href} className="font-medium underline decoration-line-strong underline-offset-2 hover:decoration-muted-foreground">
+        {children}
+      </Link>
+    ) : (
+      <a href={href} target="_blank" rel="noreferrer" className="underline decoration-line-strong underline-offset-2 hover:decoration-muted-foreground">
+        {children}
+      </a>
+    ),
   // remark-gfm marca checklists (- [ ]) com essas classes; sem bolinha, só a caixa.
   ul: ({ className, children }) => (
     <ul className={cn('flex flex-col gap-1', className === 'contains-task-list' ? 'pl-0.5' : 'list-disc pl-5 marker:text-faint')}>{children}</ul>

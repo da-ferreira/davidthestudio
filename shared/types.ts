@@ -346,6 +346,18 @@ export type OficinaContextSection = { title: string; rows: { name: string; detai
 export type OficinaContextDetail = { model: string; used: number; window: number; categories: OficinaContextCategory[]; sections: OficinaContextSection[] }
 
 // Lousa (Excalidraw). A cena é o JSON do Excalidraw, gravado só pela tela.
+// Chat central (david): uma conversa com tudo do studio, por pessoa.
+export type DavidStatus = 'running' | 'idle' | 'error' | 'interrupted'
+export type DavidConversa = { id: string; title: string; model: string; status: DavidStatus; createdAt: string; updatedAt: string }
+export type DavidEvento = { seq: number; at: string; event: AgentEvent }
+export type NovaDavidConversa = { text: string; model: string; images?: string[] }
+export type DavidDia = {
+  demandas: { origem: string; abertas: number; vencendo: number }[]
+  ontem: { projetos: string[]; commits: number }
+  emails: number
+}
+export type DavidWs = { kind: 'conversa'; conversa: DavidConversa } | { kind: 'evento'; evento: DavidEvento }
+
 // Memória do david: o que ele sabe da pessoa e usa em toda conversa.
 export type MemoriaCategoria = 'trabalho' | 'projetos' | 'pessoas' | 'rotina'
 export type Memoria = { id: string; categoria: MemoriaCategoria; texto: string; origem: string; createdAt: string; updatedAt: string }

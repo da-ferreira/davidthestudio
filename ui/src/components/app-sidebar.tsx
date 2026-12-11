@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink } from 'react-router'
-import { Bell, BookOpen, Brain, FolderKanban, LogOut, Mail, Monitor, Moon, Plug, Shapes, SquareTerminal, Sun, Users, type LucideIcon } from 'lucide-react'
+import { Bell, BookOpen, Brain, Sparkles, FolderKanban, LogOut, Mail, Monitor, Moon, Plug, Shapes, SquareTerminal, Sun, Users, type LucideIcon } from 'lucide-react'
 import {
   Sidebar,
   SidebarContent,
@@ -44,8 +44,11 @@ const GLOBAL_MENU = 'studio.menu.global'
 // Página do primeiro item do menu na ordem arrumada pela pessoa; o id de cada item é o caminho dele.
 export function firstMenuPage() {
   try {
-    const first = (JSON.parse(localStorage.getItem(GLOBAL_MENU) ?? '[]') as string[])[0]
-    return first && first !== 'workspaces' ? `/${first === 'lousa' ? 'quadro' : first}` : '/'
+    const order = JSON.parse(localStorage.getItem(GLOBAL_MENU) ?? '[]') as string[]
+    // Ordem salva antes de o david existir: ele entra em primeiro.
+    if (!order.includes('inicio')) return '/'
+    const first = order[0]
+    return first && first !== 'workspaces' && first !== 'inicio' ? `/${first === 'lousa' ? 'quadro' : first}` : '/'
   } catch {
     return '/'
   }
@@ -53,7 +56,7 @@ export function firstMenuPage() {
 
 type NavItem = { id: string; to: string; end?: boolean; icon: LucideIcon; label: string; count?: number }
 
-// A ordem fica salva neste aparelho; item novo (ou que a pessoa ainda não arrastou) entra no fim.
+// A ordem fica salva neste aparelho; item novo (ou que a pessoa ainda não arrastou) entra no fim, menos o david, que entra no começo.
 function useOrder(key: string, items: NavItem[]) {
   const [order, setOrder] = useState<string[]>(() => {
     try {
@@ -62,7 +65,7 @@ function useOrder(key: string, items: NavItem[]) {
       return []
     }
   })
-  const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length + items.findIndex((i) => i.id === id))
+  const rank = (id: string) => (order.includes(id) ? order.indexOf(id) : id === 'inicio' ? -1 : order.length + items.findIndex((i) => i.id === id))
   const sorted = [...items].sort((a, b) => rank(a.id) - rank(b.id))
   const move = (from: string, to: string) => {
     const ids = sorted.map((i) => i.id).filter((id) => id !== from)
@@ -177,6 +180,7 @@ function GlobalNav() {
       .catch(() => {})
   }, [items])
   const nav: NavItem[] = [
+    { id: 'inicio', to: '/', end: true, icon: Sparkles, label: 'david' },
     { id: 'demandas', to: '/demandas', icon: FolderKanban, label: 'Demandas' },
     { id: 'terminais', to: '/terminais', icon: SquareTerminal, label: 'Oficina' },
     { id: 'tutoriais', to: '/tutoriais', icon: BookOpen, label: 'Tutoriais' },

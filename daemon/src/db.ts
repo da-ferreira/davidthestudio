@@ -200,6 +200,23 @@ db.exec(`
     lousa_id TEXT NOT NULL REFERENCES lousas(id),
     data TEXT NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS david_conversas (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id),
+    title TEXT NOT NULL,
+    model TEXT NOT NULL,
+    status TEXT NOT NULL,
+    session_id TEXT,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE TABLE IF NOT EXISTS david_eventos (
+    conversa_id TEXT NOT NULL REFERENCES david_conversas(id),
+    seq INTEGER NOT NULL,
+    at TEXT NOT NULL,
+    data TEXT NOT NULL,
+    PRIMARY KEY (conversa_id, seq)
+  );
   CREATE TABLE IF NOT EXISTS memorias (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES users(id),

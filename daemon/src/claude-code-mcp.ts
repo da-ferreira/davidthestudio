@@ -57,7 +57,7 @@ function htmlToText(html: string) {
 const CONTA = { type: 'string', description: 'Endereço ou id da conta. Sem ela, a primeira conectada.' }
 const PASTA = { type: 'string', description: 'Caminho da pasta (veja listar_pastas_email). Padrão: INBOX.' }
 
-const TOOLS: Tool<Owner>[] = [
+export const EMAIL_TOOLS: Tool<Owner>[] = [
   {
     name: 'listar_pastas_email',
     description: 'Lista as contas de e-mail conectadas no david the studio e as pastas de uma delas, com não lidos e total.',
@@ -155,7 +155,7 @@ export async function serve() {
   fs.rmSync(SOCKET, { force: true })
   // A cópia fica num caminho fixo: o registro no Claude Code sobrevive a reinstalar o app.
   fs.copyFileSync(BRIDGE, BRIDGE_COPY)
-  await listenTools(SOCKET, NAME, [...TOOLS, ...LOUSA_TOOLS.map((t): Tool<Owner> => ({ ...t, run: (a, user) => t.run(a, { userId: user.id }) })), ...MEMORIA_TOOLS.map((t): Tool<Owner> => ({ ...t, run: (a, user) => t.run(a, { userId: user.id, origem: 'Claude Code' }) }))], (first) => userOfToken(first.token))
+  await listenTools(SOCKET, NAME, [...EMAIL_TOOLS, ...LOUSA_TOOLS.map((t): Tool<Owner> => ({ ...t, run: (a, user) => t.run(a, { userId: user.id }) })), ...MEMORIA_TOOLS.map((t): Tool<Owner> => ({ ...t, run: (a, user) => t.run(a, { userId: user.id, origem: 'Claude Code' }) }))], (first) => userOfToken(first.token))
 }
 
 export const claudeCodeStatus = (user: Owner) => ({ connected: !!credential(user.id, 'claude-code') })

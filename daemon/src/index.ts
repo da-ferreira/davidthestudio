@@ -3,7 +3,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify'
 import websocket from '@fastify/websocket'
-import type { AgentKind, ApiError, DemandaOrigem, DemandaPatch, DemandaPerson, DemandaQuery, EmailOutgoing, EmailRef, EmailServer, LousaSave, NewDemanda, NovaMemoria, NewTerminal, Health, NewTutorial, NewUser, TerminalIn, TerminalOut, TerminalPatch, UploadedImage, User } from '@studio/shared'
+import type { AgentKind, ApiError, DemandaOrigem, DemandaPatch, DemandaPerson, DemandaQuery, EmailOutgoing, EmailRef, EmailServer, DavidWs, LousaSave, NewDemanda, NovaDavidConversa, NovaMemoria, NewTerminal, Health, NewTutorial, NewUser, TerminalIn, TerminalOut, TerminalPatch, UploadedImage, User } from '@studio/shared'
 import * as auth from './auth.ts'
 import { startBackups } from './backup.ts'
 import * as conn from './connections.ts'
@@ -20,6 +20,7 @@ import * as openproject from './demandas/openproject.ts'
 import { draftComment, draftDemanda } from './comment-draft.ts'
 import * as lousas from './lousas.ts'
 import * as memoria from './memoria.ts'
+import * as david from './david.ts'
 import * as terminals from './terminals.ts'
 import * as sessions from './terminal-sessions.ts'
 import * as oficina from './oficina.ts'
@@ -287,6 +288,36 @@ app.post<{ Body: { conta?: string; pasta: string; uid: number; history?: email.E
 app.post<{ Body: { conta?: string; hint?: string; subject?: string; reply?: EmailRef; forward?: EmailRef } }>('/api/email/rascunho', async (req) =>
   email.draftEmail(req.user, email.account(req.user, req.body?.conta), req.body ?? {}),
 )
+
+app.get('/api/david', async (req) => david.listConversas(req.user))
+app.get('/api/david/dia', async (req) => david.dia(req.user))
+app.post<{ Body: NovaDavidConversa }>('/api/david', async (req) => david.createConversa(req.user, req.body ?? { text: '', model: '' }))
+app.post<{ Params: { id: string }; Body: { text: string; images?: string[] } }>('/api/david/:id/mensagens', async (req) => {
+  david.sendMessage(req.user, req.params.id, req.body?.text, req.body?.images)
+  return { ok: true }
+})
+app.post<{ Params: { id: string } }>('/api/david/:id/parar', async (req) => {
+  await david.stopConversa(req.user, req.params.id)
+  return { ok: true }
+})
+app.delete<{ Params: { id: string } }>('/api/david/:id', async (req) => {
+  david.deleteConversa(req.user, req.params.id)
+  return { ok: true }
+})
+// Manda o histórico gravado e depois os eventos novos, no mesmo tick: nada cai entre a leitura e a inscrição.
+app.get<{ Params: { id: string } }>('/ws/david/:id', { websocket: true }, (socket, req) => {
+  const send = (m: DavidWs) => socket.send(JSON.stringify(m))
+  let conversa
+  try {
+    conversa = david.getConversa(req.user, req.params.id)
+  } catch {
+    return socket.close(4404, 'Conversa não encontrada')
+  }
+  send({ kind: 'conversa', conversa })
+  for (const evento of david.listEventos(conversa.id)) send({ kind: 'evento', evento })
+  const off = david.subscribe(conversa.id, send)
+  socket.on('close', off)
+})
 
 app.get('/api/memorias', async (req) => memoria.listMemorias(req.user.id))
 app.post<{ Body: NovaMemoria }>('/api/memorias', async (req) => memoria.createMemoria(req.user.id, req.body ?? {}, 'você'))

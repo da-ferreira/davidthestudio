@@ -1,6 +1,6 @@
 import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { BrowserRouter, Route, Routes } from 'react-router'
 import './index.css'
 import '@/lib/theme'
 import { Layout } from '@/components/layout'
@@ -19,6 +19,7 @@ import { Terminais } from '@/pages/terminais'
 import { Rapido } from '@/pages/rapido'
 import { Lousas } from '@/pages/lousas'
 import { Memoria } from '@/pages/memoria'
+import { David } from '@/pages/david'
 import { LousaMontador } from '@/pages/lousa-montador'
 import { AuthGate } from '@/components/auth-gate'
 import { ErrorBoundary } from '@/components/error-boundary'
@@ -52,7 +53,8 @@ createRoot(document.getElementById('root')!).render(
               </AuthGate>
             }
           >
-            <Route index element={<Navigate replace to="/terminais" />} />
+            <Route index element={<David />} />
+            <Route path="david/:conversaId" element={<David />} />
             <Route path="conexoes" element={<Conexoes />} />
             <Route path="usuarios" element={<Usuarios />} />
             <Route path="conta" element={<Conta />} />
