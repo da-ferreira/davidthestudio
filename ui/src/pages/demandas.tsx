@@ -284,10 +284,11 @@ export function Demandas() {
   // No GitHub quase ninguém atribui as issues do kanban; por isso lá o padrão é ver todas.
   const escopoPadrao = origem === 'github' ? 'todas' : 'atribuidas'
   const outras = origem === 'openproject' && get('escopo') === 'outras'
-  const query = { origem, escopo: escopoPadrao, ...Object.fromEntries(FILTER_KEYS.flatMap((k) => (params.get(k) ? [[k, params.get(k)!]] : []))) }
+  // No GitHub o padrão é o kanban; a lista fica salva no link como visao=lista.
+  const kanban = origem === 'github' && get('visao') !== 'lista'
+  const query = { origem, escopo: escopoPadrao, ...Object.fromEntries(FILTER_KEYS.flatMap((k) => (k !== 'visao' && params.get(k) ? [[k, params.get(k)!]] : []))), ...(kanban ? { visao: 'kanban' } : {}) }
   const queryKey = new URLSearchParams(query).toString()
   const hasFilters = FILTER_KEYS.some((k) => k !== 'situacao' && k !== 'ordem' && k !== 'visao' && params.get(k))
-  const kanban = origem === 'github' && get('visao') === 'kanban'
 
   // No app do Mac só ⌘R recarrega; F5 e Ctrl+R ficam só nesta tela para não roubar o Ctrl+R do terminal.
   useEffect(() => {
@@ -411,10 +412,10 @@ export function Demandas() {
             <div className="flex flex-col gap-3">
               <div className="flex flex-wrap items-center gap-3">
                 {origem === 'github' && (
-                  <Tabs value={kanban ? 'kanban' : 'lista'} onValueChange={(v) => setMany({ visao: v === 'kanban' ? 'kanban' : '', status: '', ordem: '' })}>
+                  <Tabs value={kanban ? 'kanban' : 'lista'} onValueChange={(v) => setMany({ visao: v === 'lista' ? 'lista' : '', status: '', ordem: '' })}>
                     <TabsList>
-                      <TabsTrigger value="lista">Lista</TabsTrigger>
                       <TabsTrigger value="kanban">Kanban</TabsTrigger>
+                      <TabsTrigger value="lista">Lista</TabsTrigger>
                     </TabsList>
                   </Tabs>
                 )}
