@@ -190,8 +190,9 @@ export function Terminais() {
     </button>
   )
 
+  // Presa à altura da janela: a lista de projetos rola por dentro e o terminal não passa da tela.
   return (
-    <>
+    <div className="flex h-svh min-h-0 flex-col overflow-hidden">
       <Topbar
         crumbs={['Oficina', ...(project ? [project.name] : []), ...(selected && modo === 'terminal' ? [selected.title] : [])]}
         actions={
@@ -241,7 +242,7 @@ export function Terminais() {
               ))}
             </div>
           ) : (
-            <div className="flex w-[264px] shrink-0 flex-col border-r bg-background">
+            <div className="flex min-h-0 w-[264px] shrink-0 flex-col border-r bg-background">
               <div className="flex items-center gap-1.5 px-4 pt-4 pb-2">
                 <span className="flex-1 text-[15px] font-semibold">Projetos</span>
                 <Button size="icon-sm" variant="secondary" aria-label="Adicionar projeto" title="Adicionar projeto" onClick={() => setDialog({ kind: 'project' })}>
@@ -437,6 +438,6 @@ export function Terminais() {
       )}
       {dialog?.kind === 'rename' && <RenameDialog terminal={dialog.terminal} onClose={() => setDialog(null)} onDone={done} />}
       {dialog?.kind === 'link' && <LinkDemandaDialog terminal={dialog.terminal} onClose={() => setDialog(null)} onDone={done} />}
-    </>
+    </div>
   )
 }
