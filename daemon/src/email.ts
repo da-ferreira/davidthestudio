@@ -5,6 +5,7 @@ import { simpleParser, type AddressObject, type ParsedMail } from 'mailparser'
 import nodemailer from 'nodemailer'
 import MailComposer from 'nodemailer/lib/mail-composer'
 import type { EmailAddress, EmailFolder, EmailMessage, EmailOutgoing, EmailPage, EmailRef, EmailServer, EmailStatus, EmailSummary, User } from '@studio/shared'
+import { triarEmail } from './apple-ia.ts'
 import { run as draftWithClaude } from './comment-draft.ts'
 import { parseInvite } from './ics.ts'
 import { db } from './db.ts'
@@ -600,21 +601,29 @@ async function checkInbox(acc: Account, w: Watcher, c: ImapFlow) {
 
   const fresh = unseen.filter((u) => u > w.lastUid)
   if (fresh.length) {
-    for await (const m of c.fetch(fresh.join(','), { uid: true, envelope: true, internalDate: true }, { uid: true })) {
+    // Junta antes de tratar: outro comando na conexão no meio do fetch trava o imapflow.
+    const msgs: FetchMessageObject[] = []
+    for await (const m of c.fetch(fresh.join(','), { uid: true, envelope: true, internalDate: true }, { uid: true })) msgs.push(m)
+    for (const m of msgs) {
       const date = m.envelope?.date ?? m.internalDate
       // Na primeira vez, o que já estava lá entra lido; depois de um reinício, só avisa o que chegou na última semana.
       const old = first || (date ? new Date(date) < since : false)
       const from = m.envelope?.from?.[0]
+      const sender = from ? from.name || from.address || 'E-mail novo' : 'E-mail novo'
+      const subject = m.envelope?.subject || '(sem assunto)'
+      const t = old ? null : await triar(c, m.uid, sender, subject)
       const added = notifications.notify(userId, {
         source: 'email',
         externalId: key(m.uid),
-        title: from ? from.name || from.address || 'E-mail novo' : 'E-mail novo',
-        body: m.envelope?.subject || '(sem assunto)',
+        title: sender,
+        body: t ? `${subject} — ${t.resumo}` : subject,
         link: `/email?conta=${acc.id}&pasta=INBOX&uid=${m.uid}`,
         createdAt: date ? new Date(date).toISOString() : undefined,
         read: old,
+        // Newsletter e aviso automático entram no sino sem notificação do macOS.
+        silent: t?.categoria === 'newsletter',
       })
-      changed ||= added && old
+      changed ||= added && (old || t?.categoria === 'newsletter')
     }
   }
   w.lastUid = Math.max(w.lastUid, Number(box.uidNext) - 1, ...unseen)
@@ -624,6 +633,18 @@ async function checkInbox(acc: Account, w: Watcher, c: ImapFlow) {
     changed = true
   }
   if (changed) notifications.refresh(userId)
+}
+
+async function triar(c: ImapFlow, uid: number, sender: string, subject: string) {
+  try {
+    // Só o começo: basta para o texto e evita baixar anexos grandes.
+    const m = await c.fetchOne(String(uid), { source: { start: 0, maxLength: 200_000 } }, { uid: true })
+    if (!m || !m.source) return null
+    const parsed = await simpleParser(m.source)
+    return await triarEmail(`De: ${sender}\nAssunto: ${subject}\n\n${(parsed.text ?? '').replace(/\n{3,}/g, '\n\n')}`)
+  } catch {
+    return null
+  }
 }
 
 // Lida no sino do studio: lida no servidor também. Os ids são "conta:uidValidity:uid".
