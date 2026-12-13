@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { BookOpen, Check, ChevronDown, Copy, Eye, EyeOff, ExternalLink, FileText, Loader2, Maximize2, MessageSquare, MoreHorizontal, Paperclip, Pencil, Plus, Sparkles, Terminal, X } from 'lucide-react'
+import { BookOpen, Check, ChevronDown, Copy, Eye, EyeOff, ExternalLink, FileText, Loader2, Maximize2, MessageSquare, MoreHorizontal, Paperclip, Pencil, Plus, SpellCheck, Sparkles, Terminal, X } from 'lucide-react'
 import type { DemandaActivity, DemandaAttachment, DemandaDetail, DemandaEditOptions, DemandaPatch, DemandaPerson, DemandasMeta, TerminalList } from '@studio/shared'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -16,6 +16,7 @@ import { timeAgo } from '@/components/notifications'
 import { AttachmentViewer } from '@/components/attachment-viewer'
 import { DemandaStatusBadge, DueDate, formatDate, isDueDateSettled, Priority } from '@/components/demanda-badges'
 import { ApiError, api } from '@/lib/api'
+import { useAppleIa } from '@/lib/apple-ia'
 import { demandaClipboard } from '@/lib/demanda'
 import { cn } from '@/lib/utils'
 
@@ -255,6 +256,7 @@ export function Demanda({ id, painel }: { id?: string; painel?: { onClose: () =>
   const [only, setOnly] = useState<'tudo' | 'comentarios'>('tudo')
   const [options, setOptions] = useState<DemandaEditOptions>({})
   const [busy, setBusy] = useState<string | null>(null)
+  const appleIa = useAppleIa()
   const [actionError, setActionError] = useState<string | null>(null)
   const [comment, setComment] = useState('')
   const [people, setPeople] = useState<DemandaPerson[] | null>(null)
@@ -343,6 +345,19 @@ export function Demanda({ id, painel }: { id?: string; painel?: { onClose: () =>
     setActionError(null)
     try {
       setComment((await api<{ text: string }>(`/demandas/${demandaId}/rascunho`, { method: 'POST', body: { hint: comment } })).text)
+    } catch (e) {
+      setActionError(e instanceof ApiError ? e.message : 'Falhou')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  // IA da Apple, no próprio Mac: corrige e deixa mais claro o comentário.
+  const revisar = async () => {
+    setBusy('revisar')
+    setActionError(null)
+    try {
+      setComment((await api<{ texto: string }>('/apple-ia/revisar', { method: 'POST', body: { texto: comment } })).texto)
     } catch (e) {
       setActionError(e instanceof ApiError ? e.message : 'Falhou')
     } finally {
@@ -586,11 +601,17 @@ export function Demanda({ id, painel }: { id?: string; painel?: { onClose: () =>
                     onKeyDown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && sendComment()}
                     placeholder="Escreva um comentário… (markdown, @ marca alguém, ⌘ + Enter envia)"
                     className="min-h-[88px]"
-                    disabled={busy === 'comment' || busy === 'draft'}
+                    disabled={busy === 'comment' || busy === 'draft' || busy === 'revisar'}
                   />
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-[12px] text-muted-foreground">A IA usa o que estiver escrito como ideia, ou escreve uma atualização do andamento. Nada é postado sem você clicar em Comentar.</span>
                     <div className="flex shrink-0 gap-2">
+                      {appleIa && (
+                        <Button size="sm" variant="outline" disabled={!!busy || !comment.trim()} onClick={revisar} title="Corrige e deixa mais claro, com a IA da Apple no próprio Mac">
+                          {busy === 'revisar' ? <Loader2 className="size-3.5 animate-spin" /> : <SpellCheck className="size-3.5" />}
+                          {busy === 'revisar' ? 'Revisando…' : 'Revisar'}
+                        </Button>
+                      )}
                       <Button size="sm" variant="outline" disabled={!!busy} onClick={draft}>
                         {busy === 'draft' ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
                         {busy === 'draft' ? 'Escrevendo…' : 'Escrever com IA'}

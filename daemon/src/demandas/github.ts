@@ -2,7 +2,8 @@ import type { Demanda, DemandaActivity, DemandaCreateOptions, DemandaDetail, Dem
 import { githubApiToken } from '../connections.ts'
 import { db } from '../db.ts'
 import { HttpError } from '../http-error.ts'
-import { notify, readHere, refresh, syncRead } from '../notifications.ts'
+import { resumirAviso } from '../apple-ia.ts'
+import { exists, notify, readHere, refresh, syncRead } from '../notifications.ts'
 
 // Demandas dos kanbans do GitHub (Projects v2). O id na tela é "gh-" + id do item no board.
 type Owner = { id: string; admin: boolean }
@@ -628,7 +629,7 @@ export async function watchDemanda(user: Owner, id: string, watch: boolean): Pro
 
 // --- Notificações do GitHub (só as de issues e PRs que estão nos kanbans escolhidos) ---
 
-type Thread = { id: string; reason: string; updated_at: string; subject: { title: string; url: string | null; type: string }; repository: { full_name: string } }
+type Thread = { id: string; reason: string; updated_at: string; subject: { title: string; url: string | null; latest_comment_url: string | null; type: string }; repository: { full_name: string } }
 
 const REASONS: Record<string, string> = {
   assign: 'atribuíram a você',
@@ -649,6 +650,17 @@ const PER_PAGE = 50
 // A mesma conversa volta a notificar a cada atualização; a data entra no id para virar outra notificação.
 const externalId = (t: Thread) => `${t.id}@${t.updated_at}`
 
+// O último comentário da conversa, resumido pela IA da Apple.
+async function resumoGithub(user: Owner, t: Thread) {
+  if (!t.subject.latest_comment_url) return null
+  try {
+    const c = await rest<{ body?: string }>(user, t.subject.latest_comment_url.replace('https://api.github.com', ''))
+    return c.body?.trim() ? await resumirAviso(c.body) : null
+  } catch {
+    return null
+  }
+}
+
 async function syncNotifications(user: Owner) {
   const threads = await rest<Thread[]>(user, `/notifications?per_page=${PER_PAGE}`)
   const index = new Map<string, { itemId: string; label: string }>()
@@ -663,15 +675,17 @@ async function syncNotifications(user: Owner) {
     const num = t.subject.url?.match(/\/(issues|pulls)\/(\d+)$/)?.[2]
     const hit = num && index.get(`${t.repository.full_name}#${num}`.toLowerCase())
     if (!hit) continue
+    const silent = Date.now() - Date.parse(t.updated_at) > 10 * 60_000
+    const resumo = !silent && !exists(user.id, 'github', externalId(t)) ? await resumoGithub(user, t) : null
     changed =
       notify(user.id, {
         source: 'github',
         externalId: externalId(t),
         title: `${hit.label} ${t.subject.title}`,
-        body: REASONS[t.reason] ?? 'atualizaram',
+        body: [REASONS[t.reason] ?? 'atualizaram', resumo].filter(Boolean).join(' — '),
         link: `/demandas/${PREFIX}${hit.itemId}`,
         createdAt: t.updated_at,
-        silent: Date.now() - Date.parse(t.updated_at) > 10 * 60_000,
+        silent,
       }) || changed
   }
   const ids = threads.map(externalId)

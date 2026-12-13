@@ -4,7 +4,7 @@ import { ImapFlow, type FetchMessageObject, type MessageStructureObject } from '
 import { simpleParser, type AddressObject, type ParsedMail } from 'mailparser'
 import nodemailer from 'nodemailer'
 import MailComposer from 'nodemailer/lib/mail-composer'
-import type { EmailAddress, EmailFolder, EmailMessage, EmailOutgoing, EmailPage, EmailRef, EmailServer, EmailStatus, EmailSummary, User } from '@studio/shared'
+import type { EmailAddress, EmailFolder, EmailMessage, EmailOutgoing, EmailPage, EmailRef, EmailServer, EmailStatus, EmailSummary, EmailTriagem, User } from '@studio/shared'
 import { triarEmail } from './apple-ia.ts'
 import { run as draftWithClaude } from './comment-draft.ts'
 import { parseInvite } from './ics.ts'
@@ -312,6 +312,12 @@ export async function listMessages(acc: Account, q: { pasta: string; pagina?: st
     const items: EmailSummary[] = []
     if (range) for await (const m of c.fetch(range, { uid: true, envelope: true, flags: true, bodyStructure: true, internalDate: true }, { uid: !!text })) items.push(summary(m))
     items.sort((a, b) => b.uid - a.uid)
+    if (c.mailbox && c.mailbox.path.toUpperCase() === 'INBOX' && items.length) {
+      const ids = items.map((m) => `${acc.id}:${c.mailbox ? c.mailbox.uidValidity : ''}:${m.uid}`)
+      const rows = db.prepare(`SELECT id, categoria, resumo FROM email_triagem WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids) as ({ id: string } & EmailTriagem)[]
+      const byId = new Map(rows.map((r) => [r.id, { categoria: r.categoria, resumo: r.resumo }]))
+      items.forEach((m, i) => (m.triagem = byId.get(ids[i])))
+    }
     return { items, total, pageSize: PAGE_SIZE }
   })
 }
@@ -612,6 +618,7 @@ async function checkInbox(acc: Account, w: Watcher, c: ImapFlow) {
       const sender = from ? from.name || from.address || 'E-mail novo' : 'E-mail novo'
       const subject = m.envelope?.subject || '(sem assunto)'
       const t = old ? null : await triar(c, m.uid, sender, subject)
+      if (t) db.prepare('INSERT OR REPLACE INTO email_triagem (id, categoria, resumo) VALUES (?, ?, ?)').run(key(m.uid), t.categoria, t.resumo)
       const added = notifications.notify(userId, {
         source: 'email',
         externalId: key(m.uid),

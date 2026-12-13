@@ -226,6 +226,13 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
   );
+  -- Triagem da IA da Apple por e-mail; id é "conta:uidValidity:uid", o mesmo dos avisos.
+  CREATE TABLE IF NOT EXISTS email_triagem (
+    id TEXT PRIMARY KEY,
+    categoria TEXT NOT NULL,
+    resumo TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
 `)
 
 // Antes havia um e-mail por pessoa, em credentials; os avisos dele ganham o id da conta na frente.

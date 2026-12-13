@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import type { OficinaContext, OficinaContextDetail, OficinaDoc, OficinaEntry, OficinaFile, OficinaRepo, OficinaRepoSummary, User } from '@studio/shared'
+import { gerarOuFalhar, LIMITE } from './apple-ia.ts'
 import * as g from './git.ts'
 import { HttpError } from './http-error.ts'
 import { terminalContext } from './terminal-sessions.ts'
@@ -203,6 +204,28 @@ export async function changes(user: User, id: string): Promise<OficinaRepo[]> {
     }),
   )
   return out.sort((a, b) => b.files.length - a.files.length || a.name.localeCompare(b.name, 'pt-BR'))
+}
+
+// Mensagem de commit escrita pela IA da Apple; com diff grande ela só vê o começo.
+export async function commitSugerido(user: User, id: string, name: string): Promise<{ mensagem: string }> {
+  const { root } = terminalContext(user, id)
+  const dir = repos(root).find((d) => path.basename(d) === name)
+  if (!dir) throw new HttpError(404, 'Repositório não encontrado')
+  const [stat, diff, untracked] = await Promise.all([
+    gitOut(dir, ['diff', 'HEAD', '--stat']),
+    gitOut(dir, ['diff', 'HEAD', '--unified=1']),
+    gitOut(dir, ['ls-files', '--others', '--exclude-standard']),
+  ])
+  const prompt = [stat?.trim() && `Arquivos alterados:\n${stat.trim()}`, untracked?.trim() && `Arquivos novos:\n${untracked.trim()}`, diff?.trim() && `Diff:\n${diff.trim()}`]
+    .filter(Boolean)
+    .join('\n\n')
+    .slice(0, LIMITE)
+  if (!prompt) throw new HttpError(400, 'Sem mudanças neste repositório')
+  const mensagem = await gerarOuFalhar(
+    `Escreva a mensagem de commit para estas mudanças: uma linha, em português do Brasil, dizendo o que muda para quem usa. Responda só com a mensagem, sem aspas.`,
+    prompt,
+  )
+  return { mensagem: mensagem.replace(/^["'`]+|["'`]+$/g, '').trim() }
 }
 
 function sessionPath(sessionId: string, env?: Record<string, string>) {

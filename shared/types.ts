@@ -171,7 +171,9 @@ export type MicrosoftLogin = { waiting: boolean; error: string | null; warning: 
 export type EmailStatus = { accounts: EmailAccount[]; microsoft: { available: boolean; login: MicrosoftLogin | null } }
 export type EmailFolder = { path: string; name: string; special: 'inbox' | 'drafts' | 'sent' | 'junk' | 'trash' | 'archive' | null; unread: number; total: number }
 export type EmailAddress = { name: string; address: string }
-export type EmailSummary = { uid: number; from: EmailAddress | null; to: EmailAddress[]; subject: string; date: string; seen: boolean; flagged: boolean; answered: boolean; hasAttachments: boolean }
+// Feita pela IA da Apple quando o e-mail chega na Caixa de entrada.
+export type EmailTriagem = { categoria: 'importante' | 'convite' | 'newsletter' | 'outro'; resumo: string }
+export type EmailSummary = { uid: number; from: EmailAddress | null; to: EmailAddress[]; subject: string; date: string; seen: boolean; flagged: boolean; answered: boolean; hasAttachments: boolean; triagem?: EmailTriagem }
 export type EmailPage = { items: EmailSummary[]; total: number; pageSize: number }
 export type EmailAttachment = { index: number; fileName: string; contentType: string; size: number }
 // html já com as imagens embutidas (cid:) trocadas por data:, para mostrar isolado num iframe.

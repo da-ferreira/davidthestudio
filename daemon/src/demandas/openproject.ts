@@ -2,7 +2,8 @@ import type { Demanda, DemandaActivity, DemandaAttachment, DemandaDetail, Demand
 import { credential, dropCredential, saveCredential } from '../connections.ts'
 import { db } from '../db.ts'
 import { HttpError } from '../http-error.ts'
-import { notify, readHere, refresh, syncRead } from '../notifications.ts'
+import { resumirAviso } from '../apple-ia.ts'
+import { exists, notify, readHere, refresh, syncRead } from '../notifications.ts'
 
 type Owner = { id: string }
 type Conn = { url: string; token: string }
@@ -570,6 +571,19 @@ const REASONS: Record<string, string> = {
 const POLL_MS = 60_000
 const UNREAD = encodeURIComponent(JSON.stringify([{ readIAN: { operator: '=', values: ['f'] } }]))
 
+// O que o comentário ou a alteração diz, resumido pela IA da Apple.
+async function resumoOp(user: Owner, n: OpNotification) {
+  const href = n._links.activity?.href
+  if (!href) return null
+  try {
+    const a = await op<{ comment?: { raw?: string }; details?: { raw?: string }[] }>(user, href.replace(/^.*\/api\/v3/, ''))
+    const texto = [a.comment?.raw, ...(a.details ?? []).map((d) => d.raw)].filter(Boolean).join('\n')
+    return texto.trim() ? await resumirAviso(texto) : null
+  } catch {
+    return null
+  }
+}
+
 async function syncNotifications(user: Owner) {
   const page = await op<Collection<OpNotification>>(user, `/notifications?pageSize=100&filters=${UNREAD}`)
   let changed = false
@@ -578,15 +592,17 @@ async function syncNotifications(user: Owner) {
     const wp = res?.href?.includes('/work_packages/') ? lastSegment(res.href) : null
     const actor = n._links.actor?.title
     const reason = n.reason === 'dateAlert' ? 'prazo chegando' : (REASONS[n.reason] ?? 'atualizou')
+    // As que já estavam lá quando o studio conectou entram na lista sem disparar aviso.
+    const silent = Date.now() - Date.parse(n.createdAt) > 10 * 60_000
+    const resumo = !silent && !exists(user.id, 'openproject', String(n.id)) ? await resumoOp(user, n) : null
     const isNew = notify(user.id, {
       source: 'openproject',
       externalId: String(n.id),
       title: wp ? `#${wp} ${res?.title ?? ''}`.trim() : (res?.title ?? 'OpenProject'),
-      body: actor && n.reason !== 'dateAlert' ? `${actor} ${reason}` : reason,
+      body: [actor && n.reason !== 'dateAlert' ? `${actor} ${reason}` : reason, resumo].filter(Boolean).join(' — '),
       link: wp ? `/demandas/${wp}` : undefined,
       createdAt: n.createdAt,
-      // As que já estavam lá quando o studio conectou entram na lista sem disparar aviso.
-      silent: Date.now() - Date.parse(n.createdAt) > 10 * 60_000,
+      silent,
     })
     changed ||= isNew
   }

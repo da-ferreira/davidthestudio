@@ -3,10 +3,10 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify'
 import websocket from '@fastify/websocket'
-import type { AgentKind, ApiError, DemandaOrigem, DemandaPatch, DemandaPerson, DemandaQuery, EmailOutgoing, EmailRef, EmailServer, DavidWs, LousaSave, NewDemanda, NovaDavidConversa, NovaMemoria, NewTerminal, Health, NewTutorial, NewUser, TerminalIn, TerminalOut, TerminalPatch, UploadedImage, User } from '@studio/shared'
+import type { AgentKind, ApiError, DavidDia, DemandaOrigem, DemandaPatch, DemandaPerson, DemandaQuery, EmailOutgoing, EmailRef, EmailServer, DavidWs, LousaSave, NewDemanda, NovaDavidConversa, NovaMemoria, NewTerminal, Health, NewTutorial, NewUser, TerminalIn, TerminalOut, TerminalPatch, UploadedImage, User } from '@studio/shared'
 import * as auth from './auth.ts'
 import { startBackups } from './backup.ts'
-import { appleIaStatus } from './apple-ia.ts'
+import { appleIaStatus, revisar } from './apple-ia.ts'
 import * as conn from './connections.ts'
 import { CONTAINERS, ensureImage, IMAGE } from './containers.ts'
 import { HttpError } from './http-error.ts'
@@ -113,6 +113,7 @@ app.delete<{ Params: { id: string } }>('/api/admin/invites/:id', async (req) => 
 
 app.get('/api/me/connections', async (req) => conn.connections(req.user))
 app.get('/api/me/apple-ia', async () => appleIaStatus())
+app.post<{ Body: { texto?: string } }>('/api/apple-ia/revisar', async (req) => ({ texto: await revisar(req.body?.texto ?? '') }))
 app.get('/api/me/usage', async (req) => usage.usage(req.user))
 app.post<{ Params: { agent: AgentKind } }>('/api/me/agents/:agent/login', async (req) => {
   await conn.startLogin(req.user, agent(req.params.agent))
@@ -203,6 +204,7 @@ app.put<{ Params: { id: string }; Body: { path: string; content: string; mtime?:
   oficina.writeFile(req.user, req.params.id, req.body.path ?? '', req.body.content ?? '', req.body.mtime),
 )
 app.get<OficinaReq>('/api/terminais/:id/alteracoes', async (req) => oficina.changes(req.user, req.params.id))
+app.post<{ Params: { id: string }; Body: { repo?: string } }>('/api/terminais/:id/alteracoes/commit', async (req) => oficina.commitSugerido(req.user, req.params.id, req.body?.repo ?? ''))
 app.get<OficinaReq>('/api/terminais/:id/alteracoes/resumo', async (req) => oficina.changesSummary(req.user, req.params.id))
 app.get<OficinaReq>('/api/terminais/:id/contexto', async (req) => oficina.context(req.user, req.params.id))
 app.get<OficinaReq>('/api/terminais/:id/contexto/detalhes', async (req) => oficina.contextDetail(req.user, req.params.id))
@@ -293,6 +295,7 @@ app.post<{ Body: { conta?: string; hint?: string; subject?: string; reply?: Emai
 
 app.get('/api/david', async (req) => david.listConversas(req.user))
 app.get('/api/david/dia', async (req) => david.dia(req.user))
+app.post<{ Body: DavidDia }>('/api/david/dia/resumo', async (req) => david.resumoDoDia(req.user, req.body))
 app.post<{ Body: NovaDavidConversa }>('/api/david', async (req) => david.createConversa(req.user, req.body ?? { text: '', model: '' }))
 app.post<{ Params: { id: string }; Body: { text: string; images?: string[] } }>('/api/david/:id/mensagens', async (req) => {
   david.sendMessage(req.user, req.params.id, req.body?.text, req.body?.images)

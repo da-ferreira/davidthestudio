@@ -457,6 +457,16 @@ const MOTIVO: Record<NonNullable<AppleIaStatus['motivo']>, string> = {
   'so-mac': 'Só no Mac',
 }
 
+const USOS_AUTOMATICOS = [
+  ['E-mail que chega', 'classifica (importante, convite, newsletter) e resume em uma linha; aparece no aviso do macOS, no sino e na lista da tela E-mail. Newsletter entra só no sino, sem aviso.'],
+  ['Avisos do OpenProject e do GitHub', 'resume o comentário ou a alteração que gerou o aviso.'],
+  ['Janelinha do ⌥Espaço', 'escreve o resumo do dia acima dos números de Hoje.'],
+]
+const USOS_NO_CLIQUE = [
+  ['Revisar', 'no e-mail (escrever, responder, encaminhar) e no comentário da demanda: corrige e deixa o texto mais claro.'],
+  ['Sugerir mensagem de commit', 'na Oficina, painel Alterações, em cada repositório.'],
+]
+
 function AppleIaCard() {
   const [status, setStatus] = useState<AppleIaStatus | null>(null)
   useEffect(() => {
@@ -472,20 +482,21 @@ function AppleIaCard() {
         {status.motivo === 'baixando' && ' O macOS ainda está baixando o modelo; volte daqui a pouco.'}
       </span>
       <div className="flex flex-col gap-1.5 text-[13px]">
-        <span className="font-medium">Onde é usada</span>
+        <span className="font-medium">Sozinha, sem você pedir</span>
         <ul className="flex list-disc flex-col gap-1 pl-5 text-muted-foreground">
-          <li>
-            <span className="text-foreground">E-mail que chega</span>: classifica (importante, convite, newsletter) e escreve um resumo de uma linha.
-          </li>
+          {USOS_AUTOMATICOS.map(([onde, oque]) => (
+            <li key={onde}>
+              <span className="text-foreground">{onde}</span>: {oque}
+            </li>
+          ))}
         </ul>
-        <span className="mt-2 font-medium">Onde você vê</span>
+        <span className="mt-2 font-medium">Quando você clica</span>
         <ul className="flex list-disc flex-col gap-1 pl-5 text-muted-foreground">
-          <li>
-            <span className="text-foreground">Notificação do macOS</span> do e-mail novo: assunto — resumo.
-          </li>
-          <li>
-            <span className="text-foreground">Sino</span> (Notificações): o mesmo texto; newsletter entra só aqui, sem notificação do macOS.
-          </li>
+          {USOS_NO_CLIQUE.map(([onde, oque]) => (
+            <li key={onde}>
+              <span className="text-foreground">{onde}</span>: {oque}
+            </li>
+          ))}
         </ul>
       </div>
     </Section>

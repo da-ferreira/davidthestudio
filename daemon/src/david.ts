@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { AgentEvent, DavidConversa, DavidDia, DemandaOrigem, DavidEvento, DavidStatus, DavidWs, NovaDavidConversa, Prompt, User } from '@studio/shared'
 import * as claude from './agents/claude.ts'
+import { gerar } from './apple-ia.ts'
 import { EMAIL_TOOLS } from './claude-code-mcp.ts'
 import { agentStatus, claudeEnv } from './connections.ts'
 import { atividade, DAVID_TOOLS, type DavidCtx } from './david-tools.ts'
@@ -231,6 +232,28 @@ export async function dia(user: User): Promise<DavidDia> {
     emails: email.inboxUnread(user.id),
     convite,
   }
+}
+
+// Duas frases sobre o dia, escritas pela IA da Apple a partir dos números da janelinha e dos e-mails importantes não lidos.
+export async function resumoDoDia(user: User, d: DavidDia): Promise<{ texto: string | null }> {
+  const importantes = db
+    .prepare(
+      `SELECT n.title, t.resumo FROM email_triagem t JOIN notifications n ON n.external_id = t.id AND n.source = 'email'
+       WHERE n.user_id = ? AND n.read_at IS NULL AND t.categoria = 'importante' ORDER BY n.created_at DESC LIMIT 5`,
+    )
+    .all(user.id) as { title: string; resumo: string }[]
+  const fatos = [
+    ...d.demandas.map((x) => `${x.origem}: ${x.abertas} demandas abertas, ${x.vencendo} vencendo hoje ou atrasadas`),
+    `${d.emails} e-mails não lidos`,
+    ...importantes.map((e) => `e-mail importante de ${e.title}: ${e.resumo}`),
+    d.convite ? `próximo compromisso: ${d.convite.title} em ${d.convite.start}` : 'sem compromissos na agenda',
+    d.ontem.commits ? `ontem: ${d.ontem.commits} commits em ${d.ontem.projetos.join(', ')}` : '',
+  ].filter(Boolean)
+  const texto = await gerar(
+    `Hoje é ${new Date().toLocaleString('pt-BR', { dateStyle: 'full', timeStyle: 'short' })}. Escreva em até duas frases curtas, em português do Brasil e falando direto com a pessoa, o que merece atenção hoje. Sem saudação, sem listar tudo: só o mais importante.`,
+    fatos.join('\n'),
+  )
+  return { texto }
 }
 
 export function deleteConversa(user: User, id: string) {

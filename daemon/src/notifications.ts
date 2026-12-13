@@ -46,6 +46,9 @@ export function notify(userId: string, n: NewNotification): boolean {
   return true
 }
 
+export const exists = (userId: string, source: StudioNotification['source'], externalId: string) =>
+  !!db.prepare('SELECT 1 FROM notifications WHERE user_id = ? AND source = ? AND external_id = ?').get(userId, source, externalId)
+
 // Só o aviso do macOS (app do Mac), sem entrar no sino.
 export const notifySystem = (title: string, body: string, link: string) => process.send?.({ kind: 'notify', id: crypto.randomUUID(), title, body, link })
 

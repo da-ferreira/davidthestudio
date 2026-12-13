@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react'
-import { Loader2, Paperclip, Sparkles, X } from 'lucide-react'
+import { Loader2, Paperclip, SpellCheck, Sparkles, X } from 'lucide-react'
 import type { EmailOutgoing, EmailRef } from '@studio/shared'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { ApiError, api } from '@/lib/api'
+import { useAppleIa } from '@/lib/apple-ia'
 
 // O que abre o formulário: novo, resposta ou encaminhamento, já com destinatários e assunto.
 export type ComposeStart = { conta: string; mode: 'novo' | 'responder' | 'encaminhar'; to?: string; cc?: string; subject?: string; ref?: EmailRef }
@@ -34,7 +35,8 @@ export function EmailCompose({ start, onClose, onSent }: { start: ComposeStart; 
   const [subject, setSubject] = useState(start.subject ?? '')
   const [text, setText] = useState('')
   const [files, setFiles] = useState<File64[]>([])
-  const [busy, setBusy] = useState<'draft' | 'send' | null>(null)
+  const [busy, setBusy] = useState<'draft' | 'revisar' | 'send' | null>(null)
+  const appleIa = useAppleIa()
   const [error, setError] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
 
@@ -57,6 +59,19 @@ export function EmailCompose({ start, onClose, onSent }: { start: ComposeStart; 
       const r = await api<{ subject?: string; text: string }>('/email/rascunho', { method: 'POST', body: { conta: start.conta, hint: text, subject, ...refBody } })
       if (r.subject) setSubject(r.subject)
       setText(r.text)
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Falhou')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  // IA da Apple, no próprio Mac: corrige e deixa mais claro o texto do campo.
+  const revisar = async () => {
+    setBusy('revisar')
+    setError(null)
+    try {
+      setText((await api<{ texto: string }>('/apple-ia/revisar', { method: 'POST', body: { texto: text } })).texto)
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Falhou')
     } finally {
@@ -151,6 +166,12 @@ export function EmailCompose({ start, onClose, onSent }: { start: ComposeStart; 
           </Button>
           <span className="text-[12px] text-muted-foreground">Nada é enviado sem você clicar em Enviar.</span>
           <div className="ml-auto flex gap-2">
+            {appleIa && (
+              <Button variant="outline" disabled={!!busy || !text.trim()} onClick={revisar} title="Corrige e deixa mais claro, com a IA da Apple no próprio Mac">
+                {busy === 'revisar' ? <Loader2 className="size-3.5 animate-spin" /> : <SpellCheck className="size-3.5" />}
+                {busy === 'revisar' ? 'Revisando…' : 'Revisar'}
+              </Button>
+            )}
             <Button variant="outline" disabled={!!busy || (start.mode === 'novo' && !text.trim())} onClick={draft}>
               {busy === 'draft' ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
               {busy === 'draft' ? 'Escrevendo…' : 'Escrever com IA'}

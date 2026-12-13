@@ -22,6 +22,7 @@ export function Rapido() {
   const [query, setQuery] = useState('')
   const [terms, setTerms] = useState<TerminalList | null>(null)
   const [dia, setDia] = useState<DavidDia | null>(null)
+  const [resumo, setResumo] = useState<string | null>(null)
   const [found, setFound] = useState<DemandaPage['items']>([])
   const [selected, setSelected] = useState(0)
   const [conversa, setConversa] = useState<string | null>(null)
@@ -32,7 +33,11 @@ export function Rapido() {
 
   const load = useCallback(() => {
     api<TerminalList>('/terminais').then(setTerms, () => {})
-    api<DavidDia>('/david/dia').then(setDia, () => {})
+    api<DavidDia>('/david/dia').then((d) => {
+      setDia(d)
+      // A IA da Apple escreve o resumo; sem ela, ficam só os números.
+      api<{ texto: string | null }>('/david/dia/resumo', { method: 'POST', body: d }).then((r) => setResumo(r.texto), () => {})
+    }, () => {})
   }, [])
 
   // O app esconde a janela em vez de fechar; ao voltar, recomeça do zero, menos uma resposta em andamento.
@@ -199,6 +204,7 @@ export function Rapido() {
         {!q && (
           <div className="pt-3">
             <div className="px-3 pb-1.5 text-[12px] font-semibold text-muted-foreground">Hoje</div>
+            {resumo && <p className="px-3 pb-2 text-[13px] leading-snug text-foreground/90">{resumo}</p>}
             <div className="grid grid-cols-3 gap-2 px-2">
               <Mini valor={dia ? String(vencendo) : '–'} label="vencem hoje" cor="text-danger" onClick={() => open('/demandas')} />
               <Mini valor={dia ? String(dia.emails) : '–'} label="e-mails" cor="text-violet-600 dark:text-violet-300" onClick={() => open('/email')} />

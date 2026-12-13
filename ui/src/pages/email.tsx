@@ -39,6 +39,13 @@ function recipients(to: EmailAddress[], cc: EmailAddress[]) {
   return `Para ${shown}${names.length > 3 ? ` e mais ${names.length - 3}` : ''}`
 }
 
+// Triagem feita pela IA da Apple quando o e-mail chegou.
+const CATEGORIA = {
+  importante: { nome: 'importante', cor: 'bg-warning-soft text-warning' },
+  convite: { nome: 'convite', cor: 'bg-info-soft text-info' },
+  newsletter: { nome: 'newsletter', cor: 'bg-muted text-subtle' },
+}
+
 const prefixed = (prefix: string, subject: string) => (new RegExp(`^${prefix}:`, 'i').test(subject.trim()) ? subject : `${prefix}: ${subject}`)
 
 export function Email() {
@@ -260,6 +267,7 @@ export function Email() {
                       <span className={cn('truncate', !m.seen && 'font-semibold')}>{display(other)}</span>
                       {m.hasAttachments && <Paperclip className="size-3 shrink-0 text-muted-foreground" />}
                       {m.answered && <Reply className="size-3 shrink-0 text-muted-foreground" />}
+                      {m.triagem && m.triagem.categoria !== 'outro' && <span className={cn('shrink-0 rounded-full px-1.5 text-[11px] font-medium', CATEGORIA[m.triagem.categoria].cor)}>{CATEGORIA[m.triagem.categoria].nome}</span>}
                       <span className="ml-auto shrink-0 text-[12px] text-muted-foreground tabular-nums">{shortDate(m.date)}</span>
                     </div>
                     <div className="flex items-center gap-2">
@@ -275,6 +283,7 @@ export function Email() {
                         <Star className={cn('size-3.5', m.flagged && 'fill-amber-400 text-amber-400')} />
                       </button>
                     </div>
+                    {m.triagem && <span className="line-clamp-2 text-[12.5px] text-muted-foreground">{m.triagem.resumo}</span>}
                   </div>
                 </div>
               )

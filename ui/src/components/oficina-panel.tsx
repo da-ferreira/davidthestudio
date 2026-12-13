@@ -5,7 +5,7 @@ import { LanguageDescription } from '@codemirror/language'
 import { Compartment, EditorState } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { oneDark } from '@codemirror/theme-one-dark'
-import { ArrowLeft, Brain, Pencil, ChevronRight, File, FilePlus, Folder, FolderPlus, GitBranch, type LucideIcon, PanelRightClose, RotateCw, ScrollText, Search, Smartphone, Trash2 } from 'lucide-react'
+import { ArrowLeft, Brain, Check, Copy, Loader2, Pencil, ChevronRight, File, FilePlus, Folder, FolderPlus, GitBranch, type LucideIcon, PanelRightClose, RotateCw, ScrollText, Search, Smartphone, Sparkles, Trash2 } from 'lucide-react'
 import type { OficinaContext, OficinaContextDetail, OficinaDoc, OficinaEntry, OficinaFile, OficinaRepo, OficinaRepoSummary } from '@studio/shared'
 import { FileBlock } from '@/components/file-block'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Switch } from '@/components/ui/switch'
 import { ApiError, api } from '@/lib/api'
+import { useAppleIa } from '@/lib/apple-ia'
 import { cn } from '@/lib/utils'
 
 const MIN_WIDTH = 280
@@ -502,6 +503,7 @@ function Files({ base, onOpen, onRoot }: { base: string; onOpen: (p: string) => 
 function Changes({ base }: { base: string }) {
   const [repos, setRepos] = useState<OficinaRepo[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const appleIa = useAppleIa()
   const load = () => {
     setRepos(null)
     setError(null)
@@ -528,11 +530,48 @@ function Changes({ base }: { base: string }) {
             <span className="truncate font-mono text-[12px] text-muted-foreground">{r.branch ?? 'sem branch'}</span>
             <span className="ml-auto shrink-0 text-[12px] text-muted-foreground">{r.files.length ? `${r.files.length} ${r.files.length === 1 ? 'arquivo' : 'arquivos'}` : 'sem mudanças'}</span>
           </div>
+          {appleIa && <CommitSugerido key={`${base}:${r.name}`} base={base} repo={r.name} />}
           {r.files.map((f) => (
             <FileBlock key={f.path} file={f} defaultOpen={false} wrap />
           ))}
         </section>
       ))}
+    </div>
+  )
+}
+
+// Mensagem de commit escrita pela IA da Apple, para copiar.
+function CommitSugerido({ base, repo }: { base: string; repo: string }) {
+  const [state, setState] = useState<{ busy?: boolean; mensagem?: string; error?: string; copied?: boolean }>({})
+  const sugerir = () => {
+    setState({ busy: true })
+    api<{ mensagem: string }>(`${base}/alteracoes/commit`, { method: 'POST', body: { repo } })
+      .then((r) => setState({ mensagem: r.mensagem }))
+      .catch((e: Error) => setState({ error: e.message }))
+  }
+  const copy = () => {
+    navigator.clipboard.writeText(state.mensagem ?? '')
+    setState((s) => ({ ...s, copied: true }))
+  }
+  if (!state.mensagem)
+    return (
+      <div className="flex items-center gap-2 px-1">
+        <Button size="sm" variant="ghost" className="h-7 px-2 text-muted-foreground" disabled={state.busy} onClick={sugerir}>
+          {state.busy ? <Loader2 className="animate-spin" /> : <Sparkles />}
+          {state.busy ? 'Escrevendo…' : 'Sugerir mensagem de commit'}
+        </Button>
+        {state.error && <span className="text-[12px] text-destructive">{state.error}</span>}
+      </div>
+    )
+  return (
+    <div className="flex items-start gap-2 rounded-lg border border-line bg-surface-2 px-2.5 py-2 text-[13px]">
+      <span className="min-w-0 flex-1 select-text">{state.mensagem}</span>
+      <Button size="icon-sm" variant="ghost" className="shrink-0 text-muted-foreground" title="Copiar" aria-label="Copiar" onClick={copy}>
+        {state.copied ? <Check /> : <Copy />}
+      </Button>
+      <Button size="icon-sm" variant="ghost" className="shrink-0 text-muted-foreground" title="Sugerir outra" aria-label="Sugerir outra" onClick={sugerir}>
+        <RotateCw />
+      </Button>
     </div>
   )
 }
