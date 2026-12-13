@@ -6,6 +6,7 @@ import websocket from '@fastify/websocket'
 import type { AgentKind, ApiError, DemandaOrigem, DemandaPatch, DemandaPerson, DemandaQuery, EmailOutgoing, EmailRef, EmailServer, DavidWs, LousaSave, NewDemanda, NovaDavidConversa, NovaMemoria, NewTerminal, Health, NewTutorial, NewUser, TerminalIn, TerminalOut, TerminalPatch, UploadedImage, User } from '@studio/shared'
 import * as auth from './auth.ts'
 import { startBackups } from './backup.ts'
+import { appleIaStatus } from './apple-ia.ts'
 import * as conn from './connections.ts'
 import { CONTAINERS, ensureImage, IMAGE } from './containers.ts'
 import { HttpError } from './http-error.ts'
@@ -111,6 +112,7 @@ app.delete<{ Params: { id: string } }>('/api/admin/invites/:id', async (req) => 
 })
 
 app.get('/api/me/connections', async (req) => conn.connections(req.user))
+app.get('/api/me/apple-ia', async () => appleIaStatus())
 app.get('/api/me/usage', async (req) => usage.usage(req.user))
 app.post<{ Params: { agent: AgentKind } }>('/api/me/agents/:agent/login', async (req) => {
   await conn.startLogin(req.user, agent(req.params.agent))

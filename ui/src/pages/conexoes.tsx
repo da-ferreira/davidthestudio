@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import type { AgentKind, AgentStatus, Connections, EmailStatus, GithubKanbans, OpenProjectStatus } from '@studio/shared'
+import type { AgentKind, AgentStatus, AppleIaStatus, Connections, EmailStatus, GithubKanbans, OpenProjectStatus } from '@studio/shared'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -449,6 +449,49 @@ function ClaudeCodeCard() {
   )
 }
 
+const MOTIVO: Record<NonNullable<AppleIaStatus['motivo']>, string> = {
+  desligada: 'Desligada',
+  'sem-suporte': 'Mac sem suporte',
+  baixando: 'Baixando o modelo',
+  indisponivel: 'Indisponível',
+  'so-mac': 'Só no Mac',
+}
+
+function AppleIaCard() {
+  const [status, setStatus] = useState<AppleIaStatus | null>(null)
+  useEffect(() => {
+    api<AppleIaStatus>('/me/apple-ia').then(setStatus)
+  }, [])
+
+  if (!status) return null
+  return (
+    <Section title="IA da Apple" badge={status.disponivel ? <Connected text="Ativa · neste Mac" /> : <Badge className="bg-muted text-subtle">{MOTIVO[status.motivo ?? 'indisponivel']}</Badge>}>
+      <span className="text-[13px] text-muted-foreground">
+        O modelo do próprio Mac, sem internet e sem custo. Funciona sozinho, sem nada para ligar aqui.
+        {status.motivo === 'desligada' && ' Para usar, ligue em Ajustes do Sistema → Apple Intelligence e Siri.'}
+        {status.motivo === 'baixando' && ' O macOS ainda está baixando o modelo; volte daqui a pouco.'}
+      </span>
+      <div className="flex flex-col gap-1.5 text-[13px]">
+        <span className="font-medium">Onde é usada</span>
+        <ul className="flex list-disc flex-col gap-1 pl-5 text-muted-foreground">
+          <li>
+            <span className="text-foreground">E-mail que chega</span>: classifica (importante, convite, newsletter) e escreve um resumo de uma linha.
+          </li>
+        </ul>
+        <span className="mt-2 font-medium">Onde você vê</span>
+        <ul className="flex list-disc flex-col gap-1 pl-5 text-muted-foreground">
+          <li>
+            <span className="text-foreground">Notificação do macOS</span> do e-mail novo: assunto — resumo.
+          </li>
+          <li>
+            <span className="text-foreground">Sino</span> (Notificações): o mesmo texto; newsletter entra só aqui, sem notificação do macOS.
+          </li>
+        </ul>
+      </div>
+    </Section>
+  )
+}
+
 export function Conexoes() {
   const [c, setC] = useState<Connections | null>(null)
   const load = () => api<Connections>('/me/connections').then(setC)
@@ -481,6 +524,7 @@ export function Conexoes() {
             <OpenProjectCard />
             <EmailCard />
             <ClaudeCodeCard />
+            <AppleIaCard />
           </>
         )}
       </div>

@@ -1,4 +1,5 @@
 import { execFile, execFileSync } from 'node:child_process'
+import type { AppleIaStatus } from '@studio/shared'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -40,4 +41,19 @@ export function triarEmail(texto: string): Promise<Triagem | null> {
     })
     child.stdin?.end(texto.slice(0, 3000))
   })
+}
+
+export function appleIaStatus(): Promise<AppleIaStatus> {
+  const b = helper()
+  if (!b) return Promise.resolve({ disponivel: false, motivo: process.platform === 'darwin' ? 'indisponivel' : 'so-mac' })
+  return new Promise((resolve) =>
+    execFile(b, ['--status'], { timeout: 10_000 }, (err, stdout) => {
+      try {
+        const { motivo } = JSON.parse(stdout) as { motivo: AppleIaStatus['motivo'] | null }
+        resolve(err ? { disponivel: false, motivo: 'indisponivel' } : { disponivel: !motivo, motivo })
+      } catch {
+        resolve({ disponivel: false, motivo: 'indisponivel' })
+      }
+    }),
+  )
 }

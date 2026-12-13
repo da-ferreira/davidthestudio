@@ -27,6 +27,9 @@ export type Connections = { claude: AgentStatus; codex: AgentStatus; github: Git
 // machine: sem token próprio, o admin usa o git e o gh já autenticados na máquina.
 export type GithubStatus = { connected: boolean; account: string | null; machine: boolean }
 
+// IA da Apple (modelo do próprio Mac); motivo diz por que não está disponível.
+export type AppleIaStatus = { disponivel: boolean; motivo: 'desligada' | 'sem-suporte' | 'baixando' | 'indisponivel' | 'so-mac' | null }
+
 // url: endereço base do OpenProject; account: nome do usuário lá.
 export type OpenProjectStatus = { connected: boolean; url: string | null; account: string | null }
 

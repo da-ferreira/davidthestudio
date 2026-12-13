@@ -7,6 +7,21 @@ func falha(_ msg: String, _ code: Int32) -> Never {
   exit(code)
 }
 
+// --status: só diz se o modelo está pronto, para a tela de Conexões.
+if CommandLine.arguments.contains("--status") {
+  var motivo: String? = nil
+  if case .unavailable(let r) = SystemLanguageModel.default.availability {
+    switch r {
+    case .appleIntelligenceNotEnabled: motivo = "desligada"
+    case .deviceNotEligible: motivo = "sem-suporte"
+    case .modelNotReady: motivo = "baixando"
+    @unknown default: motivo = "indisponivel"
+    }
+  }
+  print(String(decoding: try! JSONSerialization.data(withJSONObject: ["motivo": motivo.map { $0 as Any } ?? NSNull()]), as: UTF8.self))
+  exit(0)
+}
+
 guard case .available = SystemLanguageModel.default.availability else { falha("modelo da Apple indisponível: \(SystemLanguageModel.default.availability)", 2) }
 
 // Esquema montado em código: as macros @Generable só vêm com o Xcode, não com as Command Line Tools.
