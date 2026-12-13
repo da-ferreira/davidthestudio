@@ -462,7 +462,8 @@ export function Terminais() {
             >
               <Plus className="size-4" />
             </button>
-            {collapsed && (
+            {/* Com um terminal aberto, o botão fica no cabeçalho dele. */}
+            {collapsed && !selected && (
               <button
                 type="button"
                 onClick={toggleList}
@@ -562,6 +563,11 @@ export function Terminais() {
             <div data-full-terminal={full || undefined} className={cn('flex min-w-0 flex-1', full && 'fixed inset-0 z-40 bg-background')}>
               <div className="flex min-w-0 flex-1 flex-col">
                 <header className="flex h-[58px] shrink-0 items-center gap-2.5 border-b border-[#1f1f1f] bg-black px-4 whitespace-nowrap text-white [&_button]:text-neutral-400 [&_button:hover]:bg-white/10 [&_button:hover]:text-white">
+                  {collapsed && !full && (
+                    <Button size="sm" variant="ghost" className="-ml-1 size-8 shrink-0 p-0" aria-label="Mostrar os terminais" title="Mostrar os terminais" onClick={toggleList}>
+                      <PanelLeftOpen />
+                    </Button>
+                  )}
                   <div className="flex min-w-0 flex-col">
                     <span className="truncate text-[14px] font-semibold">{selected.title}</span>
                     <span className="truncate text-[12px] text-neutral-500">
