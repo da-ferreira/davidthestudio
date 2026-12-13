@@ -267,6 +267,15 @@ export function Terminais() {
   // Abertos em cima; dos parados, só os mais recentes até a pessoa pedir o resto.
   const abertosAgora = active.filter((t) => t.running)
   const parados = active.filter((t) => !t.running)
+  // O app do Mac lê isto para não notificar o terminal que a pessoa já está olhando.
+  const visivel = modo === 'terminal' ? selected?.id : undefined
+  useEffect(() => {
+    if (!visivel) return
+    document.documentElement.dataset.terminal = visivel
+    return () => {
+      delete document.documentElement.dataset.terminal
+    }
+  }, [visivel])
 
   useEffect(() => {
     if (!selected) return

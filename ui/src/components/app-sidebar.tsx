@@ -13,18 +13,18 @@ import { getTheme, setTheme, type Theme } from '@/lib/theme'
 export function AppSidebar() {
   const { setOpen } = useSidebar()
   return (
-    <Sidebar collapsible="icon">
-      <SidebarHeader className="px-4 pt-5 pb-3 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:px-0">
+    <Sidebar>
+      <SidebarHeader className="px-4 pt-5 pb-3">
         <span className="flex items-center gap-2">
           <img src="/icone.png" alt="" className="size-8 shrink-0 rounded-[9px]" />
-          <span className="flex-1 truncate font-semibold text-[17px] tracking-[-0.03em] text-foreground group-data-[collapsible=icon]:hidden">david the studio</span>
+          <span className="flex-1 truncate font-semibold text-[17px] tracking-[-0.03em] text-foreground">david the studio</span>
         </span>
       </SidebarHeader>
       <SidebarContent>
         <GlobalNav />
       </SidebarContent>
       <AlcaLargura setOpen={setOpen} />
-      <SidebarFooter className="px-3 pb-3 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:px-0">
+      <SidebarFooter className="px-3 pb-3">
         <Account />
       </SidebarFooter>
     </Sidebar>
@@ -34,10 +34,10 @@ export function AppSidebar() {
 export const MENU_LARGURA = 'studio.menu.largura'
 const LARGURA_MAX = 264
 const LARGURA_MIN = 200
-// Abaixo disso, soltar vira o trilho só com ícones.
+// Abaixo disso, o menu recolhe de vez (volta pelo botão do topo ou ⌘B).
 const LARGURA_ICONES = 150
 
-// Borda direita do menu: arrastar estreita até LARGURA_MIN, e mais para a esquerda recolhe em ícones; o máximo é o tamanho padrão.
+// Borda direita do menu: arrastar estreita até LARGURA_MIN, e mais para a esquerda recolhe; o máximo é o tamanho padrão.
 function AlcaLargura({ setOpen }: { setOpen: (open: boolean) => void }) {
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return
@@ -194,8 +194,8 @@ function SortableMenu({ storageKey, items }: { storageKey: string; items: NavIte
             {({ isActive }) => (
               <SidebarMenuButton isActive={isActive} tooltip={item.label}>
                 <item.icon />
-                <span className="group-data-[collapsible=icon]:hidden">{item.label}</span>
-                {!!item.count && <span className="ml-auto text-[12px] text-muted-foreground tabular-nums group-data-[collapsible=icon]:hidden">{item.count}</span>}
+                <span>{item.label}</span>
+                {!!item.count && <span className="ml-auto text-[12px] text-muted-foreground tabular-nums">{item.count}</span>}
               </SidebarMenuButton>
             )}
           </NavLink>
@@ -244,11 +244,11 @@ function GlobalNav() {
         type="button"
         onClick={() => setBusca(true)}
         title="Buscar (⌘K)"
-        className="flex h-10 items-center gap-2.5 rounded-xl border border-sidebar-border bg-background px-3 text-[14px] text-faint shadow-[0_1px_2px_rgb(0_0_0/0.03)] hover:text-muted-foreground group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:size-10 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
+        className="flex h-10 items-center gap-2.5 rounded-xl border border-sidebar-border bg-background px-3 text-[14px] text-faint shadow-[0_1px_2px_rgb(0_0_0/0.03)] hover:text-muted-foreground"
       >
         <Search className="size-4 shrink-0" />
-        <span className="flex-1 text-left group-data-[collapsible=icon]:hidden">Buscar…</span>
-        <span className="font-mono text-[12px] group-data-[collapsible=icon]:hidden">⌘K</span>
+        <span className="flex-1 text-left">Buscar…</span>
+        <span className="font-mono text-[12px]">⌘K</span>
       </button>
       <Busca open={busca} onOpenChange={setBusca} paginas={nav.map((i) => ({ to: i.to, label: i.label, icon: <i.icon /> }))} />
       <SidebarGroupContent>
@@ -263,7 +263,7 @@ function Account() {
   const logout = () => api('/auth/logout', { method: 'POST' }).then(refresh)
 
   return (
-    <div className="flex items-center gap-2.5 rounded-[14px] border border-sidebar-border bg-background p-2.5 shadow-[0_1px_2px_rgb(0_0_0/0.03)] group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:shadow-none">
+    <div className="flex items-center gap-2.5 rounded-[14px] border border-sidebar-border bg-background p-2.5 shadow-[0_1px_2px_rgb(0_0_0/0.03)]">
       <Link to="/conta" className="flex min-w-0 flex-1 items-center gap-2.5">
         <div className="flex size-[34px] shrink-0 items-center justify-center rounded-full bg-foreground text-[13px] font-semibold text-background">
           {user.name
@@ -273,15 +273,13 @@ function Account() {
             .map((p) => p[0]?.toUpperCase())
             .join('')}
         </div>
-        <div className="flex min-w-0 flex-col group-data-[collapsible=icon]:hidden">
+        <div className="flex min-w-0 flex-col">
           <span className="truncate text-[14px] font-semibold">{user.name}</span>
           <DaemonStatus />
         </div>
       </Link>
-      <span className="contents group-data-[collapsible=icon]:hidden">
-        <ThemeMenu />
-      </span>
-      <button type="button" aria-label="Sair" title="Sair" onClick={logout} className="text-muted-foreground hover:text-foreground group-data-[collapsible=icon]:hidden">
+      <ThemeMenu />
+      <button type="button" aria-label="Sair" title="Sair" onClick={logout} className="text-muted-foreground hover:text-foreground">
         <LogOut className="size-4" />
       </button>
     </div>

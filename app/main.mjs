@@ -88,16 +88,22 @@ async function renderPdf(html) {
 }
 
 // Avisa pelo macOS mesmo com a janela em foco; o sino da tela mostra o histórico.
-// Como no iTerm: sem aviso se a janela está na frente e já na tela do link (o terminal que terminou).
-function lookingAt(link) {
+// Como no iTerm: sem aviso se a janela está na frente e já mostrando o que o link abre. O terminal visível
+// vem da própria tela (data-terminal), porque a Oficina nem sempre põe o terminal aberto no endereço.
+async function lookingAt(link) {
   if (!link || !win?.isFocused()) return false
-  const here = new URL(win.webContents.getURL())
   const to = new URL(link, ORIGIN)
+  const terminal = to.searchParams.get('t')
+  if (terminal) {
+    const shown = await win.webContents.executeJavaScript('document.documentElement.dataset.terminal ?? ""').catch(() => '')
+    if (shown === terminal) return true
+  }
+  const here = new URL(win.webContents.getURL())
   return here.pathname === to.pathname && [...to.searchParams].every(([k, v]) => here.searchParams.get(k) === v)
 }
 
-function showNotification({ id, title, body, link }) {
-  if (!Notification.isSupported() || lookingAt(link)) return
+async function showNotification({ id, title, body, link }) {
+  if (!Notification.isSupported() || (await lookingAt(link))) return
   const n = new Notification({ title, body })
   n.on('click', () => {
     if (!win) return openWindow(link)
