@@ -8,6 +8,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Topbar } from '@/components/topbar'
 import { ApiError, api } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { aparencia, useProjetos } from '@/lib/projetos'
 
 const CATEGORIAS: Record<MemoriaCategoria, { label: string; icon: LucideIcon; tone: string }> = {
   trabalho: { label: 'Como trabalho', icon: Sparkles, tone: 'bg-violet-500/10 text-violet-700 dark:text-violet-300' },
@@ -17,10 +19,19 @@ const CATEGORIAS: Record<MemoriaCategoria, { label: string; icon: LucideIcon; to
 }
 
 const ORDEM = Object.keys(CATEGORIAS) as MemoriaCategoria[]
+// Valores do filtro de projeto: todos, só o geral ou a pasta de um projeto.
+const TODOS = '*'
+const GERAL = '-'
+const nomeDaPasta = (p: string) => p.split('/').filter(Boolean).pop() ?? p
 
 export function Memoria() {
   const [items, setItems] = useState<Item[] | null>(null)
   const [filtro, setFiltro] = useState<MemoriaCategoria | 'todas'>('todas')
+  const [doProjeto, setDoProjeto] = useState(TODOS)
+  const { projetos } = useProjetos()
+  const nome = (p: string) => projetos.find((x) => x.folder === p)?.name ?? nomeDaPasta(p)
+  // Projetos com memória que saíram da lista da Oficina continuam no filtro.
+  const pastas = [...new Set([...projetos.map((p) => p.folder), ...(items ?? []).flatMap((m) => (m.projeto ? [m.projeto] : []))])]
   const [editing, setEditing] = useState<(NovaMemoria & { id?: string }) | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -33,7 +44,7 @@ export function Memoria() {
     if (!editing?.texto.trim()) return
     setError(null)
     try {
-      const body = { categoria: editing.categoria, texto: editing.texto }
+      const body = { categoria: editing.categoria, texto: editing.texto, projeto: editing.projeto ?? null }
       await (editing.id ? api(`/memorias/${editing.id}`, { method: 'PATCH', body }) : api('/memorias', { method: 'POST', body }))
       setEditing(null)
       load()
@@ -43,7 +54,8 @@ export function Memoria() {
   }
 
   const remove = (m: Item) => api(`/memorias/${m.id}`, { method: 'DELETE' }).then(load)
-  const shown = items?.filter((m) => filtro === 'todas' || m.categoria === filtro) ?? []
+  const doFiltro = items?.filter((m) => doProjeto === TODOS || (doProjeto === GERAL ? !m.projeto : m.projeto === doProjeto)) ?? null
+  const shown = doFiltro?.filter((m) => filtro === 'todas' || m.categoria === filtro) ?? []
 
   return (
     <>
@@ -52,29 +64,47 @@ export function Memoria() {
         <div className="flex items-end gap-4">
           <div className="flex flex-1 flex-col gap-1">
             <h1 className="text-[30px] font-semibold tracking-[-0.03em]">Memória</h1>
-            <span className="text-muted-foreground">O que o david aprendeu sobre você. Ele usa isso em toda conversa, em qualquer projeto.</span>
+            <span className="text-muted-foreground">O que o david aprendeu sobre você. O geral vale em toda conversa; o de um projeto entra também nos terminais da Oficina daquele projeto.</span>
           </div>
-          <Button size="lg" onClick={() => setEditing({ categoria: filtro === 'todas' ? 'trabalho' : filtro, texto: '' })}>
+          <Button size="lg" onClick={() => setEditing({ categoria: filtro === 'todas' ? 'trabalho' : filtro, texto: '', projeto: doProjeto === TODOS || doProjeto === GERAL ? null : doProjeto })}>
             <Plus />
             Ensinar algo
           </Button>
         </div>
-        <Tabs value={filtro} onValueChange={(v) => setFiltro(v as typeof filtro)}>
-          <TabsList>
-            <TabsTrigger value="todas">
-              Tudo <span className="text-faint">{items?.length ?? ''}</span>
-            </TabsTrigger>
-            {ORDEM.map((c) => (
-              <TabsTrigger key={c} value={c}>
-                {CATEGORIAS[c].label} <span className="text-faint">{items?.filter((m) => m.categoria === c).length ?? ''}</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <Tabs value={filtro} onValueChange={(v) => setFiltro(v as typeof filtro)}>
+            <TabsList>
+              <TabsTrigger value="todas">
+                Tudo <span className="text-faint">{doFiltro?.length ?? ''}</span>
               </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+              {ORDEM.map((c) => (
+                <TabsTrigger key={c} value={c}>
+                  {CATEGORIAS[c].label} <span className="text-faint">{doFiltro?.filter((m) => m.categoria === c).length ?? ''}</span>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+          <Select value={doProjeto} onValueChange={setDoProjeto}>
+            <SelectTrigger className="ml-auto w-[220px]" aria-label="Projeto">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="end">
+              <SelectItem value={TODOS}>Todos os projetos</SelectItem>
+              <SelectItem value={GERAL}>Só o geral</SelectItem>
+              {!!pastas.length && <SelectSeparator />}
+              {pastas.map((p) => (
+                <SelectItem key={p} value={p}>
+                  <ProjetoMarca pasta={p} />
+                  {nome(p)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
         {items && !shown.length && (
           <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed py-16 text-center">
             <Brain className="size-6 text-faint" />
-            <div className="font-medium">Nada guardado {filtro === 'todas' ? 'ainda' : 'nesta categoria'}</div>
+            <div className="font-medium">Nada guardado {filtro === 'todas' && doProjeto === TODOS ? 'ainda' : 'aqui'}</div>
             <p className="max-w-md text-muted-foreground">Diga "lembre que…" ao david ou em qualquer terminal da Oficina, ou ensine aqui.</p>
           </div>
         )}
@@ -89,8 +119,14 @@ export function Memoria() {
                       <c.icon className="size-3.5" />
                       {c.label}
                     </span>
+                    {m.projeto && (
+                      <span className="inline-flex h-[24px] min-w-0 items-center gap-1.5 rounded-full border px-2.5 text-[12.5px] font-medium text-muted-foreground" title={m.projeto}>
+                        <ProjetoMarca pasta={m.projeto} />
+                        <span className="truncate">{nome(m.projeto)}</span>
+                      </span>
+                    )}
                     <div className="ml-auto flex gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
-                      <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Editar" onClick={() => setEditing({ id: m.id, categoria: m.categoria, texto: m.texto })}>
+                      <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Editar" onClick={() => setEditing({ id: m.id, categoria: m.categoria, texto: m.texto, projeto: m.projeto })}>
                         <Pencil />
                       </Button>
                       <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-danger" aria-label="Esquecer" onClick={() => remove(m)}>
@@ -130,6 +166,24 @@ export function Memoria() {
                   </button>
                 ))}
               </div>
+              <Select value={editing.projeto ?? GERAL} onValueChange={(v) => setEditing({ ...editing, projeto: v === GERAL ? null : v })}>
+                <SelectTrigger className="w-full" aria-label="Vale para">
+                  <span className="text-muted-foreground">Vale para</span>
+                  <span className="mr-auto flex items-center gap-2">
+                    <SelectValue />
+                  </span>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={GERAL}>Tudo (geral)</SelectItem>
+                  {!!pastas.length && <SelectSeparator />}
+                  {pastas.map((p) => (
+                    <SelectItem key={p} value={p}>
+                      <ProjetoMarca pasta={p} />
+                      Só no {nome(p)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <Textarea
                 autoFocus
                 rows={3}
@@ -150,4 +204,9 @@ export function Memoria() {
       </Dialog>
     </>
   )
+}
+
+function ProjetoMarca({ pasta }: { pasta: string }) {
+  const { cor, Icone } = aparencia(pasta)
+  return Icone ? <Icone className={cn('size-3.5', cor.text)} /> : <span className={cn('size-2 shrink-0 rounded-full', cor.dot)} />
 }

@@ -7,6 +7,7 @@ import { claudeEnv } from './connections.ts'
 import { DATA_DIR, db } from './db.ts'
 import * as demandas from './demandas/index.ts'
 import { HttpError } from './http-error.ts'
+import { memoriaDoProjeto } from './memoria.ts'
 import { notifySystem } from './notifications.ts'
 import * as term from './terminals.ts'
 
@@ -147,7 +148,12 @@ export async function startTerminal(user: User, id: string, size: term.Size): Pr
   const sessionId = adopt() ?? row.session_id
   const resume = term.sessionExists(sessionId, env)
   // Só a referência: o conteúdo da demanda o usuário cola no terminal pelo "Copiar demanda".
-  const context = demanda?.url ? ['--append-system-prompt', `Você está trabalhando na demanda ${demanda.label} do ${demandas.NOME[demandas.origem(demanda.id)]}: ${demanda.subject}\n${demanda.url}`] : []
+  const memoria = memoriaDoProjeto(user.id, cwd)
+  const extra = [
+    demanda?.url && `Você está trabalhando na demanda ${demanda.label} do ${demandas.NOME[demandas.origem(demanda.id)]}: ${demanda.subject}\n${demanda.url}`,
+    memoria && `Memória do david the studio para este projeto (o geral está em listar_memorias do MCP "david"):\n${memoria}`,
+  ].filter(Boolean)
+  const context = extra.length ? ['--append-system-prompt', extra.join('\n\n')] : []
   const touch = () => db.prepare(`UPDATE terminals SET updated_at = ${NOW} WHERE id = ?`).run(id)
   let title = row.auto_title
   term.openTerminal(key(id), {

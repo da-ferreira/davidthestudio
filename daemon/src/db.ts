@@ -261,6 +261,9 @@ if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'roo
 
 // Colunas acrescentadas depois da criação da tabela.
 const ticketCols = (db.prepare('PRAGMA table_info(tickets)').all() as { name: string }[]).map((c) => c.name)
+// Memória por projeto: a pasta do projeto da Oficina; sem ela, vale para tudo.
+const memoriaCols = (db.prepare('PRAGMA table_info(memorias)').all() as { name: string }[]).map((c) => c.name)
+if (!memoriaCols.includes('projeto')) db.exec('ALTER TABLE memorias ADD COLUMN projeto TEXT')
 if (!ticketCols.includes('prs')) db.exec("ALTER TABLE tickets ADD COLUMN prs TEXT NOT NULL DEFAULT '{}'")
 if (!ticketCols.includes('diff')) db.exec('ALTER TABLE tickets ADD COLUMN diff TEXT')
 if (!ticketCols.includes('stage')) db.exec("ALTER TABLE tickets ADD COLUMN stage TEXT NOT NULL DEFAULT 'implement'")

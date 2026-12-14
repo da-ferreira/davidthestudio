@@ -368,8 +368,9 @@ export type DavidWs = { kind: 'conversa'; conversa: DavidConversa } | { kind: 'e
 
 // Memória do david: o que ele sabe da pessoa e usa em toda conversa.
 export type MemoriaCategoria = 'trabalho' | 'projetos' | 'pessoas' | 'rotina'
-export type Memoria = { id: string; categoria: MemoriaCategoria; texto: string; origem: string; createdAt: string; updatedAt: string }
-export type NovaMemoria = { categoria: MemoriaCategoria; texto: string }
+// projeto: pasta do projeto da Oficina; null vale para tudo.
+export type Memoria = { id: string; categoria: MemoriaCategoria; texto: string; projeto: string | null; origem: string; createdAt: string; updatedAt: string }
+export type NovaMemoria = { categoria: MemoriaCategoria; texto: string; projeto?: string | null }
 
 export type LousaScene = { elements: unknown[]; appState?: Record<string, unknown>; files?: Record<string, unknown> }
 // O que a IA manda desenhar. Os elementos simplificados e o Mermaid só viram desenho num navegador:
