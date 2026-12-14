@@ -1,8 +1,37 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink } from 'react-router'
-import { Bell, BookOpen, Brain, Search, Sparkles, FolderKanban, LogOut, Mail, Monitor, Moon, Plug, Shapes, SquareTerminal, Sun, Users, type LucideIcon } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router'
+import {
+  Bell,
+  BookOpen,
+  Brain,
+  CaseSensitive,
+  ChevronDown,
+  Columns2,
+  Dices,
+  Search,
+  Sparkles,
+  FolderKanban,
+  LogOut,
+  Mail,
+  Monitor,
+  Moon,
+  Palette,
+  PictureInPicture2,
+  Plug,
+  Plus,
+  Shapes,
+  SquareTerminal,
+  Sun,
+  Users,
+  X,
+  type LucideIcon,
+} from 'lucide-react'
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@/components/ui/sidebar'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { AddProjectDialog } from '@/components/terminal-dialogs'
+import { abrirAoLado, abrirJanela, cliqueEspecial } from '@/lib/painel'
+import { aparencia, ocultar, recarregarTerminais, salvarVisual, sortear, useProjetoAtual, useProjetos } from '@/lib/projetos'
 import { cn } from '@/lib/utils'
 import { Busca } from '@/components/busca'
 import { api } from '@/lib/api'
@@ -112,29 +141,35 @@ function useOrder(key: string, items: NavItem[]) {
   return [sorted, move] as const
 }
 
-type Drag = { id: string; from: number; to: number; dy: number; step: number; tops: number[]; dropping: boolean }
+// extra: altura dos projetos embaixo da Oficina, que somem durante o arrasto.
+type Drag = { id: string; from: number; to: number; dy: number; step: number; tops: number[]; dropping: boolean; extra: number }
 
 const EASE = 'transform 200ms cubic-bezier(0.2, 0, 0, 1)'
 
 // Arrasto por ponteiro (não o drag nativo, que só mostra um fantasma): o item segue o mouse e os outros deslizam.
-function SortableMenu({ storageKey, items }: { storageKey: string; items: NavItem[] }) {
+function SortableMenu({ storageKey, items, sub }: { storageKey: string; items: NavItem[]; sub?: Record<string, ReactNode> }) {
   const [sorted, move] = useOrder(storageKey, items)
   const [drag, setDrag] = useState<Drag | null>(null)
   const refs = useRef(new Map<string, HTMLLIElement>())
+  const subRef = useRef<HTMLDivElement>(null)
   const justDragged = useRef(false)
 
   const onPointerDown = (e: React.PointerEvent, id: string, from: number) => {
     if (e.button !== 0 || drag) return
     const startY = e.clientY
-    const tops = sorted.map((i) => refs.current.get(i.id)!.getBoundingClientRect().top)
-    const step = tops.length > 1 ? tops[1] - tops[0] : refs.current.get(id)!.offsetHeight
+    // Os projetos somem no arrasto: as posições já descontam a altura deles.
+    const extra = subRef.current?.offsetHeight ?? 0
+    const dono = sorted.findIndex((i) => sub?.[i.id])
+    const tops = sorted.map((i, n) => refs.current.get(i.id)!.getBoundingClientRect().top - (extra && n > dono ? extra : 0))
+    const step = tops.length > 1 ? Math.min(...tops.slice(1).map((t, n) => t - tops[n])) : refs.current.get(id)!.offsetHeight
+    const desloca = extra && from > dono ? extra : 0
     let current: Drag | null = null
     const onMove = (ev: PointerEvent) => {
       const dy = ev.clientY - startY
       // Alguns pixels de folga: um clique com a mão tremendo continua sendo clique.
       if (!current && Math.abs(dy) < 4) return
       const to = Math.max(0, Math.min(tops.length - 1, Math.round(from + dy / step)))
-      current = { id, from, to, dy, step, tops, dropping: false }
+      current = { id, from, to, dy, step, tops, dropping: false, extra: desloca }
       setDrag(current)
     }
     const onUp = () => {
@@ -161,7 +196,7 @@ function SortableMenu({ storageKey, items }: { storageKey: string; items: NavIte
     if (!drag) return undefined
     if (id === drag.id)
       return {
-        transform: `translateY(${drag.dy}px) scale(${drag.dropping ? 1 : 1.02})`,
+        transform: `translateY(${drag.dropping ? drag.dy : drag.dy + drag.extra}px) scale(${drag.dropping ? 1 : 1.02})`,
         transition: drag.dropping ? `${EASE}, box-shadow 200ms` : 'box-shadow 200ms',
         zIndex: 10,
         boxShadow: drag.dropping ? 'none' : '0 6px 16px -6px rgb(0 0 0 / 0.18)',
@@ -190,15 +225,23 @@ function SortableMenu({ storageKey, items }: { storageKey: string; items: NavIte
             e.stopPropagation()
           }}
         >
-          <NavLink to={item.to} end={item.end} draggable={false}>
-            {({ isActive }) => (
-              <SidebarMenuButton isActive={isActive} tooltip={item.label}>
-                <item.icon />
-                <span>{item.label}</span>
-                {!!item.count && <span className="ml-auto text-[12px] text-muted-foreground tabular-nums">{item.count}</span>}
-              </SidebarMenuButton>
-            )}
-          </NavLink>
+          <AbrirEm path={item.to}>
+            <NavLink to={item.to} end={item.end} draggable={false} onClick={(e) => cliqueEspecial(e, item.to)}>
+              {({ isActive }) => (
+                <SidebarMenuButton isActive={isActive} tooltip={item.label}>
+                  <item.icon />
+                  <span>{item.label}</span>
+                  {!!item.count && <span className="ml-auto text-[12px] text-muted-foreground tabular-nums">{item.count}</span>}
+                  {!!sub?.[item.id] && <ChevronDown className="ml-auto size-4! text-muted-foreground" />}
+                </SidebarMenuButton>
+              )}
+            </NavLink>
+          </AbrirEm>
+          {!drag && sub?.[item.id] && (
+            <div ref={subRef} onPointerDown={(e) => e.stopPropagation()}>
+              {sub[item.id]}
+            </div>
+          )}
         </SidebarMenuItem>
       ))}
     </SidebarMenu>
@@ -206,6 +249,7 @@ function SortableMenu({ storageKey, items }: { storageKey: string; items: NavIte
 }
 
 function GlobalNav() {
+  const { pathname } = useLocation()
   const { user } = useAuth()
   const { unread, items } = useNotifications()
   const [mail, setMail] = useState(0)
@@ -252,9 +296,119 @@ function GlobalNav() {
       </button>
       <Busca open={busca} onOpenChange={setBusca} paginas={nav.map((i) => ({ to: i.to, label: i.label, icon: <i.icon /> }))} />
       <SidebarGroupContent>
-        <SortableMenu storageKey={GLOBAL_MENU} items={nav} />
+        <SortableMenu storageKey={GLOBAL_MENU} items={nav} sub={pathname.startsWith('/terminais') ? { terminais: <ProjetosDaOficina /> } : undefined} />
       </SidebarGroupContent>
     </SidebarGroup>
+  )
+}
+
+// Botão direito em qualquer item do menu: abrir aqui, ao lado ou numa janela.
+function AbrirEm({ path, children, extra }: { path: string; children: ReactNode; extra?: ReactNode }) {
+  const navigate = useNavigate()
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+      <ContextMenuContent className="w-60">
+        <ContextMenuItem onSelect={() => navigate(path)}>Abrir aqui</ContextMenuItem>
+        <ContextMenuItem onSelect={() => abrirAoLado(path)}>
+          <Columns2 />
+          Abrir ao lado
+          <span className="ml-auto font-mono text-[11.5px] text-faint">⌘ clique</span>
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => abrirJanela(path)}>
+          <PictureInPicture2 />
+          Abrir em nova janela
+          <span className="ml-auto font-mono text-[11.5px] text-faint">⌥⌘ clique</span>
+        </ContextMenuItem>
+        {extra}
+      </ContextMenuContent>
+    </ContextMenu>
+  )
+}
+
+// Projetos da Oficina como subitens do menu, no lugar do antigo trilho de letras.
+function ProjetosDaOficina() {
+  const navigate = useNavigate()
+  const atual = useProjetoAtual()
+  const { todos, projetos, rodando, esperando } = useProjetos()
+  const [adicionar, setAdicionar] = useState(false)
+  return (
+    <div className="relative mt-0.5 mb-1 ml-[22px] flex flex-col gap-px border-l border-sidebar-border pl-2">
+      {projetos.map((p) => {
+        const { cor, Icone, escolhido } = aparencia(p.folder)
+        const path = `/terminais?p=${encodeURIComponent(p.folder)}`
+        const n = rodando(p.folder)
+        const ativo = p.folder === atual
+        return (
+          <AbrirEm
+            key={p.folder}
+            path={path}
+            extra={
+              <>
+                <ContextMenuSeparator />
+                <ContextMenuItem onSelect={() => sortear(p.folder, 'cor')}>
+                  <Palette />
+                  Sortear cor
+                </ContextMenuItem>
+                <ContextMenuItem onSelect={() => sortear(p.folder, 'icone')}>
+                  <Dices />
+                  Sortear ícone
+                </ContextMenuItem>
+                {escolhido && (
+                  <ContextMenuItem onSelect={() => salvarVisual(p.folder, null)}>
+                    <CaseSensitive />
+                    Voltar ao padrão
+                  </ContextMenuItem>
+                )}
+                <ContextMenuSeparator />
+                <ContextMenuItem disabled={n > 0} onSelect={() => ocultar(p.folder, true)}>
+                  <X />
+                  {n > 0 ? 'Encerre os terminais para remover' : 'Remover da lista'}
+                </ContextMenuItem>
+              </>
+            }
+          >
+            <button
+              type="button"
+              title={p.path}
+              onClick={(e) => cliqueEspecial(e, path) || navigate(path)}
+              className={cn(
+                'flex h-8 items-center gap-2.5 rounded-[10px] px-2.5 text-left text-[13.5px] text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground',
+                ativo && 'bg-sidebar-accent font-semibold text-sidebar-foreground',
+              )}
+            >
+              <span className="flex size-4 shrink-0 items-center justify-center">{Icone ? <Icone className={cn('size-3.5', cor.text)} strokeWidth={2.4} /> : <span className={cn('size-2 rounded-full', cor.dot)} />}</span>
+              <span className="min-w-0 flex-1 truncate">{p.name}</span>
+              {esperando(p.folder) && <span className="size-2 shrink-0 rounded-full bg-amber-500" title="Algum terminal espera você" />}
+              {n > 0 && (
+                <span className="flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-green-100 px-1 text-[11px] font-semibold text-green-700 tabular-nums dark:bg-green-500/20 dark:text-green-300">
+                  {n}
+                </span>
+              )}
+            </button>
+          </AbrirEm>
+        )
+      })}
+      <button
+        type="button"
+        onClick={() => setAdicionar(true)}
+        className="flex h-8 items-center gap-2.5 rounded-[10px] px-2.5 text-left text-[13.5px] text-faint hover:bg-sidebar-accent hover:text-muted-foreground"
+      >
+        <Plus className="size-4 shrink-0" />
+        Adicionar projeto
+      </button>
+      {adicionar && (
+        <AddProjectDialog
+          removed={todos.filter((p) => !projetos.includes(p))}
+          onClose={() => setAdicionar(false)}
+          onAdded={(folder) => {
+            setAdicionar(false)
+            ocultar(folder, false)
+            recarregarTerminais().then(() => navigate(`/terminais?p=${encodeURIComponent(folder)}`))
+          }}
+        />
+      )}
+    </div>
   )
 }
 

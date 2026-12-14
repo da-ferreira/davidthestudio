@@ -2,6 +2,10 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('studioApp', {
+  janela: {
+    abrir: (path) => ipcRenderer.send('janela:abrir', path),
+    fixar: (sim) => ipcRenderer.send('janela:fixar', sim),
+  },
   navegador: {
     acao: (op, arg) => ipcRenderer.invoke('nav:acao', { op, arg }),
     layout: (l) => ipcRenderer.send('nav:layout', l),

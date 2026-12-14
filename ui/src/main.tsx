@@ -2,6 +2,7 @@ import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Route, Routes } from 'react-router'
 import './index.css'
+import { naJanela, noLado } from '@/lib/painel'
 import '@/lib/theme'
 import { Layout } from '@/components/layout'
 import { Conexoes } from '@/pages/conexoes'
@@ -25,7 +26,8 @@ import { AuthGate } from '@/components/auth-gate'
 import { ErrorBoundary } from '@/components/error-boundary'
 
 // No app do Mac a janela não tem barra de título: o CSS abre espaço para os botões da janela.
-if (navigator.userAgent.includes('Electron') && location.pathname !== '/rapido' && location.pathname !== '/lousa-montador') document.documentElement.dataset.app = 'mac'
+if (navigator.userAgent.includes('Electron') && !noLado && location.pathname !== '/rapido' && location.pathname !== '/lousa-montador') document.documentElement.dataset.app = 'mac'
+if (naJanela) document.documentElement.dataset.janela = ''
 
 // O Excalidraw é pesado: só carrega ao abrir uma lousa.
 const LousaEditor = lazy(() => import('@/pages/lousa').then((m) => ({ default: m.LousaEditor })))

@@ -3,7 +3,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { app, BrowserWindow, dialog, globalShortcut, Menu, Notification, screen, shell, Tray } from 'electron'
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, Notification, screen, shell, Tray } from 'electron'
 import { createNavegador } from './navegador.mjs'
 
 const PORT = 4747
@@ -125,38 +125,51 @@ async function waitHealth() {
   throw new Error(`O daemon não respondeu. Detalhes em:\n${LOG}`)
 }
 
-function openWindow(link) {
-  // Sem a barra de título do macOS (fica escura no modo escuro); os três botões ficam sobre a sidebar.
-  win = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 960,
-    minHeight: 600,
+// Sem a barra de título do macOS (fica escura no modo escuro); os três botões ficam sobre a tela.
+function studioWindow(opts) {
+  const w = new BrowserWindow({
+    minWidth: 480,
+    minHeight: 360,
     backgroundColor: '#ffffff',
     title: 'david the studio',
     titleBarStyle: 'hidden',
     trafficLightPosition: { x: 18, y: 18 },
     webPreferences: { preload: path.join(HERE, 'preload.cjs') },
+    ...opts,
   })
   // Links de fora (OpenProject, GitHub) abrem no navegador.
-  win.webContents.setWindowOpenHandler(({ url }) => {
+  w.webContents.setWindowOpenHandler(({ url }) => {
     if (!url.startsWith(ORIGIN)) shell.openExternal(url)
     return { action: 'deny' }
   })
-  win.webContents.on('will-navigate', (e, url) => {
+  w.webContents.on('will-navigate', (e, url) => {
     if (url.startsWith(ORIGIN)) return
     e.preventDefault()
     shell.openExternal(url)
   })
   // Em tela cheia o macOS esconde os botões da janela; a tela tira o espaço reservado a eles.
-  const fullscreen = () => win?.webContents.executeJavaScript(`document.documentElement.toggleAttribute('data-fullscreen', ${win.isFullScreen()})`)
-  win.on('enter-full-screen', fullscreen)
-  win.on('leave-full-screen', fullscreen)
-  win.webContents.on('did-finish-load', fullscreen)
+  const fullscreen = () => !w.isDestroyed() && w.webContents.executeJavaScript(`document.documentElement.toggleAttribute('data-fullscreen', ${w.isFullScreen()})`)
+  w.on('enter-full-screen', fullscreen)
+  w.on('leave-full-screen', fullscreen)
+  w.webContents.on('did-finish-load', fullscreen)
+  return w
+}
+
+function openWindow(link) {
+  win = studioWindow({ width: 1440, height: 900, minWidth: 960, minHeight: 600 })
   watchWindow(win, 'janela')
   win.on('closed', () => (win = null))
   win.loadURL(link ? ORIGIN + link : ORIGIN)
 }
+
+// Uma tela do studio numa janela própria (sem o menu), ao lado da principal.
+ipcMain.on('janela:abrir', (_e, link) => {
+  if (typeof link !== 'string' || !link.startsWith('/')) return
+  const w = studioWindow({ width: 1000, height: 760 })
+  watchWindow(w, 'destacada')
+  w.loadURL(ORIGIN + link)
+})
+ipcMain.on('janela:fixar', (e, sim) => BrowserWindow.fromWebContents(e.sender)?.setAlwaysOnTop(!!sim, 'floating'))
 
 // Abre um link do studio na janela principal, criando ou trazendo ela para frente.
 function openInMain(link) {

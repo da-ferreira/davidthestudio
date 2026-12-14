@@ -1,87 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import {
-  Archive,
-  ArchiveRestore,
-  ChevronRight,
-  Globe,
-  SquareTerminal,
-  Code,
-  Copy,
-  Link2,
-  Maximize2,
-  Minimize2,
-  MoreHorizontal,
-  PanelLeftClose,
-  PanelLeftOpen,
-  PanelRightOpen,
-  Pencil,
-  Play,
-  Plus,
-  Power,
-  X,
-  Anchor,
-  Atom,
-  Bird,
-  Bot,
-  Box,
-  Brain,
-  Briefcase,
-  CaseSensitive,
-  Cat,
-  Cherry,
-  Cloud,
-  Coffee,
-  Compass,
-  Cpu,
-  Crown,
-  Database,
-  Dices,
-  Dog,
-  Feather,
-  Fish,
-  Flame,
-  Gem,
-  Ghost,
-  Headphones,
-  Heart,
-  Leaf,
-  Lightbulb,
-  Mic,
-  Moon,
-  Mountain,
-  Music,
-  Palette,
-  Phone,
-  Pizza,
-  Plane,
-  Puzzle,
-  Rabbit,
-  Radio,
-  Rocket,
-  Sailboat,
-  Shield,
-  Smile,
-  Snowflake,
-  Star,
-  Sun,
-  Target,
-  TreePine,
-  Trophy,
-  Turtle,
-  Wand2,
-  Zap,
-  type LucideIcon,
-} from 'lucide-react'
-import type { DemandaDetail, StudioTerminal, TerminalList, TerminalProject } from '@studio/shared'
+import { Archive, ArchiveRestore, Check, ChevronDown, ChevronRight, Code, Copy, Globe, Link2, Maximize2, Minimize2, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PanelRightOpen, Pencil, Play, Plus, Power, SquareTerminal, X } from 'lucide-react'
+import type { DemandaDetail, StudioTerminal, TerminalProject } from '@studio/shared'
 import { Topbar } from '@/components/topbar'
 import { TerminalPanel } from '@/components/terminal-panel'
 import { OficinaPanel } from '@/components/oficina-panel'
 import { NavegadorPane } from '@/components/navegador-pane'
 import { useSidebar } from '@/components/ui/sidebar'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { navegador, useNavEstado } from '@/lib/navegador'
 import { AddProjectDialog, LinkDemandaDialog, NewTerminalDialog, RenameDialog } from '@/components/terminal-dialogs'
 import { Button } from '@/components/ui/button'
@@ -90,82 +16,13 @@ import { timeAgo } from '@/components/notifications'
 import { api } from '@/lib/api'
 import { demandaClipboard } from '@/lib/demanda'
 import { cn } from '@/lib/utils'
+import { aparencia, ocultar, recarregarTerminais, setProjetoAtual, useProjetos, useTerminais } from '@/lib/projetos'
 
 const LAST_PROJECT = 'studio.terminais.projeto'
 const LAST_TERMINAL = 'studio.terminais.ultimo:'
 const COLLAPSED = 'studio.terminais.lista-recolhida'
-const HIDDEN = 'studio.terminais.removidos'
 const SIDE = 'studio.oficina.painel'
 const PARADOS_VISIVEIS = 4
-const VISUAL = 'studio.oficina.visual'
-
-const ICONES: Record<string, LucideIcon> = {
-  Rocket,
-  Bot,
-  Zap,
-  Flame,
-  Leaf,
-  Coffee,
-  Gem,
-  Ghost,
-  Cat,
-  Dog,
-  Bird,
-  Fish,
-  Mountain,
-  Star,
-  Heart,
-  Music,
-  Palette,
-  Puzzle,
-  Shield,
-  Sun,
-  Moon,
-  Cloud,
-  Compass,
-  Anchor,
-  Atom,
-  Brain,
-  Briefcase,
-  Cpu,
-  Database,
-  Globe,
-  Headphones,
-  Lightbulb,
-  Mic,
-  Phone,
-  Radio,
-  Smile,
-  Snowflake,
-  Target,
-  TreePine,
-  Trophy,
-  Wand: Wand2,
-  Box,
-  Feather,
-  Cherry,
-  Pizza,
-  Plane,
-  Sailboat,
-  Rabbit,
-  Turtle,
-  Crown,
-}
-
-// Cor fixa por projeto (pela pasta), para reconhecer de relance no trilho.
-const CORES = [
-  'bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300',
-  'bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300',
-  'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300',
-  'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300',
-  'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300',
-  'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300',
-  'bg-teal-100 text-teal-700 dark:bg-teal-500/20 dark:text-teal-300',
-  'bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-300',
-]
-const corDe = (folder: string) => CORES[[...folder].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % CORES.length]
-// "agentia" → A; "nwBuilder" → NB; "studio-teste" → ST.
-const iniciais = (name: string) => (name[0] + (name.slice(1).match(/[A-Z]|(?<=[-_ ])\w/)?.[0] ?? '')).toUpperCase()
 
 type DialogState = { kind: 'new'; folder: string; demanda: string | null } | { kind: 'project' } | { kind: 'rename' | 'link'; terminal: StudioTerminal } | null
 
@@ -173,12 +30,12 @@ const Dot = ({ running }: { running: boolean }) => <span className={cn('size-2 s
 
 export function Terminais() {
   const [params, setParams] = useSearchParams()
-  const [data, setData] = useState<TerminalList | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const { data, error: erroLista } = useTerminais()
+  const [erro, setError] = useState<string | null>(null)
+  const error = erro ?? erroLista
   const [dialog, setDialog] = useState<DialogState>(null)
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED) === '1')
   const [showArchived, setShowArchived] = useState(false)
-  const [hidden, setHidden] = useState<string[]>(() => JSON.parse(localStorage.getItem(HIDDEN) ?? '[]'))
   const [full, setFull] = useState(false)
   const [side, setSide] = useState(() => localStorage.getItem(SIDE) !== '0')
   const toggleSide = () => {
@@ -220,43 +77,16 @@ export function Terminais() {
   }, [])
 
   const [verParados, setVerParados] = useState(false)
-  // Ícone e cor escolhidos por projeto (só neste aparelho); sem escolha, iniciais e a cor da pasta.
-  const [visual, setVisual] = useState<Record<string, { icone?: string; cor?: number }>>(() => JSON.parse(localStorage.getItem(VISUAL) ?? '{}'))
-  const salvarVisual = (folder: string, v: { icone?: string; cor?: number } | null) =>
-    setVisual((cur) => {
-      const next = { ...cur }
-      if (v) next[folder] = v
-      else delete next[folder]
-      localStorage.setItem(VISUAL, JSON.stringify(next))
-      return next
-    })
-  const sortear = (folder: string, o: 'icone' | 'cor') => {
-    const cur = visual[folder] ?? {}
-    const outro = <T,>(lista: T[], atual: T | undefined) => {
-      const opcoes = lista.filter((x) => x !== atual)
-      return opcoes[Math.floor(Math.random() * opcoes.length)]
-    }
-    if (o === 'icone') salvarVisual(folder, { ...cur, icone: outro(Object.keys(ICONES), cur.icone) })
-    else salvarVisual(folder, { ...cur, cor: outro([...CORES.keys()], cur.cor) })
-  }
 
   // O terminal que está montado continua na tela depois de encerrado, até trocar de terminal.
   const [opened, setOpened] = useState<string | null>(null)
 
   const fail = (e: Error) => setError(e.message)
-  const load = useCallback(() => api<TerminalList>('/terminais').then(setData).catch(fail), [])
-  // O título e o estado mudam no daemon enquanto a tela está aberta.
-  useEffect(() => {
-    load()
-    const timer = setInterval(load, 5000)
-    return () => clearInterval(timer)
-  }, [load])
+  const load = recarregarTerminais
 
   const asked = data?.terminals.find((t) => t.id === params.get('t'))
-  const runningIn = (folder: string) => data?.terminals.filter((t) => t.folder === folder && t.running).length ?? 0
-  const all = data?.projects ?? []
   // Removido da lista volta sozinho se tiver terminal aberto ou se alguém pedir um terminal dele.
-  const projects = all.filter((p) => !hidden.includes(p.folder) || p.folder === asked?.folder || runningIn(p.folder) > 0)
+  const { todos: all, projetos: projects, rodando: runningIn } = useProjetos(asked?.folder)
   const remembered = params.get('p') ?? asked?.folder ?? localStorage.getItem(LAST_PROJECT)
   const project: TerminalProject | undefined = projects.find((p) => p.folder === remembered) ?? projects.find((p) => data?.terminals.some((t) => t.folder === p.folder && t.running)) ?? projects[0]
   const ofProject = data?.terminals.filter((t) => t.folder === project?.folder) ?? []
@@ -293,18 +123,17 @@ export function Terminais() {
     setParams({}, { replace: true })
   }, [novo, project?.folder])
 
-  const saveHidden = (next: string[]) => {
-    localStorage.setItem(HIDDEN, JSON.stringify(next))
-    setHidden(next)
-  }
-  const unhide = (folder: string) => hidden.includes(folder) && saveHidden(hidden.filter((f) => f !== folder))
+  // O menu mostra os projetos e destaca o que está aqui.
+  useEffect(() => {
+    setProjetoAtual(project?.folder ?? null)
+  }, [project?.folder])
+  useEffect(() => () => setProjetoAtual(null), [])
+
+  const unhide = (folder: string) => ocultar(folder, false)
   const remove = (folder: string) => {
-    saveHidden([...hidden, folder])
+    ocultar(folder, true)
     if (folder === project?.folder) setParams({}, { replace: true })
   }
-  useEffect(() => {
-    if (asked) unhide(asked.folder)
-  }, [asked?.id])
 
   const select = (folder: string, id?: string) => {
     unhide(folder)
@@ -387,110 +216,11 @@ export function Terminais() {
         </div>
       ) : (
         <div className={cn('flex min-h-0 flex-1', modo === 'navegador' && 'hidden')}>
-          <div className="flex w-[76px] shrink-0 flex-col items-center gap-2.5 overflow-y-auto border-r bg-surface py-4">
-            {projects.map((p) => {
-              const current = p.folder === project?.folder
-              const running = runningIn(p.folder)
-              const espera = data?.terminals.some((t) => t.folder === p.folder && t.atencao)
-              const v = visual[p.folder]
-              const cor = v?.cor !== undefined ? CORES[v.cor % CORES.length] : corDe(p.folder)
-              const Icone = v?.icone ? ICONES[v.icone] : undefined
-              return (
-                <ContextMenu key={p.folder}>
-                  <ContextMenuTrigger asChild>
-                    <div className="shrink-0">
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              select(p.folder)
-                              if (collapsed) toggleList()
-                            }}
-                            className="group/proj relative shrink-0"
-                            aria-label={p.name}
-                          >
-                            <span className={cn('absolute top-1/2 -left-[14px] h-0 w-1 -translate-y-1/2 rounded-r-full bg-foreground transition-all', current ? 'h-7' : 'group-hover/proj:h-3')} />
-                            <span
-                              className={cn(
-                                'flex size-11 items-center justify-center rounded-[14px] text-[15px] font-bold tracking-[-0.02em] transition-all',
-                                cor,
-                                current ? 'shadow-[0_0_0_2px_var(--background),0_0_0_4px_var(--foreground)]' : 'opacity-80 group-hover/proj:rounded-[12px] group-hover/proj:opacity-100',
-                              )}
-                            >
-                              {Icone ? <Icone className="size-5" strokeWidth={2.2} /> : iniciais(p.name)}
-                            </span>
-                            {running > 0 && (
-                              <span className="absolute -top-1.5 -right-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-surface bg-green-500 px-1 text-[10.5px] font-bold text-white tabular-nums">
-                                {running}
-                              </span>
-                            )}
-                            {espera && <span className="absolute -right-1 -bottom-1 size-3 rounded-full border-2 border-surface bg-amber-500" />}
-                          </button>
-                        </TooltipTrigger>
-                        <TooltipContent side="right">
-                          {p.name} · <span className="font-mono">{p.path}</span>
-                        </TooltipContent>
-                      </Tooltip>
-                    </div>
-                  </ContextMenuTrigger>
-                  <ContextMenuContent>
-                    <ContextMenuItem onSelect={() => sortear(p.folder, 'icone')}>
-                      <Dices />
-                      Sortear ícone
-                    </ContextMenuItem>
-                    <ContextMenuItem onSelect={() => sortear(p.folder, 'cor')}>
-                      <Palette />
-                      Sortear cor
-                    </ContextMenuItem>
-                    {v && (
-                      <ContextMenuItem onSelect={() => salvarVisual(p.folder, null)}>
-                        <CaseSensitive />
-                        Voltar às letras
-                      </ContextMenuItem>
-                    )}
-                  </ContextMenuContent>
-                </ContextMenu>
-              )
-            })}
-            <button
-              type="button"
-              onClick={() => setDialog({ kind: 'project' })}
-              title="Adicionar projeto"
-              aria-label="Adicionar projeto"
-              className="flex size-11 shrink-0 items-center justify-center rounded-[14px] border border-dashed border-line-strong text-muted-foreground hover:border-foreground/40 hover:text-foreground"
-            >
-              <Plus className="size-4" />
-            </button>
-            {/* Com um terminal aberto, o botão fica no cabeçalho dele. */}
-            {collapsed && !selected && (
-              <button
-                type="button"
-                onClick={toggleList}
-                title="Mostrar os terminais"
-                aria-label="Mostrar os terminais"
-                className="mt-auto flex size-9 shrink-0 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <PanelLeftOpen className="size-[18px]" />
-              </button>
-            )}
-          </div>
           {!collapsed && project && (
             <div className="flex min-h-0 w-[272px] shrink-0 flex-col border-r bg-background">
               <div className="flex items-start gap-2 px-4 pt-4 pb-3">
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <span className="truncate text-[16px] font-semibold tracking-[-0.01em]">{project.name}</span>
-                    <button
-                      type="button"
-                      onClick={() => sortear(project.folder, 'icone')}
-                      title="Sortear outro ícone (botão direito no trilho tem mais opções)"
-                      aria-label="Sortear ícone"
-                      className="shrink-0 rounded-md p-1 text-faint hover:bg-muted hover:text-foreground"
-                    >
-                      <Dices className="size-3.5" />
-                    </button>
-                  </span>
+                  <TrocarProjeto projects={projects} current={project} onPick={(f) => select(f)} onAdd={() => setDialog({ kind: 'project' })} />
                   <span className="truncate font-mono text-[11.5px] text-muted-foreground" title={project.path}>
                     {project.path}
                   </span>
@@ -695,6 +425,12 @@ export function Terminais() {
             </div>
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 text-muted-foreground">
+              {collapsed && (
+                <Button size="sm" variant="ghost" onClick={toggleList}>
+                  <PanelLeftOpen />
+                  Mostrar os terminais
+                </Button>
+              )}
               {data ? 'Nenhum terminal neste projeto ainda.' : 'Carregando…'}
               {data && project && (
                 <button type="button" className="text-[12px] underline-offset-2 hover:text-foreground hover:underline" onClick={() => remove(project.folder)}>
@@ -733,5 +469,34 @@ export function Terminais() {
       {dialog?.kind === 'rename' && <RenameDialog terminal={dialog.terminal} onClose={() => setDialog(null)} onDone={done} />}
       {dialog?.kind === 'link' && <LinkDemandaDialog terminal={dialog.terminal} onClose={() => setDialog(null)} onDone={done} />}
     </div>
+  )
+}
+
+// O nome do projeto troca de projeto: com o menu recolhido, é o caminho até os outros.
+function TrocarProjeto({ projects, current, onPick, onAdd }: { projects: TerminalProject[]; current: TerminalProject; onPick: (folder: string) => void; onAdd: () => void }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger className="-ml-1 flex min-w-0 items-center gap-1 self-start rounded-md px-1 outline-none hover:bg-muted">
+        <span className="truncate text-[16px] font-semibold tracking-[-0.01em]">{current.name}</span>
+        <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-56">
+        {projects.map((p) => {
+          const { cor, Icone } = aparencia(p.folder)
+          return (
+            <DropdownMenuItem key={p.folder} onSelect={() => onPick(p.folder)}>
+              <span className="flex size-4 items-center justify-center">{Icone ? <Icone className={cn('size-3.5', cor.text)} /> : <span className={cn('size-2 rounded-full', cor.dot)} />}</span>
+              <span className="flex-1 truncate">{p.name}</span>
+              {p.folder === current.folder && <Check className="text-muted-foreground" />}
+            </DropdownMenuItem>
+          )
+        })}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={onAdd}>
+          <Plus />
+          Adicionar projeto
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
