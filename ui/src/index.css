@@ -191,7 +191,8 @@
 html[data-app] body::before {
   content: '';
   position: fixed;
-  inset: 0 0 auto 0;
+  /* A região de arrastar fica por cima de iframes e engoliria os cliques da tela ao lado. */
+  inset: 0 var(--lado-largura, 0px) auto 0;
   height: 40px;
   pointer-events: none;
   -webkit-app-region: drag;

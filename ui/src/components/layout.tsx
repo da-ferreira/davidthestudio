@@ -133,6 +133,14 @@ function Lado() {
     }
   }, [navigate])
 
+  useEffect(() => {
+    if (!inicial) return
+    document.documentElement.style.setProperty('--lado-largura', `${largura}px`)
+    return () => {
+      document.documentElement.style.removeProperty('--lado-largura')
+    }
+  }, [inicial, largura])
+
   if (!inicial) return null
 
   const onPointerDown = (e: React.PointerEvent) => {
