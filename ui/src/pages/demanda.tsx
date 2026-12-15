@@ -469,8 +469,10 @@ export function Demanda({ id, painel }: { id?: string; painel?: { onClose: () =>
         </div>
       )}
       {d && (
-        <div className="flex min-h-0 flex-1">
-          <div className="flex min-w-0 flex-1 flex-col gap-8 overflow-y-auto px-8 py-7">
+        <div className="@container/demanda flex min-h-0 flex-1 flex-col">
+          {/* Estreito (ao lado ou no painel): os campos descem para baixo do texto e a tela rola inteira. */}
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto @4xl/demanda:flex-row @4xl/demanda:overflow-visible">
+          <div className="flex min-w-0 flex-col gap-8 px-5 py-7 @4xl/demanda:flex-1 @4xl/demanda:overflow-y-auto @4xl/demanda:px-8">
             <div className="flex flex-col gap-2">
               <span className="text-[13px] text-muted-foreground">
                 {d.type?.name}{' '}
@@ -627,7 +629,7 @@ export function Demanda({ id, painel }: { id?: string; painel?: { onClose: () =>
             </section>
           </div>
 
-          <aside className="sticky top-0 flex max-h-[var(--tela)] w-[300px] shrink-0 flex-col gap-5 self-start overflow-y-auto border-l border-line px-6 py-7">
+          <aside className="flex shrink-0 flex-col gap-5 border-t border-line px-5 py-7 @4xl/demanda:sticky @4xl/demanda:top-0 @4xl/demanda:max-h-[var(--tela)] @4xl/demanda:w-[300px] @4xl/demanda:self-start @4xl/demanda:overflow-y-auto @4xl/demanda:border-t-0 @4xl/demanda:border-l @4xl/demanda:px-6">
             {actionError && <div className="rounded-[10px] bg-danger-soft px-3 py-2 text-[13px] text-danger">{actionError}</div>}
             <Field label="Status">
               {options.status ? (
@@ -718,6 +720,7 @@ export function Demanda({ id, painel }: { id?: string; painel?: { onClose: () =>
             )}
             <Field label={d.origem === 'github' ? 'Kanban' : 'Projeto'}>{d.project?.name ?? '—'}</Field>
           </aside>
+          </div>
         </div>
       )}
       <AttachmentViewer

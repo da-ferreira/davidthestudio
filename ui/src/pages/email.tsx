@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import {
-  Archive, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, ExternalLink, File, Folder, Forward, Inbox, Loader2, Mail, MailOpen, MapPin, Maximize2, Minimize2, Paperclip, PenSquare, RefreshCw, Reply, ReplyAll, Search, Send, ShieldAlert, Sparkles, Star, Trash2, Users, Video,
+  Archive, ArrowLeft, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, ExternalLink, File, Folder, Forward, Inbox, Loader2, Mail, MailOpen, MapPin, Maximize2, Minimize2, Paperclip, PenSquare, RefreshCw, Reply, ReplyAll, Search, Send, ShieldAlert, Sparkles, Star, Trash2, Users, Video,
 } from 'lucide-react'
 import type { EmailAddress, EmailFolder, EmailMessage, EmailPage, EmailStatus, EmailSummary } from '@studio/shared'
 import { Button } from '@/components/ui/button'
@@ -194,8 +194,9 @@ export function Email() {
           </Button>
         }
       />
-      <div className="flex min-h-0 flex-1">
-        <nav className={cn('flex w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-line p-2', open && wide && 'hidden')}>
+      {/* Estreito (ao lado ou janela pequena): pastas só com ícone e, com um e-mail aberto, só ele na tela. */}
+      <div className="@container/email flex min-h-0 flex-1">
+        <nav className={cn('flex w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-line p-2 @max-3xl/email:w-14', open && (wide ? 'hidden' : '@max-4xl/email:hidden'))}>
           {status && status.accounts.length > 1 && (
             <div className="mb-2 flex flex-col gap-0.5 border-b border-line pb-2">
               {status.accounts.map((a) => (
@@ -206,8 +207,8 @@ export function Email() {
                   className={cn('flex h-8 items-center gap-2 rounded-lg px-2.5 text-left text-[13.5px] hover:bg-surface-2', a.id === conta && 'bg-muted font-medium')}
                 >
                   <Mail className="size-4 shrink-0 text-muted-foreground" />
-                  <span className="truncate">{a.address}</span>
-                  {a.unread > 0 && <span className="ml-auto text-[12px] text-muted-foreground tabular-nums">{a.unread}</span>}
+                  <span className="truncate @max-3xl/email:hidden">{a.address}</span>
+                  {a.unread > 0 && <span className="ml-auto text-[12px] @max-3xl/email:hidden text-muted-foreground tabular-nums">{a.unread}</span>}
                 </button>
               ))}
             </div>
@@ -218,17 +219,18 @@ export function Email() {
               <button
                 key={f.path}
                 onClick={() => choose(f.path)}
+                title={(f.special && LABEL[f.special]) || f.name}
                 className={cn('flex h-8 items-center gap-2 rounded-lg px-2.5 text-left text-[13.5px] hover:bg-surface-2', f.path === pasta && 'bg-muted font-medium')}
               >
                 <Icon className="size-4 shrink-0 text-muted-foreground" />
-                <span className="truncate">{(f.special && LABEL[f.special]) || f.name}</span>
-                {f.unread > 0 && f.special !== 'sent' && f.special !== 'drafts' && <span className="ml-auto text-[12px] text-muted-foreground tabular-nums">{f.unread}</span>}
+                <span className="truncate @max-3xl/email:hidden">{(f.special && LABEL[f.special]) || f.name}</span>
+                {f.unread > 0 && f.special !== 'sent' && f.special !== 'drafts' && <span className="ml-auto text-[12px] @max-3xl/email:hidden text-muted-foreground tabular-nums">{f.unread}</span>}
               </button>
             )
           })}
         </nav>
 
-        <section className={cn('flex min-h-0 flex-col border-r border-line', open ? 'w-[380px] shrink-0' : 'flex-1', open && wide && 'hidden')}>
+        <section className={cn('flex min-h-0 min-w-0 flex-col border-r border-line', open ? 'w-[380px] shrink-0' : 'flex-1', open && (wide ? 'hidden' : '@max-4xl/email:hidden'))}>
           <div className="flex items-center gap-2 border-b border-line p-2">
             <form
               className="relative flex-1"
@@ -313,6 +315,7 @@ export function Email() {
             onWide={() => setWide(!wide)}
             onCompose={setCompose}
             onDelete={() => remove(open)}
+            onClose={() => setOpen(null)}
             onUnread={() => {
               patch(open, { seen: false })
               setOpen(null)
@@ -326,7 +329,7 @@ export function Email() {
   )
 }
 
-function Reader({ conta, pasta, uid, me, wide, onWide, onCompose, onDelete, onUnread, onRead }: { conta: string; pasta: string; uid: number; me: string; wide: boolean; onWide: () => void; onCompose: (s: ComposeStart) => void; onDelete: () => void; onUnread: () => void; onRead: () => void }) {
+function Reader({ conta, pasta, uid, me, wide, onWide, onClose, onCompose, onDelete, onUnread, onRead }: { conta: string; pasta: string; uid: number; me: string; wide: boolean; onWide: () => void; onClose: () => void; onCompose: (s: ComposeStart) => void; onDelete: () => void; onUnread: () => void; onRead: () => void }) {
   const [m, setM] = useState<EmailMessage | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [viewing, setViewing] = useState<ViewedFile | null>(null)
@@ -375,17 +378,20 @@ function Reader({ conta, pasta, uid, me, wide, onWide, onCompose, onDelete, onUn
   return (
     <article className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex items-center gap-1 border-b border-line p-2">
-        <Button size="sm" variant="ghost" onClick={reply}>
+        <Button size="icon" variant="ghost" className="size-8 @4xl/email:hidden" title="Voltar à lista (Esc)" onClick={onClose}>
+          <ArrowLeft className="size-3.5" />
+        </Button>
+        <Button size="sm" variant="ghost" onClick={reply} title="Responder">
           <Reply className="size-3.5" />
-          Responder
+          <span className="@max-2xl/email:hidden">Responder</span>
         </Button>
-        <Button size="sm" variant="ghost" onClick={replyAll}>
+        <Button size="sm" variant="ghost" onClick={replyAll} title="Responder a todos">
           <ReplyAll className="size-3.5" />
-          Responder a todos
+          <span className="@max-2xl/email:hidden">Responder a todos</span>
         </Button>
-        <Button size="sm" variant="ghost" onClick={forward}>
+        <Button size="sm" variant="ghost" onClick={forward} title="Encaminhar">
           <Forward className="size-3.5" />
-          Encaminhar
+          <span className="@max-2xl/email:hidden">Encaminhar</span>
         </Button>
         <div className="ml-auto flex gap-1">
           {m.web && (
@@ -395,7 +401,7 @@ function Reader({ conta, pasta, uid, me, wide, onWide, onCompose, onDelete, onUn
               </a>
             </Button>
           )}
-          <Button size="icon" variant="ghost" className="size-8" title={wide ? 'Mostrar a lista (Esc)' : 'Expandir o e-mail'} onClick={onWide}>
+          <Button size="icon" variant="ghost" className="size-8 @max-4xl/email:hidden" title={wide ? 'Mostrar a lista (Esc)' : 'Expandir o e-mail'} onClick={onWide}>
             {wide ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
           </Button>
           <Button size="icon" variant="ghost" className="size-8" title="Marcar como não lido" onClick={onUnread}>
@@ -406,7 +412,7 @@ function Reader({ conta, pasta, uid, me, wide, onWide, onCompose, onDelete, onUn
           </Button>
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 @max-2xl/email:px-4">
         <h2 className="text-[20px] font-medium tracking-[-0.015em]">{m.subject || '(sem assunto)'}</h2>
         <div className="mt-3 flex flex-col gap-0.5 text-[13px]">
           <div className="flex gap-2">

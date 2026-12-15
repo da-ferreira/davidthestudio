@@ -222,7 +222,7 @@ export function Terminais() {
           </Button>
         </div>
       ) : (
-        <div className={cn('flex min-h-0 flex-1', modo === 'navegador' && 'hidden')}>
+        <div className={cn('@container/oficina flex min-h-0 flex-1', modo === 'navegador' && 'hidden')}>
           {!collapsed && project && (
             <div className="flex min-h-0 w-[272px] shrink-0 flex-col border-r bg-background">
               <div className="flex items-start gap-2 px-4 pt-4 pb-3">
@@ -299,7 +299,7 @@ export function Terminais() {
           {selected ? (
             <div data-full-terminal={full || undefined} className={cn('flex min-w-0 flex-1', full && 'fixed inset-0 z-40 bg-background')}>
               {/* Cartão preto com borda, como no Figma; em tela cheia volta a ocupar tudo. */}
-              <div className={cn('flex min-w-0 flex-1 flex-col overflow-hidden bg-black', !full && !soTerminal && 'my-2 ml-2 rounded-[14px] border border-[#1f1f1f]', !full && !soTerminal && !side && 'mr-2')}>
+              <div className={cn('flex min-w-0 flex-1 flex-col overflow-hidden bg-black', !full && !soTerminal && 'my-2 ml-2 rounded-[14px] border border-[#1f1f1f]', !full && !soTerminal && (side ? '@max-3xl/oficina:mr-2' : 'mr-2'))}>
                 <header data-terminal-header={soTerminal || undefined} className="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-[#1f1f1f] bg-black px-4 whitespace-nowrap text-white [&_button]:text-neutral-400 [&_button:hover]:bg-white/10 [&_button:hover]:text-white">
                   {collapsed && !full && (
                     <Button size="sm" variant="ghost" className="-ml-1 size-8 shrink-0 p-0" aria-label="Mostrar os terminais" title="Mostrar os terminais" onClick={toggleList}>
@@ -422,7 +422,9 @@ export function Terminais() {
                   )}
                 </div>
               </div>
+              {/* Apertado, o painel de arquivos sai da frente do terminal (volta ao alargar). */}
               {side && (
+                <div className="contents @max-3xl/oficina:hidden">
                 <OficinaPanel
                   key={selected.id}
                   terminalId={selected.id}
@@ -432,6 +434,7 @@ export function Terminais() {
                   }}
                   onClose={toggleSide}
                 />
+                </div>
               )}
             </div>
           ) : (

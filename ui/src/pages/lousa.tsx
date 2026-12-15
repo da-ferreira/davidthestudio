@@ -153,7 +153,7 @@ function IaPanel({ lousaId, onClose }: { lousaId: string; onClose: () => void })
   }
 
   return (
-    <aside className="flex w-80 shrink-0 flex-col border-l">
+    <aside className="flex w-80 max-w-[45%] shrink-0 flex-col border-l">
       <div className="flex h-11 items-center justify-between border-b pr-2 pl-4 font-medium">
         Desenhar com IA
         <Button variant="ghost" size="icon-sm" className="text-muted-foreground" onClick={onClose}>

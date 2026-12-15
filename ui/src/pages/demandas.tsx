@@ -378,7 +378,7 @@ export function Demandas() {
     <>
       <Topbar crumbs={['Demandas']} />
       <div className="flex min-w-0 flex-1 flex-col gap-6 px-8 py-7">
-        <div className="flex items-end gap-4">
+        <div className="flex flex-wrap items-end gap-4">
           <div className="flex flex-col gap-1">
             <h1 className="text-[30px] font-semibold tracking-[-0.03em]">Demandas</h1>
             <span className="text-muted-foreground">
@@ -442,7 +442,7 @@ export function Demandas() {
                     </TabsList>
                   </Tabs>
                 )}
-                <div className="relative ml-auto w-[280px]">
+                <div className="relative ml-auto w-[280px] max-w-full">
                   <Search className="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
                   <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por assunto ou número" className="h-8 pl-8" />
                 </div>
@@ -483,17 +483,17 @@ export function Demandas() {
             {kanban ? (
               <Kanban page={page} meta={meta} projeto={get('projeto')} ativas={ativas} onOpen={abrir} />
             ) : (
-            <div className="overflow-hidden rounded-[22px] border border-line shadow-[0_1px_2px_rgb(0_0_0/0.03)]">
+            <div className="@container/tabela overflow-hidden rounded-[22px] border border-line shadow-[0_1px_2px_rgb(0_0_0/0.03)]">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className={cn('pl-5', origem === 'github' ? 'w-[180px]' : 'w-[80px]')}>#</TableHead>
+                    <TableHead className={cn('pl-5', origem === 'github' ? 'w-[180px] @max-xl/tabela:w-[110px]' : 'w-[80px]')}>#</TableHead>
                     <TableHead>Assunto</TableHead>
-                    <TableHead className="w-[170px]">Status</TableHead>
-                    <TableHead className="w-[120px]">Prioridade</TableHead>
-                    <TableHead className="w-[190px]">Prazo</TableHead>
-                    {outras && <TableHead className="w-[170px]">Atribuída a</TableHead>}
-                    <TableHead className="w-[110px]">Atualizada</TableHead>
+                    <TableHead className="w-[170px] @max-xl/tabela:w-[130px]">Status</TableHead>
+                    <TableHead className="w-[120px] @max-3xl/tabela:hidden">Prioridade</TableHead>
+                    <TableHead className="w-[190px] @max-xl/tabela:hidden">Prazo</TableHead>
+                    {outras && <TableHead className="w-[170px] @max-3xl/tabela:hidden">Atribuída a</TableHead>}
+                    <TableHead className="w-[110px] @max-3xl/tabela:hidden">Atualizada</TableHead>
                     <TableHead className="w-[52px] pr-3" />
                   </TableRow>
                 </TableHeader>
@@ -549,14 +549,14 @@ export function Demandas() {
                           <DemandaStatusBadge status={d.status} meta={meta} />
                         )}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="@max-3xl/tabela:hidden">
                         <Priority priority={d.priority} />
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="@max-xl/tabela:hidden">
                         <DueDate date={d.dueDate} closed={isDueDateSettled(d.status, meta)} />
                       </TableCell>
-                      {outras && <TableCell className="max-w-0 truncate text-muted-foreground">{d.assignee?.name || '—'}</TableCell>}
-                      <TableCell className="text-muted-foreground">{timeAgo(d.updatedAt)}</TableCell>
+                      {outras && <TableCell className="max-w-0 truncate text-muted-foreground @max-3xl/tabela:hidden">{d.assignee?.name || '—'}</TableCell>}
+                      <TableCell className="text-muted-foreground @max-3xl/tabela:hidden">{timeAgo(d.updatedAt)}</TableCell>
                       <TableCell className="pr-3">
                         <RowActions d={d} onError={setError} />
                       </TableCell>
