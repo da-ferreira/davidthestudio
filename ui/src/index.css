@@ -222,6 +222,7 @@ html[data-app] :is(button, a, input, textarea, select, [role='button'], [role='t
 html[data-app]:not([data-fullscreen]) [data-full-terminal] > div > header {
   padding-left: 88px;
 }
+html[data-app][data-janela]:not([data-fullscreen]) [data-terminal-header],
 html[data-app][data-janela]:not([data-fullscreen]) [data-topbar] {
   padding-left: 88px;
 }

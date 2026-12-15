@@ -7,6 +7,7 @@ import { ErrorBoundary } from '@/components/error-boundary'
 import { NotificationsProvider } from '@/lib/notifications'
 import { useLousaMontador } from '@/lib/lousa'
 import { navegador } from '@/lib/navegador'
+import { cn } from '@/lib/utils'
 import { ABRIR_AO_LADO, abrirJanela, avisarJanelaDeCima, destacada, noLado, type MsgLado } from '@/lib/painel'
 
 // No app do Mac quem monta os desenhos da IA é uma janela escondida (/lousa-montador); no navegador, a própria tela.
@@ -91,6 +92,8 @@ function Lado() {
   const [largura, setLargura] = useState(() => Number(localStorage.getItem(LADO_LARGURA)) || Math.round(window.innerWidth * 0.42))
   const [arrastando, setArrastando] = useState(false)
   const atual = useRef(inicial?.path ?? '')
+  // Oficina ao lado é o cartão preto do terminal: a borda acompanha.
+  const [oficina, setOficina] = useState(() => !!inicial?.path.startsWith('/terminais'))
   const principal = useRef('')
   useEffect(() => {
     principal.current = pathname + search
@@ -98,6 +101,7 @@ function Lado() {
 
   const abrir = (path: string) => {
     atual.current = path
+    setOficina(path.startsWith('/terminais'))
     localStorage.setItem(LADO, path)
     setInicial((cur) => ({ path, n: (cur?.n ?? 0) + 1 }))
   }
@@ -113,6 +117,7 @@ function Lado() {
       const { studioLado: op, path } = e.data
       if (op === 'caminho' && path) {
         atual.current = path
+    setOficina(path.startsWith('/terminais'))
         localStorage.setItem(LADO, path)
       } else if (op === 'fechar') fechar()
       else if (op === 'abrir' && path) abrir(path)
@@ -178,7 +183,7 @@ function Lado() {
         title="Arraste para mudar a largura"
         className="absolute inset-y-0 -left-2 z-20 w-2 cursor-col-resize after:absolute after:top-1/2 after:left-1/2 after:h-9 after:w-1 after:-translate-x-1/2 after:-translate-y-1/2 after:rounded-full after:bg-line-strong after:transition-colors hover:after:bg-muted-foreground"
       />
-      <div className="flex size-full overflow-hidden rounded-[14px] border border-sidebar-border bg-background">
+      <div className={cn('flex size-full overflow-hidden rounded-[14px] border', oficina ? 'border-black bg-black' : 'border-sidebar-border bg-background')}>
       {/* Sem isto o iframe engole o ponteiro e o arrasto para no meio. */}
         <iframe key={inicial.n} src={inicial.path} title="Tela ao lado" className={arrastando ? 'pointer-events-none size-full' : 'size-full'} />
       </div>

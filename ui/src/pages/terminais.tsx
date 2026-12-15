@@ -16,7 +16,8 @@ import { timeAgo } from '@/components/notifications'
 import { api } from '@/lib/api'
 import { demandaClipboard } from '@/lib/demanda'
 import { cn } from '@/lib/utils'
-import { noLado } from '@/lib/painel'
+import { destacada, naJanela, noLado, ponteJanela } from '@/lib/painel'
+import { ControlesDoLado, FixarNoTopo } from '@/components/topbar'
 import { aparencia, ocultar, recarregarTerminais, setProjetoAtual, useProjetos, useTerminais } from '@/lib/projetos'
 
 const LAST_PROJECT = 'studio.terminais.projeto'
@@ -36,12 +37,12 @@ export function Terminais() {
   const error = erro ?? erroLista
   const [dialog, setDialog] = useState<DialogState>(null)
   // Ao lado a tela é estreita: abre só com o terminal, sem mexer na preferência da janela principal.
-  const [collapsed, setCollapsed] = useState(() => noLado || localStorage.getItem(COLLAPSED) === '1')
+  const [collapsed, setCollapsed] = useState(() => destacada || localStorage.getItem(COLLAPSED) === '1')
   const [showArchived, setShowArchived] = useState(false)
   const [full, setFull] = useState(false)
-  const [side, setSide] = useState(() => !noLado && localStorage.getItem(SIDE) !== '0')
+  const [side, setSide] = useState(() => !destacada && localStorage.getItem(SIDE) !== '0')
   const toggleSide = () => {
-    if (!noLado) localStorage.setItem(SIDE, side ? '0' : '1')
+    if (!destacada) localStorage.setItem(SIDE, side ? '0' : '1')
     setSide(!side)
   }
   // Navegador em tela cheia: esconde a Oficina (o terminal segue montado) e recolhe o menu, que volta ao sair.
@@ -99,6 +100,7 @@ export function Terminais() {
   // Abertos em cima; dos parados, só os mais recentes até a pessoa pedir o resto.
   const abertosAgora = active.filter((t) => t.running)
   const parados = active.filter((t) => !t.running)
+  const soTerminal = destacada && !!selected && collapsed
   // O app do Mac lê isto para não notificar o terminal que a pessoa já está olhando.
   const visivel = modo === 'terminal' ? selected?.id : undefined
   useEffect(() => {
@@ -148,7 +150,7 @@ export function Terminais() {
     setOpened(t.id)
   }
   const toggleList = () => {
-    if (!noLado) localStorage.setItem(COLLAPSED, collapsed ? '0' : '1')
+    if (!destacada) localStorage.setItem(COLLAPSED, collapsed ? '0' : '1')
     setCollapsed(!collapsed)
   }
   const act = (run: Promise<unknown>) => {
@@ -184,6 +186,8 @@ export function Terminais() {
   // Presa à altura da janela: a lista de projetos rola por dentro e o terminal não passa da tela.
   return (
     <div className="flex h-[var(--tela)] min-h-0 flex-col overflow-hidden">
+      {/* Ao lado e na janela destacada, o terminal ocupa tudo e o cabeçalho preto leva os controles, como no Figma. */}
+      {!soTerminal && (
       <Topbar
         crumbs={['Oficina', ...(project ? [project.name] : []), ...(selected && modo === 'terminal' ? [selected.title] : [])]}
         actions={
@@ -193,11 +197,11 @@ export function Terminais() {
                 <TabsList>
                   <TabsTrigger value="terminal" title="⌘⇧B alterna">
                     <SquareTerminal />
-                    Terminal
+                    <span className="hidden @2xl/topbar:inline">Terminal</span>
                   </TabsTrigger>
                   <TabsTrigger value="navegador" title="⌘⇧B alterna">
                     <Globe />
-                    Navegador
+                    <span className="hidden @2xl/topbar:inline">Navegador</span>
                     {nav?.agente && modo !== 'navegador' && <span className="size-1.5 rounded-full bg-violet-500" />}
                   </TabsTrigger>
                 </TabsList>
@@ -206,6 +210,7 @@ export function Terminais() {
           </>
         }
       />
+      )}
       {modo === 'navegador' && <NavegadorPane onTerminal={() => setModo('terminal')} />}
       {error && <p className="border-b px-4 py-2 text-[13px] text-destructive">{error}</p>}
       {data && !project ? (
@@ -294,8 +299,8 @@ export function Terminais() {
           {selected ? (
             <div data-full-terminal={full || undefined} className={cn('flex min-w-0 flex-1', full && 'fixed inset-0 z-40 bg-background')}>
               {/* Cartão preto com borda, como no Figma; em tela cheia volta a ocupar tudo. */}
-              <div className={cn('flex min-w-0 flex-1 flex-col overflow-hidden bg-black', !full && 'my-2 ml-2 rounded-[14px] border border-[#1f1f1f]', !full && !side && 'mr-2')}>
-                <header className="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-[#1f1f1f] bg-black px-4 whitespace-nowrap text-white [&_button]:text-neutral-400 [&_button:hover]:bg-white/10 [&_button:hover]:text-white">
+              <div className={cn('flex min-w-0 flex-1 flex-col overflow-hidden bg-black', !full && !soTerminal && 'my-2 ml-2 rounded-[14px] border border-[#1f1f1f]', !full && !soTerminal && !side && 'mr-2')}>
+                <header data-terminal-header={soTerminal || undefined} className="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-[#1f1f1f] bg-black px-4 whitespace-nowrap text-white [&_button]:text-neutral-400 [&_button:hover]:bg-white/10 [&_button:hover]:text-white">
                   {collapsed && !full && (
                     <Button size="sm" variant="ghost" className="-ml-1 size-8 shrink-0 p-0" aria-label="Mostrar os terminais" title="Mostrar os terminais" onClick={toggleList}>
                       <PanelLeftOpen />
@@ -400,6 +405,8 @@ export function Terminais() {
                       )}
                     </DropdownMenuContent>
                   </DropdownMenu>
+                  {soTerminal && noLado && <ControlesDoLado className="border-white/10" />}
+                  {soTerminal && naJanela && ponteJanela && <FixarNoTopo className="bg-transparent" />}
                 </header>
                 <div className="flex min-h-0 flex-1 flex-col">
                   {live ? (

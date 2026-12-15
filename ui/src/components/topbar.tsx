@@ -4,21 +4,23 @@ import { SidebarTrigger } from '@/components/ui/sidebar'
 import { Button } from '@/components/ui/button'
 import { UsageButton } from '@/components/usage'
 import { NotificationsButton } from '@/components/notifications'
+import { cn } from '@/lib/utils'
 import { avisarJanelaDeCima, destacada, naJanela, noLado, ponteJanela } from '@/lib/painel'
 
 export function Topbar({ crumbs, actions }: { crumbs: string[]; actions?: ReactNode }) {
   return (
-    <header data-topbar className="flex h-12 shrink-0 items-center gap-3 border-b border-sidebar-border px-3">
+    <header data-topbar className="@container/topbar flex h-12 shrink-0 items-center gap-3 border-b border-sidebar-border px-3">
       {!destacada && <SidebarTrigger className="text-muted-foreground" />}
-      <nav className="flex min-w-0 items-center gap-2 whitespace-nowrap text-muted-foreground">
+      {/* Apertado, os nomes do caminho encolhem antes dos botões; os do começo, primeiro. */}
+      <nav className="flex min-w-0 flex-1 items-center gap-2 whitespace-nowrap text-muted-foreground">
         {crumbs.map((c, i) => (
           <Fragment key={c}>
-            {i > 0 && <ChevronRight className="size-4 text-faint" />}
-            <span className={i === crumbs.length - 1 ? 'truncate font-medium text-foreground' : 'shrink-0'}>{c}</span>
+            {i > 0 && <ChevronRight className="size-4 shrink-0 text-faint" />}
+            <span className={i === crumbs.length - 1 ? 'min-w-[3rem] truncate font-medium text-foreground' : 'min-w-0 shrink-[3] truncate'}>{c}</span>
           </Fragment>
         ))}
       </nav>
-      <div className="ml-auto flex shrink-0 items-center gap-2 whitespace-nowrap">
+      <div className="flex shrink-0 items-center gap-2 whitespace-nowrap">
         {!destacada && <UsageButton />}
         {!destacada && <NotificationsButton />}
         {actions}
@@ -29,10 +31,10 @@ export function Topbar({ crumbs, actions }: { crumbs: string[]; actions?: ReactN
   )
 }
 
-function ControlesDoLado() {
+export function ControlesDoLado({ className }: { className?: string }) {
   const aqui = () => location.pathname + location.search
   return (
-    <span className="flex items-center gap-0.5 border-l pl-2 text-muted-foreground">
+    <span className={cn('flex items-center gap-0.5 border-l pl-2 text-muted-foreground', className)}>
       <Button size="icon-sm" variant="ghost" title="Trocar de lado" aria-label="Trocar de lado" onClick={() => avisarJanelaDeCima('trocar', aqui())}>
         <ArrowLeftRight />
       </Button>
@@ -46,13 +48,13 @@ function ControlesDoLado() {
   )
 }
 
-function FixarNoTopo() {
+export function FixarNoTopo({ className }: { className?: string }) {
   const [fixa, setFixa] = useState(false)
   return (
     <Button
       size="sm"
       variant={fixa ? 'secondary' : 'ghost'}
-      className="text-muted-foreground"
+      className={cn('text-muted-foreground', className)}
       title={fixa ? 'Deixar de ficar por cima das outras janelas' : 'Manter esta janela por cima das outras'}
       onClick={() => {
         ponteJanela!.fixar(!fixa)

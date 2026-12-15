@@ -107,33 +107,23 @@ export function UsageButton() {
   const [usage, load] = useUsage()
 
   const meters = usage ? (['claude', 'codex'] as const).flatMap((a) => (peak(usage[a]) === null ? [] : [{ agent: a, pct: peak(usage[a])! }])) : []
+  // Só o mostrador: a cor do arco já diz o nível; os números ficam na dica e no diálogo.
+  const maior = meters.reduce((m, x) => Math.max(m, x.pct), 0)
+  const dica = meters.length ? meters.map((m) => `${names[m.agent]} ${Math.round(m.pct)}%`).join(' · ') : 'Consumo dos provedores'
 
   return (
     <>
       <button
         type="button"
-        aria-label="Consumo dos provedores"
-        title="Consumo dos provedores"
+        aria-label={dica}
+        title={dica}
         onClick={() => {
           setOpen(true)
           load()
         }}
-        className="flex h-9 items-center gap-2.5 rounded-full border bg-background px-3.5 text-[13px] text-muted-foreground shadow-[0_1px_2px_rgb(0_0_0/0.03)] transition-colors hover:bg-surface-2 hover:text-foreground"
+        className="flex size-9 shrink-0 items-center justify-center rounded-full border bg-background shadow-[0_1px_2px_rgb(0_0_0/0.03)] transition-colors hover:bg-surface-2"
       >
-        {meters.length === 0 && (
-          <>
-            <Velocimetro pct={0} size={22} />
-            <span className="font-medium">Uso</span>
-          </>
-        )}
-        {meters.map((m, i) => (
-          <span key={m.agent} className="flex items-center gap-2">
-            {i > 0 && <span className="mr-0.5 h-4 w-px bg-border" />}
-            <Velocimetro pct={m.pct} size={22} />
-            <span className="font-medium">{names[m.agent]}</span>
-            <span className={cn('font-semibold tabular-nums', level(m.pct) === 'ok' ? 'text-foreground' : textColor[level(m.pct)])}>{Math.round(m.pct)}%</span>
-          </span>
-        ))}
+        <Velocimetro pct={maior} size={20} />
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent aria-describedby={undefined} className="gap-5 sm:max-w-md">
