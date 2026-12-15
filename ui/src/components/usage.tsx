@@ -84,26 +84,21 @@ function useUsage() {
   return [usage, load] as const
 }
 
-// Versão curta para a janelinha do ícone: uma linha por janela de limite do Claude.
-export function UsoCompacto() {
+// Versão curta para a janelinha do ícone: as janelas de limite do Claude numa linha só.
+export function UsoCompacto({ className }: { className?: string }) {
   const [usage] = useUsage()
   const c = usage?.claude
   if (!c || c.state !== 'ok' || !c.windows.length) return null
   return (
-    <div className="pt-3">
-      <div className="px-3 pb-1.5 text-[12px] font-semibold text-muted-foreground">Uso do Claude</div>
-      <div className="grid grid-cols-2 gap-2 px-2">
-        {c.windows.slice(0, 2).map((w) => (
-          <div key={w.key} className="flex items-center gap-2.5 rounded-[14px] border border-line bg-surface px-2.5 py-2">
-            <Velocimetro pct={w.utilization} size={34} />
-            <div className="flex min-w-0 flex-col">
-              <span className={cn('text-[15px] leading-tight font-semibold tabular-nums', level(w.utilization) !== 'ok' && textColor[level(w.utilization)])}>{Math.round(w.utilization)}%</span>
-              <span className="truncate text-[11.5px] text-muted-foreground">{w.label}</span>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
+    <span className={cn('flex min-w-0 items-center gap-3', className)}>
+      {c.windows.slice(0, 2).map((w) => (
+        <span key={w.key} className="flex min-w-0 items-center gap-1.5">
+          <Velocimetro pct={w.utilization} size={18} />
+          <span className={cn('font-semibold tabular-nums', level(w.utilization) !== 'ok' && textColor[level(w.utilization)])}>{Math.round(w.utilization)}%</span>
+          <span className="truncate text-muted-foreground">{w.label.toLowerCase()}</span>
+        </span>
+      ))}
+    </span>
   )
 }
 

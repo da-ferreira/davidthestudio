@@ -187,11 +187,11 @@ export function Rapido() {
                     data-selected={i === current || undefined}
                     onMouseMove={() => i !== current && setSelected(i)}
                     onClick={it.run}
-                    className={cn('flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left', i === current && 'bg-muted')}
+                    className={cn('flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left', i === current && 'bg-muted')}
                   >
-                    <span className="flex size-[30px] shrink-0 items-center justify-center rounded-[9px] border bg-background [&_svg]:size-[15px]">{it.icon}</span>
+                    <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-4">{it.icon}</span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13.5px] font-semibold">{it.title}</span>
+                      <span className="block truncate text-[13.5px] font-medium">{it.title}</span>
                       <span className="block truncate text-[12px] text-muted-foreground">{it.hint}</span>
                     </span>
                     {it.right}
@@ -200,26 +200,34 @@ export function Rapido() {
               })}
             </div>
           ))}
-        {!q && <UsoCompacto />}
         {!q && (
           <div className="pt-3">
-            <div className="px-3 pb-1.5 text-[12px] font-semibold text-muted-foreground">Hoje</div>
-            {resumo && <p className="px-3 pb-2 text-[13px] leading-snug text-foreground/90">{resumo}</p>}
-            <div className="grid grid-cols-3 gap-2 px-2">
-              <Mini valor={dia ? String(vencendo) : '–'} label="vencem hoje" cor="text-danger" onClick={() => open('/demandas')} />
-              <Mini valor={dia ? String(dia.emails) : '–'} label="e-mails" cor="text-violet-600 dark:text-violet-300" onClick={() => open('/email')} />
-              <Mini
-                valor={dia?.convite ? quando(dia.convite.start, dia.convite.allDay).replace(/^hoje /, '') : '–'}
-                label={dia?.convite?.title ?? 'sem convites'}
-                cor="text-info"
-                onClick={() => dia?.convite && open(dia.convite.email)}
-              />
-            </div>
+            <div className="px-3 pb-1 text-[12px] font-semibold text-muted-foreground">Hoje</div>
+            {resumo && <p className="px-3 pt-1 pb-2 text-[13px] leading-snug text-foreground/90">{resumo}</p>}
+            <Linha rotulo="Demandas" onClick={() => open('/demandas')}>
+              {!dia ? '…' : vencendo ? <span className="font-semibold text-danger">{vencendo} vencem hoje</span> : <span className="text-muted-foreground">Nada vence hoje</span>}
+            </Linha>
+            <Linha rotulo="E-mail" onClick={() => open('/email')}>
+              {!dia ? '…' : dia.emails ? <span className="font-semibold">{dia.emails} não {dia.emails === 1 ? 'lido' : 'lidos'}</span> : <span className="text-muted-foreground">Caixa em dia</span>}
+            </Linha>
+            <Linha rotulo="Agenda" onClick={() => dia?.convite && open(dia.convite.email)}>
+              {dia?.convite ? (
+                <>
+                  {dia.convite.title}
+                  <span className="text-muted-foreground"> · {quando(dia.convite.start, dia.convite.allDay)}</span>
+                </>
+              ) : (
+                <span className="text-muted-foreground">Sem convites</span>
+              )}
+            </Linha>
+            <Linha rotulo="Claude" onClick={() => open('/conexoes')}>
+              <UsoCompacto />
+            </Linha>
           </div>
         )}
       </div>
 
-      <div className="flex items-center gap-1.5 border-t px-3 py-2.5">
+      <div className="flex items-center gap-1 border-t px-2 py-2">
         <Atalho icon={<Plus />} label="Terminal" onClick={() => open('/terminais')} />
         <Atalho icon={<Shapes />} label="Quadro" onClick={novoQuadro} />
         <Atalho icon={<FolderKanban />} label="Demanda" onClick={() => open('/demandas')} />
@@ -243,18 +251,19 @@ function Header({ left, right }: { left?: ReactNode; right?: ReactNode }) {
   )
 }
 
-function Mini({ valor, label, cor, onClick }: { valor: string; label: string; cor: string; onClick: () => void }) {
+// Uma linha do resumo do dia, no mesmo jeito do "Seu dia" do studio.
+function Linha({ rotulo, onClick, children }: { rotulo: string; onClick: () => void; children: ReactNode }) {
   return (
-    <button type="button" onClick={onClick} className="flex min-w-0 flex-col rounded-[14px] border border-line bg-surface px-2.5 py-2 text-left hover:border-line-strong">
-      <span className={cn('truncate text-[18px] font-semibold', cor)}>{valor}</span>
-      <span className="truncate text-[12px] text-muted-foreground">{label}</span>
+    <button type="button" onClick={onClick} className="flex h-9 w-full items-center gap-3 rounded-xl px-3 text-left text-[13px] hover:bg-muted">
+      <span className="w-[68px] shrink-0 text-muted-foreground">{rotulo}</span>
+      <span className="min-w-0 flex-1 truncate">{children}</span>
     </button>
   )
 }
 
 function Atalho({ icon, label, onClick }: { icon: ReactNode; label: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="flex h-8 items-center gap-1.5 rounded-full bg-muted px-3 text-[12.5px] font-semibold hover:bg-accent [&_svg]:size-3.5">
+    <button type="button" onClick={onClick} className="flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground [&_svg]:size-3.5">
       {icon}
       {label}
     </button>
