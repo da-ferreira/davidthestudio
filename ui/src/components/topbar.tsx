@@ -1,5 +1,6 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import { ArrowLeftRight, ChevronRight, PictureInPicture2, Pin, PinOff, X } from 'lucide-react'
+import { Link, useLocation } from 'react-router'
 import { SidebarTrigger } from '@/components/ui/sidebar'
 import { Button } from '@/components/ui/button'
 import { UsageButton } from '@/components/usage'
@@ -8,6 +9,10 @@ import { cn } from '@/lib/utils'
 import { avisarJanelaDeCima, destacada, naJanela, noLado, ponteJanela } from '@/lib/painel'
 
 export function Topbar({ crumbs, actions }: { crumbs: string[]; actions?: ReactNode }) {
+  // O primeiro nome volta à lista da seção (ex.: de um quadro para /quadro); sem menu, é o único caminho de volta.
+  const { pathname } = useLocation()
+  const raiz = '/' + (pathname.split('/')[1] ?? '')
+  const voltar = crumbs.length > 1 && pathname !== raiz ? raiz : null
   return (
     <header data-topbar className="@container/topbar flex h-12 shrink-0 items-center gap-3 border-b border-sidebar-border px-3">
       {!destacada && <SidebarTrigger className="text-muted-foreground" />}
@@ -16,7 +21,13 @@ export function Topbar({ crumbs, actions }: { crumbs: string[]; actions?: ReactN
         {crumbs.map((c, i) => (
           <Fragment key={c}>
             {i > 0 && <ChevronRight className="size-4 shrink-0 text-faint" />}
-            <span className={i === crumbs.length - 1 ? 'min-w-[3rem] truncate font-medium text-foreground' : 'min-w-0 shrink-[3] truncate'}>{c}</span>
+            {i === 0 && voltar ? (
+              <Link to={voltar} className="min-w-0 shrink-[3] truncate hover:text-foreground">
+                {c}
+              </Link>
+            ) : (
+              <span className={i === crumbs.length - 1 ? 'min-w-[3rem] truncate font-medium text-foreground' : 'min-w-0 shrink-[3] truncate'}>{c}</span>
+            )}
           </Fragment>
         ))}
       </nav>
