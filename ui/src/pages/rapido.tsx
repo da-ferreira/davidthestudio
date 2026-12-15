@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowUp, Check, ExternalLink, FileText, FolderKanban, Plus, Shapes, Sparkles, SquareTerminal } from 'lucide-react'
 import type { DavidConversa, DavidDia, DavidEvento, DavidWs, DemandaOrigem, DemandaPage, LousaSummary, StudioTerminal, TerminalList } from '@studio/shared'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Markdown } from '@/components/markdown'
 import { UsoCompacto } from '@/components/usage'
 import { api, ApiError } from '@/lib/api'
@@ -205,13 +206,15 @@ export function Rapido() {
             <div className="px-3 pb-1 text-[12px] font-semibold text-muted-foreground">Hoje</div>
             {resumo && <p className="px-3 pt-1 pb-2 text-[13px] leading-snug text-foreground/90">{resumo}</p>}
             <Linha rotulo="Demandas" onClick={() => open('/demandas')}>
-              {!dia ? '…' : vencendo ? <span className="font-semibold text-danger">{vencendo} vencem hoje</span> : <span className="text-muted-foreground">Nada vence hoje</span>}
+              {!dia ? <Carregando className="w-28" /> : vencendo ? <span className="font-semibold text-danger">{vencendo} vencem hoje</span> : <span className="text-muted-foreground">Nada vence hoje</span>}
             </Linha>
             <Linha rotulo="E-mail" onClick={() => open('/email')}>
-              {!dia ? '…' : dia.emails ? <span className="font-semibold">{dia.emails} não {dia.emails === 1 ? 'lido' : 'lidos'}</span> : <span className="text-muted-foreground">Caixa em dia</span>}
+              {!dia ? <Carregando className="w-20" /> : dia.emails ? <span className="font-semibold">{dia.emails} não {dia.emails === 1 ? 'lido' : 'lidos'}</span> : <span className="text-muted-foreground">Caixa em dia</span>}
             </Linha>
             <Linha rotulo="Agenda" onClick={() => dia?.convite && open(dia.convite.email)}>
-              {dia?.convite ? (
+              {!dia ? (
+                <Carregando className="w-36" />
+              ) : dia.convite ? (
                 <>
                   {dia.convite.title}
                   <span className="text-muted-foreground"> · {quando(dia.convite.start, dia.convite.allDay)}</span>
@@ -250,6 +253,8 @@ function Header({ left, right }: { left?: ReactNode; right?: ReactNode }) {
     </div>
   )
 }
+
+const Carregando = ({ className }: { className: string }) => <Skeleton className={cn('inline-block h-3 rounded-full align-middle', className)} />
 
 // Uma linha do resumo do dia, no mesmo jeito do "Seu dia" do studio.
 function Linha({ rotulo, onClick, children }: { rotulo: string; onClick: () => void; children: ReactNode }) {

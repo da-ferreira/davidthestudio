@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { ArrowUp, Brain, Calendar, Check, ChevronRight, GitPullRequest, History, ListTodo, MessageSquare, Plus, Square, Trash2 } from 'lucide-react'
 import type { AgentEvent, DavidConversa, DavidDia, DavidEvento, DavidStatus, DavidWs } from '@studio/shared'
 import { Badge } from '@/components/ui/badge'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -244,7 +245,7 @@ function Inicio({ recentes, onCreate }: { recentes: DavidConversa[]; onCreate: (
           <span className="px-3 text-[13px] font-semibold text-muted-foreground">Seu dia</span>
           <Linha rotulo="Demandas" to="/demandas">
             {!dia ? (
-              '…'
+              <Skeleton className="inline-block h-3.5 w-64 rounded-full align-middle" />
             ) : (
               <>
                 <b className="font-semibold tabular-nums">{dia.demandas.reduce((n, d) => n + d.abertas, 0)}</b> abertas para você
@@ -255,7 +256,7 @@ function Inicio({ recentes, onCreate }: { recentes: DavidConversa[]; onCreate: (
           </Linha>
           <Linha rotulo="Ontem" to="/terminais">
             {!dia ? (
-              '…'
+              <Skeleton className="inline-block h-3.5 w-40 rounded-full align-middle" />
             ) : dia.ontem.projetos.length ? (
               <>
                 {dia.ontem.projetos.join(', ')}
@@ -270,7 +271,7 @@ function Inicio({ recentes, onCreate }: { recentes: DavidConversa[]; onCreate: (
           </Linha>
           <Linha rotulo="E-mail" to={dia?.convite?.email ?? '/email'}>
             {!dia ? (
-              '…'
+              <Skeleton className="inline-block h-3.5 w-28 rounded-full align-middle" />
             ) : (
               <>
                 {dia.emails ? (
