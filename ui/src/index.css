@@ -187,6 +187,25 @@
     @apply font-sans;
     }
 }
+/* Altura útil das telas: com outra tela ao lado, as duas viram cartões com 8 px de margem. */
+:root {
+  --tela: 100svh;
+}
+html[data-lado] {
+  --tela: calc(100svh - 16px);
+}
+html[data-lado] [data-slot='sidebar-inset'] {
+  height: 100svh;
+  gap: 8px;
+  padding: 8px;
+  background: var(--sidebar);
+}
+html[data-lado] [data-principal] {
+  overflow: auto;
+  border: 1px solid var(--sidebar-border);
+  border-radius: 14px;
+  background: var(--background);
+}
 /* App do Mac: sem barra de título, o topo da janela arrasta e os botões da janela ficam sobre a sidebar. */
 html[data-app] body::before {
   content: '';

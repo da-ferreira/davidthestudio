@@ -627,7 +627,7 @@ export function Demanda({ id, painel }: { id?: string; painel?: { onClose: () =>
             </section>
           </div>
 
-          <aside className="sticky top-0 flex max-h-svh w-[300px] shrink-0 flex-col gap-5 self-start overflow-y-auto border-l border-line px-6 py-7">
+          <aside className="sticky top-0 flex max-h-[var(--tela)] w-[300px] shrink-0 flex-col gap-5 self-start overflow-y-auto border-l border-line px-6 py-7">
             {actionError && <div className="rounded-[10px] bg-danger-soft px-3 py-2 text-[13px] text-danger">{actionError}</div>}
             <Field label="Status">
               {options.status ? (

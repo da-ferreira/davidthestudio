@@ -16,6 +16,7 @@ import { timeAgo } from '@/components/notifications'
 import { api } from '@/lib/api'
 import { demandaClipboard } from '@/lib/demanda'
 import { cn } from '@/lib/utils'
+import { noLado } from '@/lib/painel'
 import { aparencia, ocultar, recarregarTerminais, setProjetoAtual, useProjetos, useTerminais } from '@/lib/projetos'
 
 const LAST_PROJECT = 'studio.terminais.projeto'
@@ -34,12 +35,13 @@ export function Terminais() {
   const [erro, setError] = useState<string | null>(null)
   const error = erro ?? erroLista
   const [dialog, setDialog] = useState<DialogState>(null)
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED) === '1')
+  // Ao lado a tela é estreita: abre só com o terminal, sem mexer na preferência da janela principal.
+  const [collapsed, setCollapsed] = useState(() => noLado || localStorage.getItem(COLLAPSED) === '1')
   const [showArchived, setShowArchived] = useState(false)
   const [full, setFull] = useState(false)
-  const [side, setSide] = useState(() => localStorage.getItem(SIDE) !== '0')
+  const [side, setSide] = useState(() => !noLado && localStorage.getItem(SIDE) !== '0')
   const toggleSide = () => {
-    localStorage.setItem(SIDE, side ? '0' : '1')
+    if (!noLado) localStorage.setItem(SIDE, side ? '0' : '1')
     setSide(!side)
   }
   // Navegador em tela cheia: esconde a Oficina (o terminal segue montado) e recolhe o menu, que volta ao sair.
@@ -146,7 +148,7 @@ export function Terminais() {
     setOpened(t.id)
   }
   const toggleList = () => {
-    localStorage.setItem(COLLAPSED, collapsed ? '0' : '1')
+    if (!noLado) localStorage.setItem(COLLAPSED, collapsed ? '0' : '1')
     setCollapsed(!collapsed)
   }
   const act = (run: Promise<unknown>) => {
@@ -181,7 +183,7 @@ export function Terminais() {
 
   // Presa à altura da janela: a lista de projetos rola por dentro e o terminal não passa da tela.
   return (
-    <div className="flex h-svh min-h-0 flex-col overflow-hidden">
+    <div className="flex h-[var(--tela)] min-h-0 flex-col overflow-hidden">
       <Topbar
         crumbs={['Oficina', ...(project ? [project.name] : []), ...(selected && modo === 'terminal' ? [selected.title] : [])]}
         actions={
@@ -291,13 +293,15 @@ export function Terminais() {
           )}
           {selected ? (
             <div data-full-terminal={full || undefined} className={cn('flex min-w-0 flex-1', full && 'fixed inset-0 z-40 bg-background')}>
-              <div className="flex min-w-0 flex-1 flex-col">
-                <header className="flex h-[58px] shrink-0 items-center gap-2.5 border-b border-[#1f1f1f] bg-black px-4 whitespace-nowrap text-white [&_button]:text-neutral-400 [&_button:hover]:bg-white/10 [&_button:hover]:text-white">
+              {/* Cartão preto com borda, como no Figma; em tela cheia volta a ocupar tudo. */}
+              <div className={cn('flex min-w-0 flex-1 flex-col overflow-hidden bg-black', !full && 'my-2 ml-2 rounded-[14px] border border-[#1f1f1f]', !full && !side && 'mr-2')}>
+                <header className="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-[#1f1f1f] bg-black px-4 whitespace-nowrap text-white [&_button]:text-neutral-400 [&_button:hover]:bg-white/10 [&_button:hover]:text-white">
                   {collapsed && !full && (
                     <Button size="sm" variant="ghost" className="-ml-1 size-8 shrink-0 p-0" aria-label="Mostrar os terminais" title="Mostrar os terminais" onClick={toggleList}>
                       <PanelLeftOpen />
                     </Button>
                   )}
+                  <SquareTerminal className="size-4 shrink-0 text-neutral-400" />
                   <div className="flex min-w-0 flex-col">
                     <span className="truncate text-[14px] font-semibold">{selected.title}</span>
                     <span className="truncate text-[12px] text-neutral-500">

@@ -62,7 +62,7 @@ export function Layout() {
         <SidebarProvider defaultOpen={!document.cookie.includes('sidebar_state=false')} style={{ '--sidebar-width': `${Number(localStorage.getItem(MENU_LARGURA)) || 264}px` } as React.CSSProperties}>
           <AppSidebar />
           <SidebarInset className="min-w-0 flex-row">
-            <div className="flex min-w-0 flex-1 flex-col">
+            <div data-principal className="flex min-w-0 flex-1 flex-col">
               <ErrorBoundary resetKey={pathname}>
                 <Outlet />
               </ErrorBoundary>
@@ -135,9 +135,13 @@ function Lado() {
 
   useEffect(() => {
     if (!inicial) return
-    document.documentElement.style.setProperty('--lado-largura', `${largura}px`)
+    const html = document.documentElement
+    // O lado ocupa a largura dele mais a margem de 8 px em volta dos cartões.
+    html.style.setProperty('--lado-largura', `${largura + 8}px`)
+    html.dataset.lado = ''
     return () => {
-      document.documentElement.style.removeProperty('--lado-largura')
+      html.style.removeProperty('--lado-largura')
+      delete html.dataset.lado
     }
   }, [inicial, largura])
 
@@ -168,14 +172,16 @@ function Lado() {
   }
 
   return (
-    <div className="relative flex shrink-0 border-l border-sidebar-border" style={{ width: largura }}>
+    <div className="relative flex shrink-0" style={{ width: largura }}>
       <div
         onPointerDown={onPointerDown}
         title="Arraste para mudar a largura"
-        className="absolute inset-y-0 -left-1.5 z-20 w-3 cursor-col-resize after:absolute after:inset-y-0 after:left-1/2 after:w-px after:transition-colors hover:after:bg-line-strong"
+        className="absolute inset-y-0 -left-2 z-20 w-2 cursor-col-resize after:absolute after:top-1/2 after:left-1/2 after:h-9 after:w-1 after:-translate-x-1/2 after:-translate-y-1/2 after:rounded-full after:bg-line-strong after:transition-colors hover:after:bg-muted-foreground"
       />
+      <div className="flex size-full overflow-hidden rounded-[14px] border border-sidebar-border bg-background">
       {/* Sem isto o iframe engole o ponteiro e o arrasto para no meio. */}
-      <iframe key={inicial.n} src={inicial.path} title="Tela ao lado" className={arrastando ? 'pointer-events-none size-full' : 'size-full'} />
+        <iframe key={inicial.n} src={inicial.path} title="Tela ao lado" className={arrastando ? 'pointer-events-none size-full' : 'size-full'} />
+      </div>
     </div>
   )
 }

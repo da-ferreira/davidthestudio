@@ -94,7 +94,7 @@ export function LousaEditor() {
   }
 
   return (
-    <div className="flex h-svh flex-col">
+    <div className="flex h-[var(--tela)] flex-col">
       <Topbar
         crumbs={['Quadro', lousa?.name ?? '']}
         actions={

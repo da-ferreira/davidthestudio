@@ -75,7 +75,7 @@ export function David() {
   const upsert = useCallback((c: DavidConversa) => setList((l) => [c, ...l.filter((x) => x.id !== c.id)]), [])
 
   return (
-    <div className="flex h-svh flex-col overflow-hidden">
+    <div className="flex h-[var(--tela)] flex-col overflow-hidden">
       <Topbar
         crumbs={conversaId ? ['david', list.find((c) => c.id === conversaId)?.title ?? ''] : ['david']}
         actions={
