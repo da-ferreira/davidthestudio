@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { ArrowUp, Brain, Calendar, Check, FolderKanban, GitBranch, GitPullRequest, History, ListTodo, Mail, MessageSquare, Plus, Square, Trash2 } from 'lucide-react'
+import { ArrowUp, Brain, Calendar, Check, ChevronRight, GitPullRequest, History, ListTodo, MessageSquare, Plus, Square, Trash2 } from 'lucide-react'
 import type { AgentEvent, DavidConversa, DavidDia, DavidEvento, DavidStatus, DavidWs } from '@studio/shared'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -240,25 +240,55 @@ function Inicio({ recentes, onCreate }: { recentes: DavidConversa[]; onCreate: (
             </button>
           ))}
         </div>
-        <div className="flex w-full flex-col gap-3 pt-4">
-          <span className="text-[16px] font-semibold">Seu dia</span>
-          <div className="grid grid-cols-3 gap-3">
-            <Cartao icon={FolderKanban} tone="bg-warning-soft text-warning" titulo="Demandas abertas" numero={dia ? dia.demandas.reduce((n, d) => n + d.abertas, 0) : null} sub="para você" to="/demandas">
-              {vencendo > 0 && <li>{vencendo} vencem hoje ou já venceram</li>}
-              {dia?.demandas.map((d) => (
-                <li key={d.origem}>
-                  {d.abertas} no {d.origem}
-                </li>
-              ))}
-            </Cartao>
-            <Cartao icon={GitBranch} tone="bg-info-soft text-info" titulo="Mexeu ontem" numero={dia?.ontem.projetos.length ?? null} sub="projetos" to="/terminais">
-              {!!dia?.ontem.projetos.length && <li>{dia.ontem.projetos.join(', ')}</li>}
-              {!!dia && <li>{dia.ontem.commits} commits</li>}
-            </Cartao>
-            <Cartao icon={Mail} tone="bg-violet-500/10 text-violet-700 dark:text-violet-300" titulo="Caixa de entrada" numero={dia?.emails ?? null} sub="não lidos" to={dia?.convite?.email ?? '/email'}>
-              {dia?.convite && <li>Próximo convite: {dia.convite.title} · {quando(dia.convite.start, dia.convite.allDay)}</li>}
-            </Cartao>
-          </div>
+        <div className="flex w-full flex-col gap-1 pt-4">
+          <span className="px-3 text-[13px] font-semibold text-muted-foreground">Seu dia</span>
+          <Linha rotulo="Demandas" to="/demandas">
+            {!dia ? (
+              '…'
+            ) : (
+              <>
+                <b className="font-semibold tabular-nums">{dia.demandas.reduce((n, d) => n + d.abertas, 0)}</b> abertas para você
+                {dia.demandas.length > 0 && <span className="text-muted-foreground"> · {dia.demandas.map((d) => `${d.abertas} no ${d.origem}`).join(', ')}</span>}
+                {vencendo > 0 && <span className="text-warning"> · {vencendo} vencem hoje ou já venceram</span>}
+              </>
+            )}
+          </Linha>
+          <Linha rotulo="Ontem" to="/terminais">
+            {!dia ? (
+              '…'
+            ) : dia.ontem.projetos.length ? (
+              <>
+                {dia.ontem.projetos.join(', ')}
+                <span className="text-muted-foreground">
+                  {' '}
+                  · <span className="tabular-nums">{dia.ontem.commits}</span> {dia.ontem.commits === 1 ? 'commit' : 'commits'}
+                </span>
+              </>
+            ) : (
+              <span className="text-muted-foreground">Nenhum commit</span>
+            )}
+          </Linha>
+          <Linha rotulo="E-mail" to={dia?.convite?.email ?? '/email'}>
+            {!dia ? (
+              '…'
+            ) : (
+              <>
+                {dia.emails ? (
+                  <>
+                    <b className="font-semibold tabular-nums">{dia.emails}</b> não {dia.emails === 1 ? 'lido' : 'lidos'}
+                  </>
+                ) : (
+                  <span className="text-muted-foreground">Caixa em dia</span>
+                )}
+                {dia.convite && (
+                  <span className="text-muted-foreground">
+                    {' '}
+                    · Próximo convite: {dia.convite.title}, {quando(dia.convite.start, dia.convite.allDay)}
+                  </span>
+                )}
+              </>
+            )}
+          </Linha>
         </div>
         {!!recentes.length && (
           <div className="flex w-full flex-col gap-1 pt-2">
@@ -277,36 +307,13 @@ function Inicio({ recentes, onCreate }: { recentes: DavidConversa[]; onCreate: (
   )
 }
 
-function Cartao({
-  icon: Icon,
-  tone,
-  titulo,
-  numero,
-  sub,
-  to,
-  children,
-}: {
-  icon: typeof Mail
-  tone: string
-  titulo: string
-  numero: number | null
-  sub: string
-  to: string
-  children?: React.ReactNode
-}) {
+// Uma linha do "Seu dia", no mesmo jeito das conversas recentes logo abaixo.
+function Linha({ rotulo, to, children }: { rotulo: string; to: string; children: React.ReactNode }) {
   return (
-    <Link to={to} className="flex flex-col gap-3 rounded-[22px] border border-line bg-surface p-[18px] hover:border-line-strong">
-      <div className="flex items-center gap-2">
-        <span className={cn('flex size-8 items-center justify-center rounded-[10px]', tone)}>
-          <Icon className="size-4" />
-        </span>
-        <span className="text-[14px] font-semibold">{titulo}</span>
-      </div>
-      <div className="flex items-baseline gap-2">
-        <span className="text-[30px] leading-none font-semibold tracking-[-0.02em]">{numero ?? '–'}</span>
-        <span className="text-[13.5px] text-muted-foreground">{sub}</span>
-      </div>
-      {children && <ul className="flex flex-col gap-1 text-[13px] text-subtle">{children}</ul>}
+    <Link to={to} className="group flex h-11 items-center gap-3 rounded-xl px-3 text-[14px] hover:bg-surface">
+      <span className="w-20 shrink-0 text-muted-foreground">{rotulo}</span>
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      <ChevronRight className="size-4 shrink-0 text-faint opacity-0 transition-opacity group-hover:opacity-100" />
     </Link>
   )
 }
