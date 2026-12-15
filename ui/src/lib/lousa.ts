@@ -64,31 +64,86 @@ type Measurable = {
   id: string
   type: string
   x: number
+  y: number
   width: number
+  height: number
   version: number
   isDeleted?: boolean
   text?: string
+  originalText?: string
   fontSize?: number
   fontFamily?: number
+  lineHeight?: number
   textAlign?: string
+  verticalAlign?: string
   containerId?: string | null
   autoResize?: boolean
 }
 
-// O Excalidraw mede o texto num canvas só, e o navegador fica com a fonte resolvida na primeira medição:
-// se ela veio antes das fontes carregarem, o texto solto sai cortado. Aqui mede de novo num canvas novo.
-export async function fitTexts<T extends Measurable>(els: T[]): Promise<T[]> {
-  const texts = els.filter((e) => e.type === 'text' && !e.isDeleted && !e.containerId && e.autoResize !== false && e.text)
-  if (!texts.length) return els
+// Folga do Excalidraw entre o texto e a borda da caixa.
+const PADDING = 5
+const fontOf = (e: { fontSize?: number; fontFamily?: number }) => `${e.fontSize ?? 20}px "${FAMILY[e.fontFamily ?? DEFAULT_FONT] ?? 'Nunito'}", Xiaolai, "Segoe UI Emoji"`
+
+// A exportação registra as fontes do Excalidraw no documento; o fonts.load espera cada uma carregar.
+async function carregarFontes(els: { type?: string; text?: string; fontSize?: number; fontFamily?: number }[]) {
+  const texts = els.filter((e) => e.type === 'text' && e.text)
+  if (!texts.length) return
   const { exportToCanvas } = await import('@excalidraw/excalidraw')
-  // A exportação registra as fontes do Excalidraw no documento; o fonts.load espera cada uma carregar.
   await exportToCanvas({ elements: texts as never, appState: {}, files: {} }).catch(() => {})
-  const font = (e: T) => `${e.fontSize ?? 20}px "${FAMILY[e.fontFamily ?? 6] ?? 'Nunito'}", Xiaolai, "Segoe UI Emoji"`
-  await Promise.all(texts.map((e) => document.fonts.load(font(e), e.text).catch(() => [])))
+  await Promise.all(texts.map((e) => document.fonts.load(fontOf(e), e.text).catch(() => [])))
+}
+
+// Quebra por palavras na largura dada, como o Excalidraw faz dentro das caixas.
+function quebrar(ctx: CanvasRenderingContext2D, texto: string, max: number) {
+  const linhas: string[] = []
+  for (const par of texto.split('\n')) {
+    let linha = ''
+    for (const palavra of par.split(' ')) {
+      const tentativa = linha ? `${linha} ${palavra}` : palavra
+      if (linha && ctx.measureText(tentativa).width > max) {
+        linhas.push(linha)
+        linha = palavra
+      } else linha = tentativa
+    }
+    linhas.push(linha)
+  }
+  return linhas
+}
+
+// O Excalidraw mede o texto num canvas só, e o navegador fica com a fonte resolvida na primeira medição:
+// se ela veio antes das fontes carregarem, o texto sai cortado (solto ou dentro da caixa). Aqui mede de novo num canvas novo,
+// quebra o texto das caixas na largura certa e aumenta a caixa quando as linhas não cabem.
+export async function fitTexts<T extends Measurable>(els: T[]): Promise<T[]> {
+  const texts = els.filter((e) => e.type === 'text' && !e.isDeleted && e.text)
+  if (!texts.length) return els
+  await carregarFontes(texts)
+  const byId = new Map(els.map((e) => [e.id, e]))
   const ctx = document.createElement('canvas').getContext('2d')!
   const fix = new Map<string, T>()
   for (const e of texts) {
-    ctx.font = font(e)
+    ctx.font = fontOf(e)
+    const box = e.containerId ? byId.get(e.containerId) : undefined
+    // Rótulo de seta tem regra própria de largura: fica como o Excalidraw montou.
+    if (box?.type === 'arrow') continue
+    if (box && !box.isDeleted) {
+      const util = box.type === 'diamond' ? Math.round(box.width / 2) : box.type === 'ellipse' ? Math.round((box.width / 2) * Math.SQRT2) : box.width
+      const linhas = quebrar(ctx, e.originalText ?? e.text!, util - PADDING * 2)
+      const text = linhas.join('\n')
+      const width = Math.max(...linhas.map((l) => ctx.measureText(l).width))
+      const height = linhas.length * (e.fontSize ?? 20) * (e.lineHeight ?? 1.25)
+      if (text === e.text && Math.abs(width - e.width) < 0.5 && Math.abs(height - e.height) < 0.5) continue
+      let caixa = fix.get(box.id) ?? box
+      if (caixa.type === 'rectangle' && height + PADDING * 2 > caixa.height) {
+        const h = height + PADDING * 2
+        caixa = { ...caixa, y: caixa.y - (h - caixa.height) / 2, height: h, version: caixa.version + 1 }
+        fix.set(caixa.id, caixa)
+      }
+      const x = e.textAlign === 'left' ? caixa.x + PADDING : e.textAlign === 'right' ? caixa.x + caixa.width - PADDING - width : caixa.x + (caixa.width - width) / 2
+      const y = e.verticalAlign === 'top' ? caixa.y + PADDING : e.verticalAlign === 'bottom' ? caixa.y + caixa.height - PADDING - height : caixa.y + (caixa.height - height) / 2
+      fix.set(e.id, { ...e, text, width, height, x, y, version: e.version + 1 })
+      continue
+    }
+    if (e.containerId || e.autoResize === false) continue
     const width = Math.max(...e.text!.split('\n').map((l) => ctx.measureText(l).width))
     if (Math.abs(width - e.width) < 0.5) continue
     const shift = e.textAlign === 'center' ? (e.width - width) / 2 : e.textAlign === 'right' ? e.width - width : 0
@@ -138,7 +193,10 @@ async function apply(id: string) {
       skeleton.push(...m.elements.map((e) => ({ ...e, x: (e.x ?? 0) + dx })))
       Object.assign(files, m.files ?? {})
     }
-    const fresh = convertToExcalidrawElements(skeleton.map(withFont) as never, { regenerateIds: false }) as unknown as El[]
+    // Fontes carregadas antes de converter: a primeira medição (e a quebra das linhas) já sai na fonte certa.
+    const comFonte = skeleton.map(withFont) as (Skel & { text?: string; fontSize?: number; label?: { text?: string; fontSize?: number; fontFamily?: number } })[]
+    await carregarFontes(comFonte.flatMap((e) => (e.label?.text ? [{ type: 'text', ...e.label }] : e.type === 'text' ? [e] : [])))
+    const fresh = convertToExcalidrawElements(comFonte as never, { regenerateIds: false }) as unknown as El[]
     const freshIds = new Set(fresh.map((e) => e.id))
     const index = new Map(els.map((e, i) => [e.id, i]))
     for (const n of fresh) {
