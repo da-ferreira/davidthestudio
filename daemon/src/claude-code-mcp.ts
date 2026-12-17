@@ -2,10 +2,12 @@ import { randomBytes, timingSafeEqual } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { EmailAddress, EmailSummary } from '@studio/shared'
+import type { DemandaDetail, EmailAddress, EmailSummary } from '@studio/shared'
 import { claudeCli, credential, dropCredential, saveCredential } from './connections.ts'
 import { CONTAINERS, RUN_DIR } from './containers.ts'
 import { db } from './db.ts'
+import * as demandas from './demandas/index.ts'
+import { downloadAttachment } from './demandas/openproject.ts'
 import * as email from './email.ts'
 import { HttpError } from './http-error.ts'
 import { LOUSA_TOOLS } from './lousas.ts'
@@ -14,7 +16,7 @@ import { NAVEGADOR_TOOLS } from './navegador.ts'
 import { BRIDGE, listenTools, type Tool } from './studio-tools.ts'
 
 // Servidor MCP que o Claude Code da pessoa (fora do studio e na Oficina) usa para ler o e-mail conectado
-// aqui (só leitura), desenhar no Quadro, ler e guardar a memória e usar o navegador do app. O token gravado no registro do Claude Code diz de quem é.
+// aqui (só leitura), ler as demandas (OpenProject e GitHub), desenhar no Quadro, ler e guardar a memória e usar o navegador do app. O token gravado no registro do Claude Code diz de quem é.
 const NAME = 'david'
 const SOCKET = path.join(RUN_DIR, 'claude-code.sock')
 const BRIDGE_COPY = path.join(RUN_DIR, 'mcp-bridge.mjs')
@@ -138,6 +140,63 @@ export const EMAIL_TOOLS: Tool<Owner>[] = [
   },
 ]
 
+// A chave da origem fica no studio: o agente lê a demanda por aqui e nunca recebe a credencial.
+function demandaTexto(d: DemandaDetail) {
+  const descricao = d.description
+    .replace(/!\[([^\]]*)\]\(\/api\/demandas\/anexos\/(\d+)\)/g, (_, alt, id) => `(imagem${alt ? ` "${alt}"` : ''}: anexo ${id}, veja com ler_anexo_demanda)`)
+    .trim()
+  const comentarios = d.activities.filter((a) => a.comment.trim()).map((a) => `**${a.author ?? 'Alguém'}** (${when(a.createdAt)}):\n\n${a.comment.trim()}`)
+  return [
+    `# Demanda ${d.label}: ${d.subject}`,
+    d.url,
+    [
+      d.project && `Projeto: ${d.project.name}`,
+      d.type && `Tipo: ${d.type.name}`,
+      d.status && `Status: ${d.status.name}`,
+      d.priority && `Prioridade: ${d.priority.name}`,
+      d.assignee && `Atribuída a: ${d.assignee.name}`,
+      d.responsible && `Responsável: ${d.responsible.name}`,
+      d.dueDate && `Prazo: ${d.dueDate}`,
+    ].filter(Boolean).join('\n'),
+    descricao && `## Descrição\n\n${descricao}`,
+    d.attachments.length > 0 && `## Anexos (use ler_anexo_demanda com o id)\n\n${d.attachments.map((x) => `- ${x.id}: ${x.fileName} (${x.contentType}, ${Math.ceil(x.size / 1024)} KB)`).join('\n')}`,
+    comentarios.length > 0 && `## Comentários\n\n${comentarios.join('\n\n---\n\n')}`,
+  ]
+    .filter((x) => typeof x === 'string' && x)
+    .join('\n\n')
+}
+
+export const DEMANDA_TOOLS: Tool<Owner>[] = [
+  {
+    name: 'ler_demanda',
+    description:
+      'Lê uma demanda do OpenProject ou do GitHub pela conexão do david the studio: campos, descrição, anexos e comentários. ' +
+      'id: o número do OpenProject (1869 ou #1869) ou o id do GitHub como aparece no studio.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+    run: async (a, user) => {
+      const id = String(a.id ?? '').trim().replace(/^#/, '')
+      if (!id) throw new HttpError(400, 'Informe o id da demanda')
+      return demandaTexto(await demandas.getDemanda(user, id))
+    },
+  },
+  {
+    name: 'ler_anexo_demanda',
+    description: 'Salva um anexo de demanda do OpenProject num arquivo temporário e devolve o caminho, para abrir com a leitura de arquivos.',
+    inputSchema: { type: 'object', properties: { anexo: { type: 'string', description: 'id do anexo (veja ler_demanda)' } }, required: ['anexo'] },
+    run: async (a, user) => {
+      const id = String(a.anexo ?? '').trim()
+      const res = await downloadAttachment(user, id)
+      const content = Buffer.from(await res.arrayBuffer())
+      const name = /filename\*?=(?:UTF-8'')?"?([^";]+)/i.exec(res.headers.get('content-disposition') ?? '')?.[1]
+      const dir = path.join(ATTACHMENTS, `demanda-${id}`)
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+      const out = path.join(dir, path.basename(name ? decodeURIComponent(name) : 'anexo').replace(/[/\\]/g, '_') || 'anexo')
+      fs.writeFileSync(out, content, { mode: 0o600 })
+      return `${out}\n${res.headers.get('content-type') ?? ''}, ${Math.ceil(content.length / 1024)} KB`
+    },
+  },
+]
+
 function userOfToken(token: unknown): Owner | null {
   if (typeof token !== 'string' || !token) return null
   const got = Buffer.from(token)
@@ -156,7 +215,7 @@ export async function serve() {
   fs.rmSync(SOCKET, { force: true })
   // A cópia fica num caminho fixo: o registro no Claude Code sobrevive a reinstalar o app.
   fs.copyFileSync(BRIDGE, BRIDGE_COPY)
-  await listenTools(SOCKET, NAME, [...EMAIL_TOOLS, ...LOUSA_TOOLS.map((t): Tool<Owner> => ({ ...t, run: (a, user) => t.run(a, { userId: user.id }) })), ...MEMORIA_TOOLS.map((t): Tool<Owner> => ({ ...t, run: (a, user) => t.run(a, { userId: user.id, origem: 'Claude Code' }) })), ...(NAVEGADOR_TOOLS as Tool<Owner>[])], (first) => userOfToken(first.token))
+  await listenTools(SOCKET, NAME, [...EMAIL_TOOLS, ...DEMANDA_TOOLS, ...LOUSA_TOOLS.map((t): Tool<Owner> => ({ ...t, run: (a, user) => t.run(a, { userId: user.id }) })), ...MEMORIA_TOOLS.map((t): Tool<Owner> => ({ ...t, run: (a, user) => t.run(a, { userId: user.id, origem: 'Claude Code' }) })), ...(NAVEGADOR_TOOLS as Tool<Owner>[])], (first) => userOfToken(first.token))
 }
 
 export const claudeCodeStatus = (user: Owner) => ({ connected: !!credential(user.id, 'claude-code') })

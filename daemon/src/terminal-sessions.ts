@@ -147,10 +147,10 @@ export async function startTerminal(user: User, id: string, size: term.Size): Pr
   }
   const sessionId = adopt() ?? row.session_id
   const resume = term.sessionExists(sessionId, env)
-  // Só a referência: o conteúdo da demanda o usuário cola no terminal pelo "Copiar demanda".
+  // Só a referência: o conteúdo vem pelo MCP "david", que usa a conexão do studio sem entregar a chave.
   const memoria = memoriaDoProjeto(user.id, cwd)
   const extra = [
-    demanda?.url && `Você está trabalhando na demanda ${demanda.label} do ${demandas.NOME[demandas.origem(demanda.id)]}: ${demanda.subject}\n${demanda.url}`,
+    demanda?.url && `Você está trabalhando na demanda ${demanda.label} do ${demandas.NOME[demandas.origem(demanda.id)]}: ${demanda.subject}\n${demanda.url}\nLeia a descrição, os anexos e os comentários com ler_demanda (id "${demanda.id}") do MCP "david"; o acesso direto à API pede credencial que esta sessão não tem.`,
     memoria && `Memória do david the studio para este projeto (o geral está em listar_memorias do MCP "david"):\n${memoria}`,
   ].filter(Boolean)
   const context = extra.length ? ['--append-system-prompt', extra.join('\n\n')] : []
