@@ -2,7 +2,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { DemandaDetail, EmailAddress, EmailSummary } from '@studio/shared'
+import type { DemandaDetail, DemandaPerson, EmailAddress, EmailSummary } from '@studio/shared'
 import { claudeCli, credential, dropCredential, saveCredential } from './connections.ts'
 import { CONTAINERS, RUN_DIR } from './containers.ts'
 import { db } from './db.ts'
@@ -16,7 +16,7 @@ import { NAVEGADOR_TOOLS } from './navegador.ts'
 import { BRIDGE, listenTools, type Tool } from './studio-tools.ts'
 
 // Servidor MCP que o Claude Code da pessoa (fora do studio e na Oficina) usa para ler o e-mail conectado
-// aqui (só leitura), ler e comentar as demandas (OpenProject e GitHub), desenhar no Quadro, ler e guardar a memória e usar o navegador do app. O token gravado no registro do Claude Code diz de quem é.
+// aqui (só leitura), ler, comentar e editar comentários das demandas (OpenProject e GitHub), desenhar no Quadro, ler e guardar a memória e usar o navegador do app. O token gravado no registro do Claude Code diz de quem é.
 const NAME = 'david'
 const SOCKET = path.join(RUN_DIR, 'claude-code.sock')
 const BRIDGE_COPY = path.join(RUN_DIR, 'mcp-bridge.mjs')
@@ -145,7 +145,9 @@ function demandaTexto(d: DemandaDetail) {
   const descricao = d.description
     .replace(/!\[([^\]]*)\]\(\/api\/demandas\/anexos\/(\d+)\)/g, (_, alt, id) => `(imagem${alt ? ` "${alt}"` : ''}: anexo ${id}, veja com ler_anexo_demanda)`)
     .trim()
-  const comentarios = d.activities.filter((a) => a.comment.trim()).map((a) => `**${a.author ?? 'Alguém'}** (${when(a.createdAt)}):\n\n${a.comment.trim()}`)
+  const comentarios = d.activities
+    .filter((a) => a.comment.trim())
+    .map((a) => `**${a.author ?? 'Alguém'}** (${when(a.createdAt)}) · comentário ${a.id}${a.edit ? ' · editável' : ''}:\n\n${a.comment.trim()}`)
   return [
     `# Demanda ${d.label}: ${d.subject}`,
     d.url,
@@ -166,6 +168,41 @@ function demandaTexto(d: DemandaDetail) {
     .join('\n\n')
 }
 
+const MENCAO =
+  'Para notificar alguém no OpenProject, escreva "@Nome" no texto e ponha o nome em mencionar (o nome pode ser parcial, se só uma pessoa do projeto bater). No GitHub, basta "@login" no texto.'
+const MENCIONAR = { type: 'array', items: { type: 'string' }, description: 'Nomes de quem mencionar, como escritos depois do @ no texto.' }
+const idDemanda = (v: unknown) => {
+  const id = String(v ?? '').trim().replace(/^#/, '')
+  if (!id) throw new HttpError(400, 'Informe o id da demanda')
+  return id
+}
+const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+// Acha cada nome entre os membros do projeto e troca "@parcial" no texto pelo nome completo, que é o que vira marcação.
+async function comMencoes(user: Owner, id: string, texto: string, mencionar: unknown) {
+  const nomes = Array.isArray(mencionar) ? mencionar.map(str).filter((x): x is string => !!x) : []
+  if (!nomes.length || demandas.origem(id) === 'github') return { texto, mentions: [] as DemandaPerson[] }
+  const pessoas = await demandas.demandaPeople(user, id)
+  const mentions: DemandaPerson[] = []
+  for (const nome of nomes) {
+    const n = semAcento(nome.replace(/^@/, ''))
+    const exata = pessoas.filter((p) => semAcento(p.name) === n)
+    const achadas = exata.length ? exata : pessoas.filter((p) => semAcento(p.name).includes(n))
+    if (achadas.length !== 1) {
+      const lista = (achadas.length ? achadas : pessoas).map((p) => p.name).join(', ')
+      throw new HttpError(400, `${achadas.length ? 'Mais de uma pessoa' : 'Ninguém do projeto'} bate com "${nome}". Pessoas: ${lista}`)
+    }
+    const p = achadas[0]
+    const curto = nome.replace(/^@/, '')
+    if (!texto.includes(`@${p.name}`)) {
+      if (!texto.includes(`@${curto}`)) throw new HttpError(400, `Escreva "@${p.name}" no texto onde quer a menção`)
+      texto = texto.split(`@${curto}`).join(`@${p.name}`)
+    }
+    mentions.push(p)
+  }
+  return { texto, mentions }
+}
+
 export const DEMANDA_TOOLS: Tool<Owner>[] = [
   {
     name: 'ler_demanda',
@@ -174,8 +211,7 @@ export const DEMANDA_TOOLS: Tool<Owner>[] = [
       'id: o número do OpenProject (1869 ou #1869) ou o id do GitHub como aparece no studio.',
     inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
     run: async (a, user) => {
-      const id = String(a.id ?? '').trim().replace(/^#/, '')
-      if (!id) throw new HttpError(400, 'Informe o id da demanda')
+      const id = idDemanda(a.id)
       return demandaTexto(await demandas.getDemanda(user, id))
     },
   },
@@ -183,15 +219,35 @@ export const DEMANDA_TOOLS: Tool<Owner>[] = [
     name: 'comentar_demanda',
     description:
       'Posta um comentário (markdown) numa demanda do OpenProject ou do GitHub, em nome da pessoa, visível para o time. ' +
-      'Antes de chamar, mostre o texto exato à pessoa e só poste depois que ela aprovar.',
-    inputSchema: { type: 'object', properties: { id: { type: 'string' }, texto: { type: 'string' } }, required: ['id', 'texto'] },
+      'Antes de chamar, mostre o texto exato à pessoa e só poste depois que ela aprovar. ' + MENCAO,
+    inputSchema: { type: 'object', properties: { id: { type: 'string' }, texto: { type: 'string' }, mencionar: MENCIONAR }, required: ['id', 'texto'] },
     run: async (a, user) => {
-      const id = String(a.id ?? '').trim().replace(/^#/, '')
-      const texto = String(a.texto ?? '').trim()
-      if (!id) throw new HttpError(400, 'Informe o id da demanda')
+      const id = idDemanda(a.id)
+      const { texto, mentions } = await comMencoes(user, id, String(a.texto ?? '').trim(), a.mencionar)
       if (!texto) throw new HttpError(400, 'Escreva o comentário')
-      await demandas.addDemandaComment(user, id, texto)
-      return `Comentário postado na demanda ${id}.`
+      await demandas.addDemandaComment(user, id, texto, mentions)
+      return `Comentário postado na demanda ${id}${mentions.length ? `, mencionando ${mentions.map((p) => p.name).join(', ')}` : ''}.`
+    },
+  },
+  {
+    name: 'editar_comentario_demanda',
+    description:
+      'Troca o texto de um comentário de uma demanda (o id do comentário vem em ler_demanda; só os marcados como editáveis). ' +
+      'Manda o texto inteiro, não só a mudança; as menções que já estavam continuam valendo. No OpenProject, texto vazio apaga o comentário. ' +
+      'Antes de chamar, mostre o texto novo à pessoa e só grave depois que ela aprovar. ' + MENCAO,
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' }, comentario: { type: 'string' }, texto: { type: 'string' }, mencionar: MENCIONAR },
+      required: ['id', 'comentario', 'texto'],
+    },
+    run: async (a, user) => {
+      const id = idDemanda(a.id)
+      const atividade = (await demandas.getDemanda(user, id)).activities.find((x) => x.id === String(a.comentario ?? '').trim())
+      if (!atividade?.edit) throw new HttpError(404, 'Comentário não encontrado ou não editável por você')
+      const { texto, mentions } = await comMencoes(user, id, String(a.texto ?? '').trim(), a.mencionar)
+      const todas = [...atividade.edit.mentions.filter((p) => !mentions.some((m) => m.id === p.id)), ...mentions]
+      await demandas.editDemandaComment(user, id, atividade.id, texto, todas)
+      return `Comentário ${atividade.id} da demanda ${id} ${texto ? 'editado' : 'apagado'}.`
     },
   },
   {
