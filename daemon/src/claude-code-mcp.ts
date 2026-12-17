@@ -16,7 +16,7 @@ import { NAVEGADOR_TOOLS } from './navegador.ts'
 import { BRIDGE, listenTools, type Tool } from './studio-tools.ts'
 
 // Servidor MCP que o Claude Code da pessoa (fora do studio e na Oficina) usa para ler o e-mail conectado
-// aqui (só leitura), ler as demandas (OpenProject e GitHub), desenhar no Quadro, ler e guardar a memória e usar o navegador do app. O token gravado no registro do Claude Code diz de quem é.
+// aqui (só leitura), ler e comentar as demandas (OpenProject e GitHub), desenhar no Quadro, ler e guardar a memória e usar o navegador do app. O token gravado no registro do Claude Code diz de quem é.
 const NAME = 'david'
 const SOCKET = path.join(RUN_DIR, 'claude-code.sock')
 const BRIDGE_COPY = path.join(RUN_DIR, 'mcp-bridge.mjs')
@@ -177,6 +177,21 @@ export const DEMANDA_TOOLS: Tool<Owner>[] = [
       const id = String(a.id ?? '').trim().replace(/^#/, '')
       if (!id) throw new HttpError(400, 'Informe o id da demanda')
       return demandaTexto(await demandas.getDemanda(user, id))
+    },
+  },
+  {
+    name: 'comentar_demanda',
+    description:
+      'Posta um comentário (markdown) numa demanda do OpenProject ou do GitHub, em nome da pessoa, visível para o time. ' +
+      'Antes de chamar, mostre o texto exato à pessoa e só poste depois que ela aprovar.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string' }, texto: { type: 'string' } }, required: ['id', 'texto'] },
+    run: async (a, user) => {
+      const id = String(a.id ?? '').trim().replace(/^#/, '')
+      const texto = String(a.texto ?? '').trim()
+      if (!id) throw new HttpError(400, 'Informe o id da demanda')
+      if (!texto) throw new HttpError(400, 'Escreva o comentário')
+      await demandas.addDemandaComment(user, id, texto)
+      return `Comentário postado na demanda ${id}.`
     },
   },
   {
