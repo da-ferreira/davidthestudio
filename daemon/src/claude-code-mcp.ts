@@ -13,15 +13,17 @@ import { HttpError } from './http-error.ts'
 import { LOUSA_TOOLS } from './lousas.ts'
 import { MEMORIA_TOOLS } from './memoria.ts'
 import { NAVEGADOR_TOOLS } from './navegador.ts'
+import { guessType } from './preview.ts'
 import { BRIDGE, listenTools, type Tool } from './studio-tools.ts'
 
 // Servidor MCP que o Claude Code da pessoa (fora do studio e na Oficina) usa para ler o e-mail conectado
-// aqui (só leitura), ler, comentar e editar comentários das demandas (OpenProject e GitHub), desenhar no Quadro, ler e guardar a memória e usar o navegador do app. O token gravado no registro do Claude Code diz de quem é.
+// aqui (só leitura), ler, comentar, editar comentários e anexar arquivos nas demandas (OpenProject e GitHub), desenhar no Quadro, ler e guardar a memória e usar o navegador do app. O token gravado no registro do Claude Code diz de quem é.
 const NAME = 'david'
 const SOCKET = path.join(RUN_DIR, 'claude-code.sock')
 const BRIDGE_COPY = path.join(RUN_DIR, 'mcp-bridge.mjs')
 const ATTACHMENTS = path.join(os.tmpdir(), 'david-anexos')
 const MAX_BODY = 100_000
+const MAX_ANEXO = 30 * 1024 * 1024
 
 type Owner = { id: string; admin: boolean }
 type Args = Record<string, unknown>
@@ -248,6 +250,25 @@ export const DEMANDA_TOOLS: Tool<Owner>[] = [
       const todas = [...atividade.edit.mentions.filter((p) => !mentions.some((m) => m.id === p.id)), ...mentions]
       await demandas.editDemandaComment(user, id, atividade.id, texto, todas)
       return `Comentário ${atividade.id} da demanda ${id} ${texto ? 'editado' : 'apagado'}.`
+    },
+  },
+  {
+    name: 'anexar_arquivo_demanda',
+    description:
+      'Anexa um arquivo local a uma demanda do OpenProject (o GitHub não aceita anexo pela API), em nome da pessoa, visível para o time. ' +
+      'caminho: absoluto. Antes de chamar, diga à pessoa qual arquivo vai anexar e só anexe depois que ela aprovar.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string' }, caminho: { type: 'string' }, nome: { type: 'string', description: 'Nome do anexo; sem ele, o do arquivo.' } }, required: ['id', 'caminho'] },
+    run: async (a, user) => {
+      const id = idDemanda(a.id)
+      const caminho = (str(a.caminho) ?? '').replace(/^~(?=\/)/, os.homedir())
+      if (!path.isAbsolute(caminho)) throw new HttpError(400, 'Informe o caminho absoluto do arquivo')
+      const st = fs.statSync(caminho, { throwIfNoEntry: false })
+      if (!st?.isFile()) throw new HttpError(404, `Arquivo não encontrado: ${caminho}`)
+      if (st.size > MAX_ANEXO) throw new HttpError(400, `Arquivo grande demais (${Math.ceil(st.size / 1024 / 1024)} MB; o limite é ${MAX_ANEXO / 1024 / 1024} MB)`)
+      const fileName = str(a.nome) ?? path.basename(caminho)
+      const d = await demandas.attachToDemanda(user, id, { fileName, contentType: guessType(fileName, 'application/octet-stream'), data: fs.readFileSync(caminho).toString('base64') })
+      const novo = d.attachments.filter((x) => x.fileName === fileName).at(-1)
+      return `Arquivo ${fileName} anexado à demanda ${d.label}${novo ? ` (anexo ${novo.id})` : ''}.`
     },
   },
   {
