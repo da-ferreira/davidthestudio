@@ -20,10 +20,28 @@ export const guessType = (fileName: string, type: string) =>
 const page = (text: string) =>
   `<!doctype html><meta charset="utf-8"><body style="font:14px Inter,system-ui,sans-serif;color:#737373;display:flex;height:90vh;align-items:center;justify-content:center;text-align:center">${text}</body>`
 
+const semPrevia = { contentType: 'text/html', content: page('Esse tipo de arquivo não tem pré-visualização.<br>Use Baixar para abrir no seu aparelho.') }
+
+// Na VPS não há Quick Look: o LibreOffice converte Word, Excel, PowerPoint, OpenDocument e afins em PDF.
+// Cada conversão tem o próprio perfil, senão duas ao mesmo tempo brigam pelo do usuário.
+async function libreOffice(content: Buffer, fileName: string) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'studio-previa-'))
+  try {
+    const file = path.join(dir, path.basename(fileName).replace(/[^\w.\- ]/g, '_') || 'anexo')
+    await fs.writeFile(file, content)
+    const args = [`-env:UserInstallation=file://${dir}/perfil`, '--headless', '--convert-to', 'pdf', '--outdir', path.join(dir, 'out'), file]
+    await new Promise<void>((resolve) => execFile('soffice', args, { timeout: 60_000 }, () => resolve()))
+    const pdf = (await fs.readdir(path.join(dir, 'out')).catch(() => [])).find((f) => f.endsWith('.pdf'))
+    return pdf ? { contentType: 'application/pdf', content: await fs.readFile(path.join(dir, 'out', pdf)) } : semPrevia
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => {})
+  }
+}
+
 // O Quick Look do macOS (o da barra de espaço no Finder) gera HTML ou PDF para Office, Pages, Keynote, TIFF, HEIC…
 export async function quickLook(content: Buffer, fileName: string): Promise<{ contentType: string; content: Buffer | string }> {
-  const fallback = { contentType: 'text/html', content: page('Esse tipo de arquivo não tem pré-visualização.<br>Use Baixar para abrir no Mac.') }
-  if (process.platform !== 'darwin') return fallback
+  const fallback = semPrevia
+  if (process.platform !== 'darwin') return libreOffice(content, fileName)
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'studio-previa-'))
   try {
     const file = path.join(dir, path.basename(fileName).replace(/[^\w.\- ]/g, '_') || 'anexo')
