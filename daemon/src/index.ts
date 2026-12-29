@@ -29,6 +29,7 @@ import * as sessions from './terminal-sessions.ts'
 import * as oficina from './oficina.ts'
 import * as tutorials from './tutorials.ts'
 import * as usage from './usage.ts'
+import * as uso from './uso.ts'
 
 const PORT = Number(process.env.STUDIO_PORT ?? 4700)
 const HOST = process.env.STUDIO_HOST ?? '127.0.0.1'
@@ -60,6 +61,17 @@ app.addHook('onRequest', async (req) => {
   if (!user) throw new HttpError(401, 'Entre para continuar')
   req.user = user
   if (url.startsWith('/api/admin/') && !user.admin) throw new HttpError(403, 'Só o administrador pode fazer isso')
+})
+
+app.addHook('onResponse', async (req, reply) => {
+  const nome = uso.ACOES[`${req.method} ${req.routeOptions.url}`]
+  if (!nome || !req.user || reply.statusCode >= 400) return
+  uso.contar(req.user, 'acao', nome)
+  const body = req.body as { text?: unknown; images?: unknown[] } | undefined
+  if (!req.url.startsWith('/api/chat')) return
+  const cmd = typeof body?.text === 'string' && /^\/([\w:-]+)/.exec(body.text.trim())
+  if (cmd) uso.contar(req.user, 'acao', `Comando /${cmd[1]}`)
+  if (body?.images?.length) uso.contar(req.user, 'acao', 'Oficina: imagem na mensagem')
 })
 
 function agent(a: string): AgentKind {
@@ -117,6 +129,11 @@ app.get('/api/me/connections', async (req) => conn.connections(req.user))
 app.get('/api/me/apple-ia', async () => appleIaStatus())
 app.post<{ Body: { texto?: string } }>('/api/apple-ia/revisar', async (req) => ({ texto: await revisar(req.body?.texto ?? '') }))
 app.get('/api/me/usage', async (req) => usage.usage(req.user))
+app.get<{ Querystring: { dias?: string } }>('/api/uso', async (req) => uso.resumo(req.user, Number(req.query.dias) || 0))
+app.post<{ Body: { tipo: string; nome: string } }>('/api/uso', async (req) => {
+  uso.contarDaTela(req.user, req.body?.tipo, req.body?.nome)
+  return { ok: true }
+})
 app.post<{ Params: { agent: AgentKind } }>('/api/me/agents/:agent/login', async (req) => {
   await conn.startLogin(req.user, agent(req.params.agent))
   return conn.agentStatus(req.user, req.params.agent)
@@ -515,7 +532,10 @@ app.get<{ Querystring: { id?: string; cols?: string; rows?: string } }>('/ws/ter
   socket.on('close', () => off())
   try {
     const { id } = req.query
-    if (id) key = await sessions.startTerminal(req.user, id, size)
+    if (id) {
+      key = await sessions.startTerminal(req.user, id, size)
+      uso.contar(req.user, 'acao', 'Oficina: abrir no terminal')
+    }
     else throw new HttpError(400, 'Diga o terminal')
   } catch (err) {
     send({ type: 'error', message: err instanceof Error ? err.message : 'Falha ao abrir o terminal' })

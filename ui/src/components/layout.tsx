@@ -8,6 +8,7 @@ import { NotificationsProvider } from '@/lib/notifications'
 import { useLousaMontador } from '@/lib/lousa'
 import { navegador } from '@/lib/navegador'
 import { cn } from '@/lib/utils'
+import { contarUso, TELAS } from '@/lib/uso'
 import { ABRIR_AO_LADO, abrirJanela, avisarJanelaDeCima, destacada, noLado, type MsgLado } from '@/lib/painel'
 
 // No app do Mac quem monta os desenhos da IA é uma janela escondida (/lousa-montador); no navegador, a própria tela.
@@ -35,6 +36,11 @@ export function Layout() {
   useEffect(() => {
     if (!destacada && pathname === '/' && firstMenuPage() !== '/') navigate(firstMenuPage(), { replace: true })
   }, [])
+
+  const tela = TELAS[pathname.split('/')[1] ?? '']
+  useEffect(() => {
+    if (tela) contarUso('tela', tela)
+  }, [tela])
 
   // O lado conta à janela de cima onde está, para trocar de lado e voltar ao reabrir.
   useEffect(() => {

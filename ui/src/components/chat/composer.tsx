@@ -9,6 +9,7 @@ import { ESFORCOS, MODOS } from '@/lib/chat'
 import { useDitado } from '@/lib/ditado'
 import { ACCEPTED } from '@/lib/images'
 import { cn } from '@/lib/utils'
+import { contarUso } from '@/lib/uso'
 
 // Os que o chat resolve por conta própria: no Claude Code eles abrem telas do terminal.
 const NOSSOS = [
@@ -260,6 +261,7 @@ export function Composer({
 
   const comando = (nome: ComandoNosso, texto?: string) => {
     setText('')
+    contarUso('acao', `Comando /${nome}`)
     if (nome === 'model' || nome === 'effort') setMenuModelo(true)
     else if (nome === 'plan') {
       onPrefs({ ...prefs, modo: 'plan' })

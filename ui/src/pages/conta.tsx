@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Link } from 'react-router'
 import { Topbar } from '@/components/topbar'
 import { ApiError, api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
@@ -82,6 +83,9 @@ export function Conta() {
             {note('password')}
           </div>
         </form>
+        <Link to="/uso" className="w-fit text-[13px] text-muted-foreground hover:text-foreground">
+          Ver o que você mais usa no studio →
+        </Link>
       </div>
     </>
   )

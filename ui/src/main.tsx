@@ -20,6 +20,7 @@ import { Terminais } from '@/pages/terminais'
 import { Rapido } from '@/pages/rapido'
 import { Lousas } from '@/pages/lousas'
 import { Memoria } from '@/pages/memoria'
+import { Uso } from '@/pages/uso'
 import { David } from '@/pages/david'
 import { LousaMontador } from '@/pages/lousa-montador'
 import { AuthGate } from '@/components/auth-gate'
@@ -75,6 +76,7 @@ createRoot(document.getElementById('root')!).render(
               }
             />
             <Route path="memoria" element={<Memoria />} />
+            <Route path="uso" element={<Uso />} />
             <Route path="tutoriais" element={<Tutoriais />} />
             <Route path="tutoriais/novo" element={<NovoTutorial />} />
             <Route path="tutoriais/:tutorialId" element={<Tutorial />} />

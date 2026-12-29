@@ -449,3 +449,8 @@ export type LousaSummary = { id: string; name: string; thumbnail: string | null;
 export type Lousa = LousaSummary & { scene: LousaScene | null; ops: LousaOp[] }
 // applied: id da última alteração da IA já aplicada na cena.
 export type LousaSave = { scene: LousaScene; thumbnail?: string | null; applied?: number }
+
+export type UsoTipo = 'tela' | 'acao'
+// dias: em quantos dias do período apareceu; ultimo: o dia mais recente (AAAA-MM-DD).
+export type UsoItem = { nome: string; vezes: number; dias: number; ultimo: string }
+export type UsoResumo = { telas: UsoItem[]; acoes: UsoItem[]; acoesConhecidas: string[]; desde: string | null }

@@ -233,6 +233,15 @@ db.exec(`
     resumo TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
   );
+  -- Quantas vezes por dia cada tela foi aberta e cada ação foi usada; nada do conteúdo.
+  CREATE TABLE IF NOT EXISTS uso (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    dia TEXT NOT NULL,
+    tipo TEXT NOT NULL,
+    nome TEXT NOT NULL,
+    vezes INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, dia, tipo, nome)
+  );
 `)
 
 // Antes havia um e-mail por pessoa, em credentials; os avisos dele ganham o id da conta na frente.
