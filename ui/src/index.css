@@ -190,6 +190,11 @@
 /* Altura útil das telas: com outra tela ao lado, as duas viram cartões com 8 px de margem. */
 :root {
   --tela: 100svh;
+  --rodape: max(12px, env(safe-area-inset-bottom));
+}
+/* Com o teclado aberto, a faixa de baixo do iPhone fica atrás dele. */
+html[data-teclado] {
+  --rodape: 8px;
 }
 html[data-lado] {
   --tela: calc(100svh - 16px);

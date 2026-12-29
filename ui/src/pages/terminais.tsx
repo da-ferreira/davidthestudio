@@ -357,7 +357,7 @@ export function Terminais() {
   )
 
   return (
-    <div className="flex h-[var(--tela)] min-h-0 flex-col overflow-hidden">
+    <div data-tela className="flex h-[var(--tela)] min-h-0 flex-col overflow-hidden">
       <Topbar
         crumbs={['Oficina', ...(project ? [project.name] : [])]}
         actions={
@@ -527,7 +527,7 @@ export function Terminais() {
                       <LinhasDeTemas temas={outros} onAbrir={(t) => abrir(t.folder, t.id)} />
                     </div>
                   )}
-                  <div className="mx-auto w-full max-w-[748px] shrink-0 px-[34px] pb-[max(12px,env(safe-area-inset-bottom))] @max-md/oficina:px-2.5">
+                  <div className="mx-auto w-full max-w-[748px] shrink-0 px-[34px] pb-[var(--rodape)] @max-md/oficina:px-2.5">
                     {tema && !!chat.estado?.tarefas.length && <Andamento key={tema.id} id={tema.id} tarefas={chat.estado.tarefas} />}
                     {composer}
                   </div>

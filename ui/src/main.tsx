@@ -26,11 +26,13 @@ import { LousaMontador } from '@/pages/lousa-montador'
 import { AuthGate } from '@/components/auth-gate'
 import { ErrorBoundary } from '@/components/error-boundary'
 import { registrarServiceWorker } from '@/lib/push'
+import { acompanharTeclado } from '@/lib/teclado'
 
 // No app do Mac a janela não tem barra de título: o CSS abre espaço para os botões da janela.
 if (navigator.userAgent.includes('Electron') && !noLado && location.pathname !== '/rapido' && location.pathname !== '/lousa-montador') document.documentElement.dataset.app = 'mac'
 if (naJanela) document.documentElement.dataset.janela = ''
 registrarServiceWorker()
+acompanharTeclado()
 
 // O Excalidraw é pesado: só carrega ao abrir uma lousa.
 const LousaEditor = lazy(() => import('@/pages/lousa').then((m) => ({ default: m.LousaEditor })))
