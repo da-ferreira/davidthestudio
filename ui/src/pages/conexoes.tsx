@@ -462,7 +462,7 @@ const MOTIVO: Record<NonNullable<AppleIaStatus['motivo']>, string> = {
 }
 
 const USOS_AUTOMATICOS = [
-  ['E-mail que chega', 'classifica (importante, convite, newsletter) e resume em uma linha; aparece no aviso do macOS, no sino e na lista da tela E-mail. Newsletter entra só no sino, sem aviso.'],
+  ['E-mail que chega', 'classifica (importante, convite, newsletter) e resume em uma linha; aparece no aviso, no sino e na lista da tela E-mail. Newsletter entra só no sino, sem aviso.'],
   ['Avisos do OpenProject e do GitHub', 'resume o comentário ou a alteração que gerou o aviso.'],
   ['Janelinha do ⌥Espaço', 'escreve o resumo do dia acima dos números de Hoje.'],
 ]
@@ -479,9 +479,14 @@ function AppleIaCard() {
 
   if (!status) return null
   return (
-    <Section title="IA da Apple" badge={status.disponivel ? <Connected text="Ativa · neste Mac" /> : <Badge className="bg-muted text-subtle">{MOTIVO[status.motivo ?? 'indisponivel']}</Badge>}>
+    <Section
+      title={status.motor === 'haiku' ? 'IA rápida' : 'IA da Apple'}
+      badge={status.disponivel ? <Connected text={status.motor === 'haiku' ? 'Ativa · Claude Haiku' : 'Ativa · neste Mac'} /> : <Badge className="bg-muted text-subtle">{MOTIVO[status.motivo ?? 'indisponivel']}</Badge>}
+    >
       <span className="text-[13px] text-muted-foreground">
-        O modelo do próprio Mac, sem internet e sem custo. Funciona sozinho, sem nada para ligar aqui.
+        {status.motor === 'haiku'
+          ? 'Fora do Mac, as tarefas curtas vão ao Claude Haiku pelo seu login do Claude; cada uma gasta um pouco do limite da assinatura.'
+          : 'O modelo do próprio Mac, sem internet e sem custo. Funciona sozinho, sem nada para ligar aqui.'}
         {status.motivo === 'desligada' && ' Para usar, ligue em Ajustes do Sistema → Apple Intelligence e Siri.'}
         {status.motivo === 'baixando' && ' O macOS ainda está baixando o modelo; volte daqui a pouco.'}
       </span>

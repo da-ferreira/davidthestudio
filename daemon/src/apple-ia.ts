@@ -1,4 +1,5 @@
 import { execFile, execFileSync } from 'node:child_process'
+import { query } from '@anthropic-ai/claude-agent-sdk'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -27,6 +28,24 @@ function helper(): string | null {
   return bin
 }
 
+// Fora do Mac (na VPS) as mesmas tarefas vão ao Claude Haiku: sem ferramentas, uma resposta só.
+// Gasta um pouco do limite da assinatura, por isso fica só onde a IA da Apple não existe.
+export const viaHaiku = process.platform !== 'darwin'
+
+async function haiku(instrucoes: string, prompt: string): Promise<string | null> {
+  try {
+    const q = query({ prompt, options: { model: 'haiku', systemPrompt: instrucoes, tools: [], maxTurns: 1, persistSession: false, settingSources: [], cwd: os.tmpdir() } })
+    for await (const m of q) if (m.type === 'result') return m.subtype === 'success' ? m.result.trim() || null : null
+  } catch {
+    // Sem login do Claude ou fora do ar: segue sem, como faria sem a IA da Apple.
+  }
+  return null
+}
+
+const TRIAGEM = `Você faz a triagem da caixa de entrada de um desenvolvedor brasileiro. Responda só com um JSON {"categoria": ..., "resumo": ...}.
+categoria: "importante" (alguém escrevendo diretamente, pedido, prazo, problema ou resposta esperada), "convite" (convite de reunião ou evento), "newsletter" (newsletter, promoção, marketing, aviso automático ou notificação de sistema) ou "outro".
+resumo: uma frase curta em português do Brasil dizendo o que o e-mail quer, sem repetir o remetente.`
+
 // null quando o modelo não está disponível (Apple Intelligence desligado, Mac sem suporte) ou falhou.
 function run(modo: string, entrada: string, timeout = 30_000): Promise<string | null> {
   const b = helper()
@@ -38,7 +57,7 @@ function run(modo: string, entrada: string, timeout = 30_000): Promise<string | 
 }
 
 export async function triarEmail(texto: string): Promise<EmailTriagem | null> {
-  const out = await run('triagem', texto.slice(0, LIMITE))
+  const out = viaHaiku ? (await haiku(TRIAGEM, texto.slice(0, LIMITE)))?.match(/\{[\s\S]*\}/)?.[0] : await run('triagem', texto.slice(0, LIMITE))
   try {
     return out ? (JSON.parse(out) as EmailTriagem) : null
   } catch {
@@ -47,6 +66,7 @@ export async function triarEmail(texto: string): Promise<EmailTriagem | null> {
 }
 
 export async function gerar(instrucoes: string, prompt: string): Promise<string | null> {
+  if (viaHaiku) return haiku(instrucoes, prompt.slice(0, LIMITE))
   return (await run('texto', JSON.stringify({ instrucoes, prompt: prompt.slice(0, LIMITE) }))) || null
 }
 
@@ -54,18 +74,19 @@ export async function gerar(instrucoes: string, prompt: string): Promise<string 
 export async function gerarOuFalhar(instrucoes: string, prompt: string) {
   if (prompt.length > LIMITE) throw new HttpError(400, 'Texto grande demais para a IA da Apple')
   const out = await gerar(instrucoes, prompt)
-  if (!out) throw new HttpError(503, 'A IA da Apple não respondeu (veja o estado dela em Conexões)')
+  if (!out) throw new HttpError(503, viaHaiku ? 'O Claude Haiku não respondeu (veja o login do Claude em Conexões)' : 'A IA da Apple não respondeu (veja o estado dela em Conexões)')
   return out
 }
 
 export async function appleIaStatus(): Promise<AppleIaStatus> {
-  if (!helper()) return { disponivel: false, motivo: process.platform === 'darwin' ? 'indisponivel' : 'so-mac' }
+  if (viaHaiku) return { disponivel: true, motivo: null, motor: 'haiku' }
+  if (!helper()) return { disponivel: false, motivo: 'indisponivel', motor: 'apple' }
   const out = await run('status', '', 10_000)
   try {
     const { motivo } = JSON.parse(out ?? '') as { motivo: AppleIaStatus['motivo'] }
-    return { disponivel: !motivo, motivo }
+    return { disponivel: !motivo, motivo, motor: 'apple' }
   } catch {
-    return { disponivel: false, motivo: 'indisponivel' }
+    return { disponivel: false, motivo: 'indisponivel', motor: 'apple' }
   }
 }
 

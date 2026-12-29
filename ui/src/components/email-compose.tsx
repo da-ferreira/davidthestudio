@@ -167,7 +167,7 @@ export function EmailCompose({ start, onClose, onSent }: { start: ComposeStart; 
           <span className="order-last w-full text-[12px] text-muted-foreground md:order-none md:w-auto">Nada é enviado sem você clicar em Enviar.</span>
           <div className="ml-auto flex flex-wrap justify-end gap-2">
             {appleIa && (
-              <Button variant="outline" disabled={!!busy || !text.trim()} onClick={revisar} title="Corrige e deixa mais claro, com a IA da Apple no próprio Mac">
+              <Button variant="outline" disabled={!!busy || !text.trim()} onClick={revisar} title="Corrige e deixa mais claro o texto">
                 {busy === 'revisar' ? <Loader2 className="size-3.5 animate-spin" /> : <SpellCheck className="size-3.5" />}
                 {busy === 'revisar' ? 'Revisando…' : 'Revisar'}
               </Button>

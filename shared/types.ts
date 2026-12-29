@@ -31,7 +31,8 @@ export type GithubStatus = { connected: boolean; account: string | null; machine
 export type VozEstado = { pronto: boolean; porcento: number }
 
 // IA da Apple (modelo do próprio Mac); motivo diz por que não está disponível.
-export type AppleIaStatus = { disponivel: boolean; motivo: 'desligada' | 'sem-suporte' | 'baixando' | 'indisponivel' | 'so-mac' | null }
+// motor: no Mac é o modelo da Apple; na VPS as mesmas tarefas vão ao Claude Haiku.
+export type AppleIaStatus = { disponivel: boolean; motivo: 'desligada' | 'sem-suporte' | 'baixando' | 'indisponivel' | 'so-mac' | null; motor: 'apple' | 'haiku' }
 
 // url: endereço base do OpenProject; account: nome do usuário lá.
 export type OpenProjectStatus = { connected: boolean; url: string | null; account: string | null }

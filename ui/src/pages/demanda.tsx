@@ -609,7 +609,7 @@ export function Demanda({ id, painel }: { id?: string; painel?: { onClose: () =>
                     <span className="text-[12px] text-muted-foreground">A IA usa o que estiver escrito como ideia, ou escreve uma atualização do andamento. Nada é postado sem você clicar em Comentar.</span>
                     <div className="flex shrink-0 gap-2">
                       {appleIa && (
-                        <Button size="sm" variant="outline" disabled={!!busy || !comment.trim()} onClick={revisar} title="Corrige e deixa mais claro, com a IA da Apple no próprio Mac">
+                        <Button size="sm" variant="outline" disabled={!!busy || !comment.trim()} onClick={revisar} title="Corrige e deixa mais claro o texto">
                           {busy === 'revisar' ? <Loader2 className="size-3.5 animate-spin" /> : <SpellCheck className="size-3.5" />}
                           {busy === 'revisar' ? 'Revisando…' : 'Revisar'}
                         </Button>
