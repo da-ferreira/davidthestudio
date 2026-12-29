@@ -27,47 +27,51 @@ U=studio
 CASA=/home/$U
 DADOS=$CASA/.studio
 export DEBIAN_FRONTEND=noninteractive
+# Tudo vai para o log; se algo falhar, o fim dele aparece na tela.
+LOG=/var/log/studio-instalar.log
+: > "$LOG"
+trap 'echo; echo "Falhou. Fim do log ($LOG):"; tail -25 "$LOG"' ERR
 como() { sudo -u $U -H bash -lc "$*"; }
 
 echo "== Pacotes do sistema"
 apt-get update -qq
 apt-get install -y -qq git curl ca-certificates build-essential cmake python3 unzip sqlite3 ufw fail2ban unattended-upgrades \
-  libreoffice-core libreoffice-writer libreoffice-calc libreoffice-impress --no-install-recommends >/dev/null
-if ! command -v node >/dev/null || [ "$(node -v | cut -c2- | cut -d. -f1)" -lt 22 ]; then
-  curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >/dev/null
-  apt-get install -y -qq nodejs >/dev/null
+  libreoffice-core libreoffice-writer libreoffice-calc libreoffice-impress --no-install-recommends >>"$LOG" 2>&1
+if ! command -v node >>"$LOG" 2>&1 || [ "$(node -v | cut -c2- | cut -d. -f1)" -lt 22 ]; then
+  curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >>"$LOG" 2>&1
+  apt-get install -y -qq nodejs >>"$LOG" 2>&1
 fi
 corepack enable
-if ! command -v gh >/dev/null; then
+if ! command -v gh >>"$LOG" 2>&1; then
   curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /usr/share/keyrings/githubcli-archive-keyring.gpg
   echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list
-  apt-get update -qq && apt-get install -y -qq gh >/dev/null
+  apt-get update -qq && apt-get install -y -qq gh >>"$LOG" 2>&1
 fi
 
 echo "== Usuário $U"
-id $U >/dev/null 2>&1 || useradd -m -s /bin/bash $U
+id $U >>"$LOG" 2>&1 || useradd -m -s /bin/bash $U
 # O repositório é do usuário do studio: o daemon grava a tela compilada e as dependências nele.
 chown -R $U:$U "$REPO"
 install -d -o $U -g $U -m 700 "$DADOS"
 
 echo "== Claude Code"
-como 'command -v claude >/dev/null || curl -fsSL https://claude.ai/install.sh | bash' >/dev/null
+como 'command -v claude || curl -fsSL https://claude.ai/install.sh | bash' >>"$LOG" 2>&1
 grep -q '.local/bin' $CASA/.profile || echo 'export PATH="$HOME/.local/bin:$PATH"' >> $CASA/.profile
 
 echo "== Dependências e tela"
-como "cd '$REPO' && corepack install >/dev/null && pnpm install --frozen-lockfile >/dev/null && pnpm --filter ui build >/dev/null"
+como "cd '$REPO' && corepack install && pnpm install --frozen-lockfile && pnpm --filter ui build" >>"$LOG" 2>&1
 
 echo "== Navegador (Chromium sem janela)"
-como "cd '$REPO/daemon' && npx playwright-core install chromium-headless-shell >/dev/null"
-(cd "$REPO/daemon" && npx playwright-core install-deps chromium-headless-shell >/dev/null)
+como "cd '$REPO/daemon' && npx playwright-core install chromium-headless-shell" >>"$LOG" 2>&1
+(cd "$REPO/daemon" && npx playwright-core install-deps chromium-headless-shell >>"$LOG" 2>&1)
 
 echo "== Microfone (Whisper)"
 VOZ=$DADOS/voz
 if [ ! -x $VOZ/voz ] || [ "$REPO/daemon/native/voz.cpp" -nt $VOZ/voz ]; then
   W=/opt/whisper.cpp
   [ -d $W ] || git clone -q --depth 1 --branch b5907 https://github.com/ggml-org/whisper.cpp $W
-  cmake -S $W -B $W/build -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_EXAMPLES=OFF -DWHISPER_BUILD_TESTS=OFF -DCMAKE_BUILD_TYPE=Release >/dev/null
-  cmake --build $W/build -j --target whisper >/dev/null
+  cmake -S $W -B $W/build -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_EXAMPLES=OFF -DWHISPER_BUILD_TESTS=OFF -DCMAKE_BUILD_TYPE=Release >>"$LOG" 2>&1
+  cmake --build $W/build -j --target whisper >>"$LOG" 2>&1
   install -d -o $U -g $U $VOZ
   g++ -O2 -std=c++17 "$REPO/daemon/native/voz.cpp" -I$W/include -I$W/ggml/include -o $VOZ/voz \
     $(find $W/build -name 'libwhisper.a') $(find $W/build -name 'libggml*.a' | sort -r) -fopenmp -lpthread
@@ -113,23 +117,23 @@ PrivateTmp=true
 WantedBy=multi-user.target
 EOF
 systemctl daemon-reload
-systemctl enable studio >/dev/null 2>&1
+systemctl enable studio >>"$LOG" 2>&1
 systemctl restart studio
 
 echo "== Cloudflare Tunnel"
-if ! command -v cloudflared >/dev/null; then
+if ! command -v cloudflared >>"$LOG" 2>&1; then
   curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg -o /usr/share/keyrings/cloudflare-main.gpg
   echo "deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main" > /etc/apt/sources.list.d/cloudflared.list
-  apt-get update -qq && apt-get install -y -qq cloudflared >/dev/null
+  apt-get update -qq && apt-get install -y -qq cloudflared >>"$LOG" 2>&1
 fi
 if [ -n "$CLOUDFLARE" ]; then
-  cloudflared service uninstall >/dev/null 2>&1 || true
-  cloudflared service install "$CLOUDFLARE" >/dev/null
+  cloudflared service uninstall >>"$LOG" 2>&1 || true
+  cloudflared service install "$CLOUDFLARE" >>"$LOG" 2>&1
 fi
 
 if [ -n "$VPN" ]; then
   echo "== OpenVPN"
-  apt-get install -y -qq openvpn openvpn-systemd-resolved >/dev/null
+  apt-get install -y -qq openvpn openvpn-systemd-resolved >>"$LOG" 2>&1
   install -m 600 "$VPN" /etc/openvpn/client/trabalho.conf
   usuario="${VPN_USUARIO:-}" senha="${VPN_SENHA:-}"
   [ -n "$usuario" ] || read -rp "Usuário da VPN: " usuario
@@ -145,15 +149,15 @@ up /etc/openvpn/update-systemd-resolved
 down /etc/openvpn/update-systemd-resolved
 down-pre
 EOF
-  systemctl enable --now openvpn-client@trabalho >/dev/null 2>&1
+  systemctl enable --now openvpn-client@trabalho >>"$LOG" 2>&1
   systemctl restart openvpn-client@trabalho
 fi
 
 echo "== Proteção da máquina"
-ufw default deny incoming >/dev/null
-ufw default allow outgoing >/dev/null
-ufw allow OpenSSH >/dev/null
-ufw --force enable >/dev/null
+ufw default deny incoming >>"$LOG" 2>&1
+ufw default allow outgoing >>"$LOG" 2>&1
+ufw allow OpenSSH >>"$LOG" 2>&1
+ufw --force enable >>"$LOG" 2>&1
 # Só desliga a senha no SSH se já houver uma chave; senão a pessoa ficaria trancada do lado de fora.
 if ls /root/.ssh/authorized_keys /home/*/.ssh/authorized_keys 2>/dev/null | xargs -r grep -lq '^ssh-'; then
   cat > /etc/ssh/sshd_config.d/10-studio.conf <<'EOF'
@@ -163,15 +167,15 @@ PermitRootLogin prohibit-password
 EOF
   systemctl reload ssh
 fi
-systemctl enable --now fail2ban >/dev/null 2>&1
+systemctl enable --now fail2ban >>"$LOG" 2>&1
 echo 'APT::Periodic::Update-Package-Lists "1"; APT::Periodic::Unattended-Upgrade "1";' > /etc/apt/apt.conf.d/20auto-upgrades
 
 echo "== Esperando o studio responder"
 for i in $(seq 1 60); do
-  curl -fs http://127.0.0.1:4700/api/health >/dev/null && break
+  curl -fs http://127.0.0.1:4700/api/health >>"$LOG" 2>&1 && break
   sleep 2
 done
-curl -fs http://127.0.0.1:4700/api/health >/dev/null || { echo "O studio não respondeu. Veja: journalctl -u studio -n 80"; exit 1; }
+curl -fs http://127.0.0.1:4700/api/health >>"$LOG" 2>&1 || { echo "O studio não respondeu. Veja: journalctl -u studio -n 80"; exit 1; }
 
 echo
 echo "Pronto: $(sed -n 's/^STUDIO_URL=//p' /etc/studio.env)"
