@@ -7,12 +7,12 @@ import type { VozEstado } from '@studio/shared'
 import { DATA_DIR } from './db.ts'
 import { HttpError } from './http-error.ts'
 
-const MODELO = path.join(DATA_DIR, 'voz', 'ggml-large-v3-turbo-q5_0.bin')
-const URL_MODELO = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin'
-const SHA = '394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2'
-const BYTES = 574_041_195
-// O modelo ocupa uns 800 MB de memória: sem uso, sai.
-const OCIOSO = 10 * 60_000
+const MODELO = path.join(DATA_DIR, 'voz', 'ggml-large-v3-q5_0.bin')
+const URL_MODELO = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-q5_0.bin'
+const SHA = 'd75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1'
+const BYTES = 1_081_140_203
+// O modelo ocupa uns 2 GB de memória: sem uso, sai.
+const OCIOSO = 5 * 60_000
 
 const BIN = [path.join(import.meta.dirname, 'voz'), path.join(import.meta.dirname, '../../app/voz/voz')].find((p) => fs.existsSync(p) && fs.statSync(p).isFile())
 
@@ -101,8 +101,8 @@ export async function transcrever(data: string, nomes: string[]): Promise<{ text
   if (!preparar().pronto) throw new HttpError(409, 'O modelo de voz ainda está baixando')
   const audio = Buffer.from(data ?? '', 'base64')
   if (!audio.length || audio.length % 2) throw new HttpError(400, 'Áudio inválido')
-  // O Whisper escreve do jeito que lê aqui: por isso os termos do dia a dia e os nomes do projeto.
-  const vocabulario = `Conversa sobre programação no studio: commit, push, pull request, branch, develop, merge, deploy, migration, layout, print, chat, Figma, Claude, CLAUDE.md, builder, VM da Hostinger, ${nomes.join(', ')}.`
+  // O Whisper escreve do jeito que lê aqui, e acerta mais com os termos dentro de expressões do que soltos.
+  const vocabulario = `Fala sobre programação no studio, projeto ${nomes.join(', ')}. Termos: fazer o commit, dar um push na develop, branch nova, pull request, merge, rodar o deploy, migration, layout, template, print, chat, Figma, Claude, CLAUDE.md, VM da Hostinger.`
   const texto = await new Promise<string>((ok, erro) => {
     const p = abrir()
     espera.push({ ok, erro })

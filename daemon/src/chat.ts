@@ -824,11 +824,15 @@ export function caminho(user: User, pasta: string, p: string): { path: string | 
   return { path: oficina.searchIn(root, limpo).find((f) => f.endsWith(`/${limpo}`)) ?? null }
 }
 
-// O projeto e as pastas dele, para o microfone acertar os nomes.
+// O projeto e as pastas dele (as mexidas por último primeiro), para o microfone acertar os nomes.
 export function nomes(user: User, pasta: string): string[] {
   const root = projeto(user, pasta)
-  const pastas = fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.') && d.name !== 'node_modules')
-  return [path.basename(root), ...pastas.map((d) => d.name)].slice(0, 25)
+  const pastas = fs
+    .readdirSync(root, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && !d.name.startsWith('.') && d.name !== 'node_modules')
+    .map((d) => ({ nome: d.name, em: fs.statSync(path.join(root, d.name)).mtimeMs }))
+    .sort((a, b) => b.em - a.em)
+  return [path.basename(root), ...pastas.slice(0, 20).map((d) => d.nome)]
 }
 
 export function anexar(nome: string, data: string): { path: string } {

@@ -24,14 +24,6 @@ func responder(_ r: [String: String]) {
   FileHandle.standardOutput.write(try! JSONSerialization.data(withJSONObject: r) + Data("\n".utf8))
 }
 
-// No silêncio o Whisper inventa frases ("Legendas por…"): sem nenhum trecho com volume de fala, nem pergunta a ele.
-func temFala(_ s: [Float]) -> Bool {
-  stride(from: 0, to: s.count, by: 1600).contains { i in
-    let j = s[i..<min(i + 1600, s.count)]
-    return (j.reduce(0) { $0 + $1 * $1 } / Float(j.count)).squareRoot() > 0.004
-  }
-}
-
 whisper_log_set({ _, _, _ in }, nil)
 var cp = whisper_context_default_params()
 cp.use_gpu = true
@@ -39,6 +31,15 @@ cp.flash_attn = true
 guard let ctx = whisper_init_from_file_with_params(CommandLine.arguments[1], cp) else {
   responder(["erro": "O modelo de voz não abriu"])
   _exit(1)
+}
+
+// Sem fala o Whisper inventa frases ("Legendas por…"): quem diz se há fala é o Silero.
+let vad = whisper_vad_init_from_file_with_params(
+  URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().appendingPathComponent("silero.bin").path, whisper_vad_default_context_params())
+func temFala(_ s: [Float]) -> Bool {
+  guard let vad, whisper_vad_detect_speech(vad, s, Int32(s.count)) else { return true }
+  let trechos = UnsafeBufferPointer(start: whisper_vad_probs(vad), count: Int(whisper_vad_n_probs(vad)))
+  return trechos.contains { $0 > 0.5 }
 }
 
 while let vocabulario = bloco(), let audio = bloco() {
@@ -50,7 +51,8 @@ while let vocabulario = bloco(), let audio = bloco() {
   let longo = s.count > 28 * 16000
   // Áudio com menos de 1 s é recusado.
   if s.count < 17600 { s += [Float](repeating: 0, count: 17600 - s.count) }
-  var p = whisper_full_default_params(WHISPER_SAMPLING_GREEDY)
+  var p = whisper_full_default_params(WHISPER_SAMPLING_BEAM_SEARCH)
+  p.beam_search.beam_size = 5
   p.print_progress = false
   p.print_realtime = false
   p.print_timestamps = false
