@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto'
+import * as servidor from './navegador-servidor.ts'
 import type { Tool, ToolResult } from './studio-tools.ts'
 
-// O navegador mora no app do Mac (app/navegador.mjs); o daemon só repassa o pedido pelo canal do processo.
+// Dentro do app do Mac o navegador é dele (app/navegador.mjs) e o daemon só repassa o pedido pelo canal do processo;
+// sem o app (VPS), é o Chromium do próprio daemon.
+export const doApp = !!process.send
 const TIMEOUT_MS = 60_000
 const waiting = new Map<string, { resolve: (r: ToolResult) => void; reject: (e: Error) => void }>()
 
@@ -15,7 +18,7 @@ process.on('message', (m: { kind?: string; id: string; result?: ToolResult; erro
 })
 
 function pedir(op: string, args: Record<string, unknown> = {}): Promise<ToolResult> {
-  if (!process.send) return Promise.reject(new Error('O navegador do studio só existe no app do Mac.'))
+  if (!doApp) return servidor.executar(op, args)
   const id = randomUUID()
   return new Promise((resolve, reject) => {
     waiting.set(id, { resolve, reject })
@@ -27,7 +30,7 @@ function pedir(op: string, args: Record<string, unknown> = {}): Promise<ToolResu
 }
 
 const ONDE =
-  'O navegador fica dentro do david the studio (Oficina → Navegador), com logins próprios, e a pessoa vê o que você faz. ' +
+  'O navegador fica dentro do david the studio (Oficina → Navegador), com logins próprios, e a pessoa vê o que você faz, no Mac ou no celular. ' +
   'Prefira estas ferramentas ao Claude in Chrome: elas não mexem no Chrome da pessoa.'
 
 export const NAVEGADOR_TOOLS: Tool<unknown>[] = [

@@ -457,3 +457,17 @@ export type UsoTipo = 'tela' | 'acao'
 // dias: em quantos dias do período apareceu; ultimo: o dia mais recente (AAAA-MM-DD).
 export type UsoItem = { nome: string; vezes: number; dias: number; ultimo: string }
 export type UsoResumo = { telas: UsoItem[]; acoes: UsoItem[]; acoesConhecidas: string[]; desde: string | null }
+
+// Navegador do studio: o estado é o mesmo no app do Mac e na VPS.
+export type NavTab = { id: string; title: string; url: string; loading: boolean }
+export type NavEstado = { tabs: NavTab[]; ativa: string | null; voltar: boolean; avancar: boolean; agente: boolean; log: string[]; erros: number }
+// /ws/navegador (VPS): a tela manda as ações da barra, o tamanho da área e o mouse e o teclado sobre a imagem.
+export type NavRemotoIn =
+  | { tipo: 'acao'; op: string; arg?: string }
+  | { tipo: 'ver'; ligado: boolean }
+  | { tipo: 'tamanho'; width: number; height: number }
+  | { tipo: 'mouse'; evento: 'move' | 'down' | 'up'; x: number; y: number; botao: 'left' | 'right' | 'middle' }
+  | { tipo: 'rolar'; dx: number; dy: number }
+  | { tipo: 'tecla'; tecla: string }
+  | { tipo: 'texto'; texto: string }
+export type NavRemotoOut = { tipo: 'estado'; estado: NavEstado } | { tipo: 'quadro'; jpeg: string }

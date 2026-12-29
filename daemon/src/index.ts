@@ -31,6 +31,8 @@ import * as tutorials from './tutorials.ts'
 import * as usage from './usage.ts'
 import * as uso from './uso.ts'
 import * as push from './push.ts'
+import { doApp } from './navegador.ts'
+import * as navServidor from './navegador-servidor.ts'
 
 const PORT = Number(process.env.STUDIO_PORT ?? 4700)
 const HOST = process.env.STUDIO_HOST ?? '127.0.0.1'
@@ -508,6 +510,17 @@ app.post<{ Body: { ids?: string[] } }>('/api/notifications/read', async (req) =>
     ;(source === 'email' ? email.markSeen(req.user, ids) : demandas.markNotificationsRead(req.user, source, ids)).catch((e) => req.log.warn(`Não marcou como lida em ${source}: ${e.message}`))
   }
   return notifications.listNotifications(req.user.id)
+})
+// Navegador da VPS ao vivo na tela; dentro do app do Mac quem mostra é o próprio app.
+app.get('/ws/navegador', { websocket: true }, (socket) => {
+  if (doApp) return socket.close(4409, 'O navegador é o do app do Mac')
+  const t = navServidor.conectarTela((m) => socket.readyState === socket.OPEN && socket.send(JSON.stringify(m)))
+  socket.on('message', (raw: Buffer) => {
+    try {
+      t.receber(JSON.parse(String(raw)))
+    } catch {}
+  })
+  socket.on('close', t.sair)
 })
 app.get('/ws/notifications', { websocket: true }, (socket, req) => {
   const off = notifications.subscribe(req.user.id, (m) => socket.send(JSON.stringify(m)))
