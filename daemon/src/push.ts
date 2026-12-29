@@ -43,8 +43,9 @@ export function enviar(userId: string, aviso: { id: string; title: string; body:
   vapid()
   const corpo = JSON.stringify(aviso)
   for (const r of rows)
-    webpush.sendNotification({ endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth } }, corpo, { TTL: 3600 }).catch((e: { statusCode?: number }) => {
+    webpush.sendNotification({ endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth } }, corpo, { TTL: 3600 }).catch((e: { statusCode?: number; body?: string; message?: string }) => {
       // 404/410: o aparelho saiu (desinstalou, limpou os dados); as outras falhas são passageiras.
       if (e.statusCode === 404 || e.statusCode === 410) db.prepare('DELETE FROM push_inscricoes WHERE endpoint = ?').run(r.endpoint)
+      else console.error('Web Push recusado:', e.statusCode, e.body ?? e.message)
     })
 }

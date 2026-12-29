@@ -60,6 +60,9 @@ function avisarSistema(userId: string, aviso: { id: string; title: string; body:
 // Só o aviso do sistema, sem entrar no sino.
 export const notifySystem = (userId: string, title: string, body: string, link: string) => avisarSistema(userId, { id: crypto.randomUUID(), title, body, link })
 
+// Só os aparelhos inscritos no Web Push.
+export const notifyPush = (userId: string, title: string, body: string, link: string) => push.enviar(userId, { id: crypto.randomUUID(), title, body, link })
+
 // Pede para a tela reler a lista (mudou algo que não foi uma notificação nova).
 export const refresh = (userId: string) => emit(userId, { kind: 'notifications' })
 

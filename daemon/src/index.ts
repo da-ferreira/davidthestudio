@@ -309,6 +309,10 @@ app.post<ComId & { Body: ChatCommit }>('/api/chat/:id/commit', async (req) => ch
 app.get<ComId>('/ws/chat/:id', { websocket: true }, (socket, req) => {
   try {
     socket.on('close', chat.assinar(req.user, req.params.id, (m) => socket.send(JSON.stringify(m satisfies ChatWs))))
+    // A tela manda 1 ou 0 conforme aparece ou se esconde.
+    if (req.headers['user-agent']?.includes('Electron')) return
+    socket.on('message', (d: Buffer) => chat.olhar(req.params.id, socket, String(d) === '1'))
+    socket.on('close', () => chat.olhar(req.params.id, socket, false))
   } catch {
     socket.close(4404, 'Tema não encontrado')
   }

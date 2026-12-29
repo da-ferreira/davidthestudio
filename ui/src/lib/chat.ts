@@ -56,8 +56,10 @@ export function useChat(id: string | null): Chat {
     let fim = false
     let trabalhava = false
     let timer: ReturnType<typeof setTimeout>
+    const olhar = () => sock.readyState === WebSocket.OPEN && sock.send(document.visibilityState === 'visible' ? '1' : '0')
     const conectar = () => {
       sock = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/chat/${id}`)
+      sock.onopen = olhar
       sock.onmessage = (msg) => {
         const m = JSON.parse(msg.data) as ChatWs
         if (m.kind === 'estado') {
@@ -80,8 +82,10 @@ export function useChat(id: string | null): Chat {
       }
     }
     conectar()
+    document.addEventListener('visibilitychange', olhar)
     return () => {
       fim = true
+      document.removeEventListener('visibilitychange', olhar)
       clearTimeout(timer)
       sock.close()
     }

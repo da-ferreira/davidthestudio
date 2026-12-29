@@ -76,6 +76,13 @@ const EDITORAS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
 const vivas = new Map<string, Viva>()
 const abrindo = new Map<string, Promise<Viva>>()
 const ouvintes = new Map<string, Set<(m: ChatWs) => void>>()
+// Telas fora do app do Mac com o tema à vista: só elas dispensam o aviso no celular.
+const olhando = new Map<string, Set<object>>()
+export function olhar(id: string, tela: object, sim: boolean) {
+  const set = olhando.get(id) ?? new Set()
+  if (sim) olhando.set(id, set.add(tela))
+  else if (set.delete(tela) && !set.size) olhando.delete(id)
+}
 // Sobrevive ao processo parado: o tema segue nos abertos enquanto houver o que revisar.
 const mudancas = new Map<string, ChatMudancas>()
 
@@ -351,7 +358,10 @@ async function terminou(user: User, id: string, v: Viva, m: Extract<SDKMessage, 
   mudou(user, id)
   descansar(id, v)
   temas.tocar(id)
-  if (!v.trabalhando && m.num_turns > 0 && !ouvintes.get(id)?.size) temas.avisar(id, 'fim', 'Claude terminou')
+  if (!v.trabalhando && m.num_turns > 0) {
+    if (!ouvintes.get(id)?.size) temas.avisar(id, 'fim', 'Claude terminou')
+    else if (!olhando.get(id)?.size) temas.avisarCelular(id, 'Claude terminou')
+  }
   const { sessionId, env } = temas.terminalContext(user, id)
   const [uso] = await Promise.all([
     v.q.getContextUsage().catch(() => null),

@@ -9,7 +9,7 @@ import { DATA_DIR, db } from './db.ts'
 import * as demandas from './demandas/index.ts'
 import { HttpError } from './http-error.ts'
 import { memoriaDoProjeto } from './memoria.ts'
-import { notifySystem } from './notifications.ts'
+import { notifyPush, notifySystem } from './notifications.ts'
 import * as term from './terminals.ts'
 
 type Row = { id: string; folder: string; name: string | null; auto_title: string | null; demanda: string | null; session_id: string; archived_at: string | null; updated_at: string }
@@ -41,8 +41,15 @@ export const responder = (id: string) => atencao.delete(id)
 
 export function avisar(id: string, kind: TerminalAtencao['kind'], message: string) {
   atencao.set(id, { kind, message, at: new Date().toISOString() })
+  mandar(id, message, notifySystem)
+}
+
+// O tema está aberto em alguma tela (a do Mac, por exemplo), mas ninguém o vê no celular.
+export const avisarCelular = (id: string, message: string) => mandar(id, message, notifyPush)
+
+function mandar(id: string, message: string, enviar: typeof notifySystem) {
   const r = db.prepare('SELECT user_id, name, auto_title, folder FROM terminals WHERE id = ?').get(id) as (Pick<Row, 'name' | 'auto_title' | 'folder'> & { user_id: string }) | undefined
-  if (r) notifySystem(r.user_id, message, [r.name || r.auto_title, path.basename(r.folder)].filter(Boolean).join(' · '), `/terminais?t=${id}`)
+  if (r) enviar(r.user_id, message, [r.name || r.auto_title, path.basename(r.folder)].filter(Boolean).join(' · '), `/terminais?t=${id}`)
 }
 
 const aberto = (id: string) => term.hasTerminal(key(id)) || chat.aberto(id)
