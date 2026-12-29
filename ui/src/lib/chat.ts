@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ChatCapacidades, ChatEstado, ChatEvento, ChatModo, ChatPrefs, ChatWs } from '@studio/shared'
+import type { ChatCapacidades, ChatEstado, ChatEvento, ChatModo, ChatParcial, ChatPrefs, ChatWs } from '@studio/shared'
 import { api } from '@/lib/api'
 import { recarregarTerminais } from '@/lib/projetos'
 
@@ -28,13 +28,14 @@ export type Chat = {
   pronto: boolean
   eventos: ChatEvento[]
   anteriores: number
-  parcial: string
+  parcial: ChatParcial
   estado: ChatEstado | null
   erro: string | null
   verTudo: () => void
 }
 
-const VAZIO = { pronto: false, eventos: [] as ChatEvento[], anteriores: 0, parcial: '', estado: null as ChatEstado | null, erro: null as string | null }
+const NADA: ChatParcial = { text: '', pensando: '', passo: null }
+const VAZIO = { pronto: false, eventos: [] as ChatEvento[], anteriores: 0, parcial: NADA, estado: null as ChatEstado | null, erro: null as string | null }
 
 export function useChat(id: string | null): Chat {
   const [s, setS] = useState(VAZIO)
@@ -53,10 +54,10 @@ export function useChat(id: string | null): Chat {
         if (m.kind === 'estado') {
           setS((x) => ({ ...x, estado: m.estado }))
           recarregarTerminais()
-        } else if (m.kind === 'parcial') setS((x) => ({ ...x, parcial: m.text }))
-        else if (m.kind === 'evento') setS((x) => ({ ...x, parcial: m.evento.type === 'text' ? '' : x.parcial, eventos: [...x.eventos, m.evento] }))
+        } else if (m.kind === 'parcial') setS((x) => ({ ...x, parcial: m }))
+        else if (m.kind === 'evento') setS((x) => ({ ...x, parcial: m.evento.type === 'text' || m.evento.type === 'tool' ? NADA : x.parcial, eventos: [...x.eventos, m.evento] }))
         else {
-          setS((x) => ({ ...x, pronto: true, erro: null, parcial: '', eventos: m.eventos, anteriores: m.anteriores }))
+          setS((x) => ({ ...x, pronto: true, erro: null, parcial: NADA, eventos: m.eventos, anteriores: m.anteriores }))
           // Reconectou com o começo já aberto: busca de novo a conversa inteira.
           if (inteiro.current && m.anteriores) carregar()
         }
@@ -238,9 +239,21 @@ export function fazendo(t: Tool | undefined): { verbo: string; alvo: string } {
   return { verbo: 'Cavando', alvo }
 }
 
-export const duracao = (desde: string, agora: number) => {
+// A ferramenta que ele ainda está escrevendo.
+export function preparando({ name, input, linhas }: NonNullable<ChatParcial['passo']>): { verbo: string; alvo: string } {
+  const t: Tool = { id: '', at: '', type: 'tool', tool: '', name, input }
+  if (MUDAS.has(name)) return { verbo: 'Pensando', alvo: '' }
+  if (name === 'Bash') return { verbo: 'Escrevendo o comando', alvo: input.description ?? (input.command ?? '').split('\n')[0] }
+  if (EDITA.test(name)) return { verbo: 'Escrevendo', alvo: [tituloDoPasso(t).alvo, linhas > 1 && `${linhas} linhas`].filter(Boolean).join(', ') }
+  return fazendo(t)
+}
+
+// O último parágrafo do resumo do pensamento, sem os asteriscos.
+export const pensamento = (text: string) => text.trim().split(/\n\s*\n/).at(-1)!.replace(/\*\*/g, '').replace(/\s+/g, ' ')
+
+export const duracao = (desde: string, agora: number, comSegundos = false) => {
   const s = Math.max(0, Math.round((agora - Date.parse(desde)) / 1000))
-  return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`
+  return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min${comSegundos ? ` ${s % 60} s` : ''}` : `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`
 }
 
 const dia = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()

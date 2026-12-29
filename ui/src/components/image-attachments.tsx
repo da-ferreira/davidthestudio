@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from 'react'
 import { ImagePlus, LoaderCircle, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { ACCEPTED, MAX_IMAGES, checkFile, imageUrl, uploadImage } from '@/lib/images'
 import { cn } from '@/lib/utils'
 
@@ -131,7 +132,9 @@ export function AttachmentPreview({ attachments }: { attachments: Attachments })
         <div className="flex flex-wrap gap-2">
           {attachments.items.map((i) => (
             <div key={i.key} className="group relative size-16 overflow-hidden rounded-[10px] border">
-              <img src={i.url} alt="" className={cn('size-full object-cover', !i.id && 'opacity-50')} />
+              <Ampliavel src={i.url} className="size-full">
+                <img src={i.url} alt="" className={cn('size-full object-cover', !i.id && 'opacity-50')} />
+              </Ampliavel>
               {!i.id && <LoaderCircle className="absolute inset-0 m-auto size-4 animate-spin text-muted-foreground" />}
               <button
                 type="button"
@@ -150,15 +153,30 @@ export function AttachmentPreview({ attachments }: { attachments: Attachments })
   )
 }
 
-// Imagens de uma mensagem já enviada; clicar abre a imagem inteira.
+// Clicar abre a imagem inteira por cima da tela; Esc ou clicar fora fecha.
+function Ampliavel({ src, className, children }: { src: string; className?: string; children: React.ReactNode }) {
+  return (
+    <Dialog>
+      <DialogTrigger className={cn('block cursor-zoom-in', className)} aria-label="Abrir imagem">
+        {children}
+      </DialogTrigger>
+      <DialogContent aria-describedby={undefined} className="block w-fit max-w-[94vw] bg-transparent p-0 ring-0 sm:max-w-[94vw]" showCloseButton={false}>
+        <DialogTitle className="sr-only">Imagem anexada</DialogTitle>
+        <img src={src} alt="Imagem anexada" className="max-h-[90vh] max-w-full rounded-xl bg-background object-contain" />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// Imagens de uma mensagem já enviada.
 export function UserImages({ ids }: { ids?: string[] }) {
   if (!ids?.length) return null
   return (
     <div className="flex flex-wrap gap-2">
       {ids.map((id) => (
-        <a key={id} href={imageUrl(id)} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-[10px] border bg-background">
+        <Ampliavel key={id} src={imageUrl(id)} className="overflow-hidden rounded-[10px] border bg-background">
           <img src={imageUrl(id)} alt="Imagem anexada" loading="lazy" className="max-h-40 max-w-[240px] object-contain" />
-        </a>
+        </Ampliavel>
       ))}
     </div>
   )

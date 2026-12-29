@@ -47,6 +47,9 @@ type Viva = {
   eventos: ChatEvento[]
   vistos: Set<string>
   parcial: string
+  pensando: string
+  // Ferramenta que o Claude ainda está escrevendo: o JSON chega aos pedaços.
+  passo: { name: string; json: string } | null
   trabalhando: string | null
   resumindo: boolean
   perguntas: Map<string, Aberta>
@@ -113,8 +116,7 @@ export function assinar(user: User, id: string, fn: (m: ChatWs) => void) {
   const corte = daPessoa.length > ULTIMAS ? daPessoa.at(-ULTIMAS)! : 0
   fn({ kind: 'historico', eventos: eventos.slice(corte), anteriores: Math.max(0, daPessoa.length - ULTIMAS) })
   fn({ kind: 'estado', estado: estadoDe(user, id) })
-  const parcial = vivas.get(id)?.parcial
-  if (parcial) fn({ kind: 'parcial', text: parcial })
+  fn(parcialDe(id))
   const set = ouvintes.get(id) ?? new Set()
   ouvintes.set(id, set.add(fn))
   if (!vivas.get(id)?.perguntas.size && !temas.emTerminal(id)) temas.responder(id)
@@ -132,7 +134,7 @@ function opcoes(cwd: string, env: Record<string, string>): Options {
     env,
     // O claude instalado, o mesmo do terminal: o que vem no SDK é mais antigo e não tem os modelos novos.
     pathToClaudeCodeExecutable: claudeBin(env),
-    extraArgs: { chrome: null, 'replay-user-messages': null },
+    extraArgs: { chrome: null, 'replay-user-messages': null, 'thinking-display': 'summarized' },
   }
 }
 
@@ -173,7 +175,7 @@ async function iniciar(user: User, id: string, prefs: ChatPrefs): Promise<Viva> 
   const entrada = filaDeEntrada()
   fs.mkdirSync(ANEXOS, { recursive: true })
 
-  const v = { cwd, eventos, vistos: new Set(eventos.map((e) => e.id)), parcial: '', trabalhando: null, resumindo: false, perguntas: new Map(), fila: [], prefs, contexto: null, comando: null, guardada: false, enviar: entrada.por } as unknown as Viva
+  const v = { cwd, eventos, vistos: new Set(eventos.map((e) => e.id)), parcial: '', pensando: '', passo: null, trabalhando: null, resumindo: false, perguntas: new Map(), fila: [], prefs, contexto: null, comando: null, guardada: false, enviar: entrada.por } as unknown as Viva
   v.q = query({
     prompt: entrada,
     options: {
@@ -208,7 +210,7 @@ async function iniciar(user: User, id: string, prefs: ChatPrefs): Promise<Viva> 
     if (vivas.get(id) !== v) return
     if (erro) registrar(id, v, { id: randomUUID(), at: agora(), type: 'aviso', text: `O Claude parou: ${erro}`, error: true })
     vivas.delete(id)
-    emitir(id, { kind: 'parcial', text: '' })
+    emitir(id, parcialDe(id))
     emitir(id, { kind: 'estado', estado: estadoDe(user, id) })
   })()
   return v
@@ -233,13 +235,29 @@ function descansar(id: string, v: Viva) {
   v.ocioso.unref()
 }
 
+const CAMPOS = /"(command|description|file_path|notebook_path|pattern|path|url|query|skill)"\s*:\s*"((?:[^"\\]|\\.)*)/g
+function parcialDe(id: string): ChatWs {
+  const v = vivas.get(id)
+  if (!v) return { kind: 'parcial', text: '', pensando: '', passo: null }
+  const input: Record<string, string> = {}
+  for (const [, k, valor] of v.passo?.json.matchAll(CAMPOS) ?? []) {
+    try {
+      input[k] ??= JSON.parse(`"${valor}"`).slice(0, 300)
+    } catch {
+      // Cortado no meio de um \u: o próximo pedaço completa.
+    }
+  }
+  const passo = v.passo && { name: v.passo.name, input, linhas: v.passo.json.split('\\n').length }
+  return { kind: 'parcial', text: v.parcial, pensando: v.pensando, passo }
+}
+
 let atraso: NodeJS.Timeout | null = null
 const comParcial = new Set<string>()
 function mandarParcial(id: string) {
   comParcial.add(id)
   atraso ??= setTimeout(() => {
     atraso = null
-    for (const x of comParcial) emitir(x, { kind: 'parcial', text: vivas.get(x)?.parcial ?? '' })
+    for (const x of comParcial) emitir(x, parcialDe(x))
     comParcial.clear()
   }, 60)
 }
@@ -249,19 +267,24 @@ function tratar(user: User, id: string, v: Viva, m: SDKMessage) {
   if ('parent_tool_use_id' in m && m.parent_tool_use_id) return
   if (m.type === 'stream_event') {
     const e = m.event
-    if (e.type === 'content_block_start') v.parcial = ''
-    else if (e.type === 'content_block_delta' && e.delta.type === 'text_delta') {
-      v.parcial += e.delta.text
-      mandarParcial(id)
-    }
+    if (e.type === 'content_block_start') {
+      v.parcial = v.pensando = ''
+      v.passo = e.content_block.type === 'tool_use' ? { name: e.content_block.name, json: '' } : null
+    } else if (e.type === 'content_block_delta') {
+      if (e.delta.type === 'text_delta') v.parcial += e.delta.text
+      else if (e.delta.type === 'thinking_delta') v.pensando += e.delta.thinking
+      else if (e.delta.type === 'input_json_delta' && v.passo) v.passo.json += e.delta.partial_json
+      else return
+    } else return
+    mandarParcial(id)
     return
   }
   if (m.type === 'assistant') {
     registrar(id, v, ...doAssistente(m.uuid, agora(), m.message.content))
-    if (m.message.content.some((b) => b.type === 'text')) {
-      v.parcial = ''
-      mandarParcial(id)
-    }
+    if (m.message.content.some((b) => b.type === 'text')) v.parcial = ''
+    v.pensando = ''
+    v.passo = null
+    mandarParcial(id)
     return
   }
   if (m.type === 'user') {
@@ -295,7 +318,12 @@ function tratar(user: User, id: string, v: Viva, m: SDKMessage) {
 async function terminou(user: User, id: string, v: Viva, m: Extract<SDKMessage, { type: 'result' }>) {
   v.trabalhando = v.fila.length ? agora() : null
   v.resumindo = false
-  if (m.subtype !== 'success' && m.errors?.length && m.stop_reason !== null) registrar(id, v, { id: m.uuid, at: agora(), type: 'aviso', text: m.errors.join('\n'), error: true })
+  v.pensando = ''
+  v.passo = null
+  mandarParcial(id)
+  // Interromper também termina em "erro", com um diagnóstico interno do Claude Code.
+  const erros = m.subtype === 'success' || m.stop_reason === null ? [] : (m.errors ?? []).filter((e) => !e.startsWith('[ede_diagnostic]'))
+  if (erros.length) registrar(id, v, { id: m.uuid, at: agora(), type: 'aviso', text: erros.join('\n'), error: true })
   mudou(user, id)
   descansar(id, v)
   temas.tocar(id)

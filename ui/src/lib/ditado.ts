@@ -22,7 +22,8 @@ export function useDitado(focar: () => void, escrever: (falado: string) => void)
     ouvindo,
     alternar() {
       focar()
-      if (nativo) return nativo()
+      // O clique tirou o foco da caixa; sem a espera, o macOS ainda não vê um campo de texto e recusa com um bipe.
+      if (nativo) return void setTimeout(nativo, 200)
       if (atual.current) return atual.current.stop()
       const r = new Voz!()
       r.lang = 'pt-BR'

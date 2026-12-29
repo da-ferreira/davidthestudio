@@ -235,6 +235,7 @@ export function Terminais() {
       void abrirNoTerminal()
     }
   }
+  const parar = () => void (tema && act(api(`/chat/${tema.id}/parar`, { method: 'POST' })))
   const pedirVolta = useCallback((alvo: string) => setPainel({ kind: 'voltar', alvo }), [])
 
   const outros = useMemo(() => {
@@ -260,7 +261,7 @@ export function Terminais() {
       trabalhando={!!chat.estado?.trabalhando && !pergunta}
       ultima={chat.eventos.findLast((e) => e.type === 'user')?.text}
       onEnviar={enviar}
-      onParar={() => tema && act(api(`/chat/${tema.id}/parar`, { method: 'POST' }))}
+      onParar={parar}
       onComando={comando}
       onContexto={() => setPainel({ kind: 'arquivos' })}
     />
@@ -399,6 +400,7 @@ export function Terminais() {
                         onResponder={responder}
                         onRevisar={(foco) => setPainel({ kind: 'alteracoes', foco })}
                         onVoltar={pedirVolta}
+                        onParar={parar}
                       />
                     )
                   ) : (

@@ -365,12 +365,14 @@ export type ChatEstado = {
   mudancas: ChatMudancas | null
 }
 export type ChatMensagem = { text: string; images?: string[]; prefs?: ChatPrefs }
+export type ChatParcial = { text: string; pensando: string; passo: { name: string; input: Record<string, string>; linhas: number } | null }
 export type ChatWs =
   | { kind: 'estado'; estado: ChatEstado }
   // anteriores: mensagens da pessoa que ficaram de fora do trecho enviado.
   | { kind: 'historico'; eventos: ChatEvento[]; anteriores: number }
   | { kind: 'evento'; evento: ChatEvento }
-  | { kind: 'parcial'; text: string }
+  // O que está saindo agora: texto da resposta, resumo do pensamento ou uma ferramenta ainda sendo escrita.
+  | ({ kind: 'parcial' } & ChatParcial)
 export type ChatComando = { name: string; description: string; hint: string }
 export type ChatModelo = { value: string; label: string; esforcos: string[] }
 export type ChatCapacidades = { comandos: ChatComando[]; modelos: ChatModelo[]; modelo: string; esforco: string | null }

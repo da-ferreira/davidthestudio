@@ -1,11 +1,11 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronRight, ChevronUp, Copy, Undo2 } from 'lucide-react'
-import type { ChatEstado, ChatPergunta, ChatResposta, Question } from '@studio/shared'
+import type { ChatEstado, ChatFila, ChatPergunta, ChatResposta, Question } from '@studio/shared'
 import { Diff, MaisMenos } from '@/components/chat/diff'
 import { UserImages } from '@/components/image-attachments'
 import { Markdown } from '@/components/markdown'
 import { Button } from '@/components/ui/button'
-import { type Chat, diaDe, duracao, fazendo, type Parte, type Passo, resumoDoTrabalho, tituloDoPasso, type Turno, turnos, type Usuario } from '@/lib/chat'
+import { type Chat, diaDe, duracao, fazendo, type Parte, type Passo, pensamento, preparando, resumoDoTrabalho, tituloDoPasso, type Tool, type Turno, turnos, type Usuario } from '@/lib/chat'
 import { cn } from '@/lib/utils'
 
 const UMA_HORA = 3_600_000
@@ -17,6 +17,7 @@ export function Conversa({
   onResponder,
   onRevisar,
   onVoltar,
+  onParar,
 }: {
   chat: Chat
   balao: string
@@ -25,6 +26,7 @@ export function Conversa({
   onResponder: (pergunta: string, r: ChatResposta) => Promise<unknown>
   onRevisar: (commit: boolean) => void
   onVoltar: (id: string) => void
+  onParar: () => void
 }) {
   const { eventos, estado, parcial, anteriores } = chat
   const trabalhando = !!estado?.trabalhando
@@ -62,8 +64,18 @@ export function Conversa({
   }
 
   const pergunta = estado?.perguntas[0]
-  const usos = eventos.findLast((e) => e.type === 'tool')
-  const semResposta = usos?.type === 'tool' && !eventos.some((e) => e.type === 'tool_result' && e.tool === usos.tool) ? usos : undefined
+  const rodando = useMemo(() => {
+    const prontas = new Set(eventos.flatMap((e) => (e.type === 'tool_result' ? [e.tool] : [])))
+    const inicio = eventos.findLastIndex((e) => e.type === 'user')
+    return eventos.slice(inicio + 1).filter((e) => e.type === 'tool' && !prontas.has(e.tool)) as Tool[]
+  }, [eventos])
+  const agora = () => {
+    if (estado!.resumindo) return { verbo: 'Enterrando os ossos', alvo: 'resumindo a conversa' }
+    if (parcial.text) return { verbo: 'Escrevendo', alvo: '' }
+    if (parcial.passo) return preparando(parcial.passo)
+    const { verbo, alvo } = fazendo(rodando[0])
+    return { verbo, alvo: rodando.length > 1 ? `${alvo} e mais ${rodando.length - 1}` : alvo }
+  }
   return (
     <div
       ref={caixa}
@@ -83,19 +95,16 @@ export function Conversa({
           topo
         )}
         {lista.map((t, i) => (
-          <TurnoView key={t.id} t={t} quando={separador(lista[i - 1], t, i === 0 && anteriores === 0)} balao={balao} onVoltar={onVoltar} />
+          <TurnoView key={t.id} t={t} quando={separador(lista[i - 1], t, i === 0 && anteriores === 0)} balao={balao} onVoltar={onVoltar} vivo={trabalhando && i === lista.length - 1 && !parcial.text} />
         ))}
-        {parcial && <Markdown text={parcial} codigoFechado className="text-[15px] text-body" />}
+        {parcial.text && <Markdown text={parcial.text} codigoFechado className="text-[15px] text-body" />}
         {pergunta ? (
           <Pergunta key={pergunta.id} p={pergunta} mais={estado!.perguntas.length - 1} onResponder={(r) => onResponder(pergunta.id, r)} />
         ) : (
-          estado?.trabalhando && <Cachorro estado={estado} {...(estado.resumindo ? { verbo: 'Enterrando os ossos', alvo: 'resumindo a conversa' } : parcial ? { verbo: 'Escrevendo', alvo: '' } : fazendo(semResposta))} />
+          estado?.trabalhando && <Cachorro estado={estado} {...agora()} pensando={pensamento(parcial.pensando)} />
         )}
         {estado?.fila.map((f) => (
-          <div key={f.id} className="flex flex-col items-end gap-1">
-            <Balao m={{ id: f.id, at: '', type: 'user', text: f.text, images: f.images }} balao={balao} />
-            <span className="text-[12px] text-faint">na fila</span>
-          </div>
+          <NaFila key={f.id} f={f} onAgora={onParar} />
         ))}
         {!trabalhando && !pergunta && estado?.mudancas && (
           <div className="-mt-1 flex gap-1">
@@ -112,19 +121,44 @@ export function Conversa({
   )
 }
 
+// Entra sozinha entre um passo e outro; "Enviar agora" interrompe, e a fila que sobra roda em seguida.
+function NaFila({ f, onAgora }: { f: ChatFila; onAgora: () => void }) {
+  const [enviada, setEnviada] = useState(false)
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <Balao m={{ id: f.id, at: '', type: 'user', text: f.text, images: f.images }} balao="bg-muted text-muted-foreground" />
+      <span className="flex items-center gap-2.5 pr-1 text-[12.5px] text-muted-foreground">
+        Na fila
+        <button
+          type="button"
+          disabled={enviada}
+          title="Interrompe o que ele está fazendo"
+          className="font-medium text-foreground underline-offset-4 hover:underline disabled:opacity-50"
+          onClick={() => {
+            setEnviada(true)
+            onAgora()
+          }}
+        >
+          Enviar agora
+        </button>
+      </span>
+    </div>
+  )
+}
+
 function separador(antes: Turno | undefined, t: Turno, comeco: boolean) {
   if (!t.at) return null
   if (!antes?.at) return comeco && diaDe(t.at) === 'Hoje' ? null : diaDe(t.at, true)
   return Date.parse(t.at) - Date.parse(antes.at) > UMA_HORA || diaDe(antes.at) !== diaDe(t.at) ? diaDe(t.at, true) : null
 }
 
-const TurnoView = memo(function TurnoView({ t, quando, balao, onVoltar }: { t: Turno; quando: string | null; balao: string; onVoltar: (id: string) => void }) {
+const TurnoView = memo(function TurnoView({ t, quando, balao, onVoltar, vivo }: { t: Turno; quando: string | null; balao: string; onVoltar: (id: string) => void; vivo: boolean }) {
   return (
     <>
       {quando && <span className="self-center text-[12.5px] text-faint">{quando}</span>}
       {t.user && <Balao m={t.user} balao={balao} onVoltar={onVoltar} />}
-      {t.partes.map((p) => (
-        <ParteView key={p.id} p={p} balao={balao} />
+      {t.partes.map((p, i) => (
+        <ParteView key={p.id} p={p} balao={balao} vivo={vivo && i === t.partes.length - 1} />
       ))}
     </>
   )
@@ -179,7 +213,7 @@ function Copiar({ text, className }: { text: string; className?: string }) {
   )
 }
 
-function ParteView({ p, balao }: { p: Parte; balao: string }) {
+function ParteView({ p, balao, vivo }: { p: Parte; balao: string; vivo: boolean }) {
   if (p.kind === 'resposta')
     return (
       <>
@@ -187,7 +221,7 @@ function ParteView({ p, balao }: { p: Parte; balao: string }) {
         <Balao m={{ id: p.id, at: '', type: 'user', text: p.text }} balao={balao} />
       </>
     )
-  if (p.kind === 'trabalho') return <Trabalho passos={p.passos} />
+  if (p.kind === 'trabalho') return <Trabalho passos={p.passos} vivo={vivo} />
   if (p.kind === 'texto')
     return (
       <div className="group/texto relative">
@@ -216,17 +250,20 @@ function Saida({ text }: { text: string }) {
   )
 }
 
-function Trabalho({ passos }: { passos: Passo[] }) {
+// Enquanto trabalha, os últimos passos ficam à vista; o que ainda roda aparece ao lado do cachorro.
+const PASSOS_VIVOS = 5
+function Trabalho({ passos, vivo }: { passos: Passo[]; vivo: boolean }) {
   const [aberto, setAberto] = useState(false)
+  const visiveis = aberto ? passos : vivo ? passos.filter((p) => p.kind === 'passo' && p.res).slice(-PASSOS_VIVOS) : []
   return (
     <div className="flex flex-col gap-1">
       <button type="button" aria-expanded={aberto} onClick={() => setAberto(!aberto)} className="flex items-center gap-1.5 self-start text-left text-[14px] text-muted-foreground hover:text-foreground">
         {resumoDoTrabalho(passos)}
         <ChevronRight className={cn('size-3.5 shrink-0 transition-transform', aberto && 'rotate-90')} />
       </button>
-      {aberto && (
+      {visiveis.length > 0 && (
         <div className="mt-1 flex flex-col">
-          {passos.map((p) => (p.kind === 'fala' ? <Markdown key={p.id} text={p.text} codigoFechado className="py-1.5 text-[14px] text-subtle" /> : <PassoView key={p.tool.id} p={p} />))}
+          {visiveis.map((p) => (p.kind === 'fala' ? <Markdown key={p.id} text={p.text} codigoFechado className="py-1.5 text-[14px] text-subtle" /> : <PassoView key={p.tool.id} p={p} />))}
         </div>
       )}
     </div>
@@ -266,22 +303,25 @@ function PassoView({ p }: { p: Extract<Passo, { kind: 'passo' }> }) {
   )
 }
 
-function Cachorro({ estado, verbo, alvo }: { estado: ChatEstado; verbo: string; alvo: string }) {
+function Cachorro({ estado, verbo, alvo, pensando }: { estado: ChatEstado; verbo: string; alvo: string; pensando: string }) {
   const [agora, setAgora] = useState(Date.now())
   useEffect(() => {
     const t = setInterval(() => setAgora(Date.now()), 1000)
     return () => clearInterval(t)
   }, [])
   return (
-    <div className="flex items-center gap-2.5 text-[14px]" role="status">
-      <img src="/icone.png" alt="" className="size-[30px] shrink-0 rounded-[9px] border border-line motion-safe:animate-[farejar_1.6s_ease-in-out_infinite]" />
-      <span className="shrink-0 font-medium">{verbo}</span>
-      {alvo && (
-        <span className="min-w-0 truncate text-muted-foreground" title={alvo}>
-          {alvo}
-        </span>
-      )}
-      <span className="shrink-0 text-[13px] text-muted-foreground tabular-nums">{duracao(estado.trabalhando!, agora)}</span>
+    <div className="flex flex-col gap-1.5 text-[14px]" role="status">
+      <div className="flex items-center gap-2.5">
+        <img src="/icone.png" alt="" className="size-[30px] shrink-0 rounded-[9px] border border-line motion-safe:animate-[farejar_1.6s_ease-in-out_infinite]" />
+        <span className="brilho shrink-0 font-medium">{verbo}</span>
+        {alvo && (
+          <span className="min-w-0 truncate text-muted-foreground" title={alvo}>
+            {alvo}
+          </span>
+        )}
+        <span className="shrink-0 text-[13px] text-muted-foreground tabular-nums">{duracao(estado.trabalhando!, agora, true)}</span>
+      </div>
+      {pensando && <p className="line-clamp-2 pl-10 text-[13.5px] text-muted-foreground">{pensando}</p>}
     </div>
   )
 }

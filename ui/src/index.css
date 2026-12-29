@@ -279,3 +279,16 @@ html[data-app]:not([data-fullscreen]) [data-slot='sidebar-wrapper']:has([data-sl
   0%, 100% { transform: rotate(-5deg); }
   50% { transform: rotate(5deg); }
 }
+/* Uma luz passa pelo verbo ("Pensando") enquanto ele trabalha. */
+@keyframes brilho {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .brilho {
+    color: transparent;
+    background: linear-gradient(100deg, var(--foreground) 40%, color-mix(in oklab, var(--foreground) 25%, transparent) 50%, var(--foreground) 60%) 0 0 / 200% 100%;
+    background-clip: text;
+    animation: brilho 1.8s linear infinite;
+  }
+}
