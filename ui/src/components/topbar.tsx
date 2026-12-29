@@ -17,8 +17,9 @@ export function Topbar({ crumbs, actions }: { crumbs: string[]; actions?: ReactN
   const raiz = '/' + (pathname.split('/')[1] ?? '')
   const voltar = crumbs.length > 1 && pathname !== raiz ? raiz : null
   const mobile = useIsMobile()
+  // No celular fica preso no topo, com fundo: sem isso, o iOS 27 desfoca o começo da página.
   return (
-    <header data-topbar className="@container/topbar flex h-12 shrink-0 items-center gap-3 border-b border-sidebar-border px-3">
+    <header data-topbar className="@container/topbar flex h-12 shrink-0 items-center gap-3 border-b border-sidebar-border px-3 max-md:sticky max-md:top-0 max-md:z-20 max-md:bg-background">
       {!destacada && <SidebarTrigger className="text-muted-foreground" />}
       {/* Apertado, os nomes do caminho encolhem antes dos botões; os do começo, primeiro. */}
       <nav className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden whitespace-nowrap text-muted-foreground">

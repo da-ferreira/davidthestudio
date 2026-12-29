@@ -16,8 +16,8 @@ function vapid() {
     chaves = webpush.generateVAPIDKeys()
     fs.writeFileSync(ARQUIVO, JSON.stringify(chaves), { mode: 0o600 })
   }
-  // A Apple recusa o envio sem um contato https: ou mailto: no "sub".
-  webpush.setVapidDetails(process.env.STUDIO_URL || 'mailto:studio@localhost', chaves!.publicKey, chaves!.privateKey)
+  // A Apple exige um contato https: ou mailto: no "sub" e recusa localhost (BadJwtToken).
+  webpush.setVapidDetails(process.env.STUDIO_URL || 'mailto:studio@example.com', chaves!.publicKey, chaves!.privateKey)
   return chaves!
 }
 
