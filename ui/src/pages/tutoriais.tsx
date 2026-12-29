@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Topbar } from '@/components/topbar'
 import { api } from '@/lib/api'
+import { Cachorro } from '@/components/cachorro'
 
 export const TUTORIAL_STATUS: Record<TutorialStatus, { label: string; className: string }> = {
   planning: { label: 'Listando prints', className: 'bg-info-soft text-info' },
@@ -30,6 +31,7 @@ export function Tutoriais() {
         <h1 className="text-[30px] font-semibold tracking-[-0.03em]">Tutoriais</h1>
         {items?.length === 0 && (
           <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed py-16 text-center">
+            <Cachorro traco gesto="curioso" className="size-14 opacity-70" />
             <div className="font-medium">Nenhum tutorial ainda</div>
             <p className="max-w-sm text-muted-foreground">Conte o que o tutorial deve ensinar; o agente diz quais prints precisa, você anexa e ele monta o passo a passo.</p>
           </div>

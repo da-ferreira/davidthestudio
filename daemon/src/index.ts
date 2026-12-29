@@ -3,7 +3,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify'
 import websocket from '@fastify/websocket'
-import type { AgentKind, ApiError, ChatCommit, ChatMensagem, ChatPrefs, ChatRegra, ChatResposta, ChatWs, DavidDia, DemandaOrigem, DemandaPatch, DemandaPerson, DemandaQuery, EmailOutgoing, EmailRef, EmailServer, DavidWs, LousaSave, NewDemanda, NovaDavidConversa, NovaMemoria, NewTerminal, Health, NewTutorial, NewUser, TerminalIn, TerminalOut, TerminalPatch, UploadedImage, User } from '@studio/shared'
+import type { AgentKind, ApiError, ChatAparte, ChatCommit, ChatMensagem, ChatPrefs, ChatRegra, ChatResposta, ChatWs, DavidDia, DemandaOrigem, DemandaPatch, DemandaPerson, DemandaQuery, EmailOutgoing, EmailRef, EmailServer, DavidWs, LousaSave, NewDemanda, NovaDavidConversa, NovaMemoria, NewTerminal, Health, NewTutorial, NewUser, TerminalIn, TerminalOut, TerminalPatch, UploadedImage, User } from '@studio/shared'
 import * as auth from './auth.ts'
 import { startBackups } from './backup.ts'
 import { appleIaStatus, revisar } from './apple-ia.ts'
@@ -203,6 +203,8 @@ app.post<{ Body: ChatRegra & { folder: string } }>('/api/chat/regras/tirar', asy
 app.get<DaPasta>('/api/chat/arquivos', async (req) => chat.arquivos(req.user, req.query.folder, req.query.q ?? ''))
 app.post<{ Body: { name: string; data: string } }>('/api/chat/anexos', { bodyLimit: 40 * 1024 * 1024 }, async (req) => chat.anexar(req.body?.name, req.body?.data))
 app.get<DaPasta>('/api/chat/busca', async (req) => chat.buscar(req.user, req.query.folder, req.query.q ?? ''))
+app.get<DaPasta>('/api/chat/minhas', async (req) => chat.minhasMensagens(req.user, req.query.folder, req.query.id))
+app.get<DaPasta>('/api/chat/caminho', async (req) => chat.caminho(req.user, req.query.folder, req.query.q ?? ''))
 app.get<ComId>('/api/chat/:id/historico', async (req) => chat.historico(req.user, req.params.id))
 app.post<ComId & { Body: ChatMensagem }>('/api/chat/:id/mensagens', async (req) => {
   await chat.enviar(req.user, req.params.id, req.body)
@@ -218,6 +220,29 @@ app.post<ComId>('/api/chat/:id/parar', async (req) => {
   await chat.parar(req.params.id)
   return { ok: true }
 })
+app.post<ComId>('/api/chat/:id/fila/enviar', async (req) => {
+  sessions.terminalKey(req.user, req.params.id)
+  await chat.enviarJa(req.params.id)
+  return { ok: true }
+})
+app.delete<{ Params: { id: string; item: string } }>('/api/chat/:id/fila/:item', async (req) => {
+  sessions.terminalKey(req.user, req.params.id)
+  return chat.tirarDaFila(req.user, req.params.id, req.params.item)
+})
+app.post<ComId>('/api/chat/:id/segundo-plano', async (req) => {
+  sessions.terminalKey(req.user, req.params.id)
+  return { ok: await chat.segundoPlano(req.params.id) }
+})
+app.get<{ Params: { id: string; item: string } }>('/api/chat/:id/tarefas/:item', async (req) => {
+  sessions.terminalKey(req.user, req.params.id)
+  return chat.saidaDaTarefa(req.params.id, req.params.item)
+})
+app.delete<{ Params: { id: string; item: string } }>('/api/chat/:id/tarefas/:item', async (req) => {
+  sessions.terminalKey(req.user, req.params.id)
+  await chat.pararTarefa(req.params.id, req.params.item)
+  return { ok: true }
+})
+app.post<ComId & { Body: { pergunta: string; antes: ChatAparte[] } }>('/api/chat/:id/aparte', async (req) => chat.aparte(req.user, req.params.id, req.body.pergunta, req.body.antes ?? []))
 app.put<ComId & { Body: ChatPrefs }>('/api/chat/:id/prefs', async (req) => {
   sessions.terminalKey(req.user, req.params.id)
   await chat.ajustar(req.user, req.params.id, req.body)

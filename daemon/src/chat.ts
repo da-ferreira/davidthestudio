@@ -8,6 +8,7 @@ import { type CanUseTool, forkSession, type Options, type PermissionResult, type
 import type {
   ChatAchado,
   ChatAlteracoes,
+  ChatAparte,
   ChatCapacidades,
   ChatCommit,
   ChatCommitFeito,
@@ -21,6 +22,7 @@ import type {
   ChatPrefs,
   ChatRegra,
   ChatResposta,
+  ChatTarefa,
   ChatWs,
   OficinaRepo,
   Question,
@@ -54,6 +56,8 @@ type Viva = {
   resumindo: boolean
   perguntas: Map<string, Aberta>
   fila: ChatFila[]
+  tarefas: ChatTarefa[]
+  sugestao: string | null
   prefs: ChatPrefs
   contexto: number | null
   comando: ChildProcess | null
@@ -97,6 +101,8 @@ function estadoDe(user: User, id: string): ChatEstado {
     prefs: v?.prefs ?? null,
     contexto: v?.contexto ?? (ctx && Math.min(100, Math.round((ctx.used / ctx.window) * 100))),
     mudancas: mudancas.get(id) ?? null,
+    tarefas: v?.tarefas ?? [],
+    sugestao: v?.sugestao ?? null,
   }
 }
 
@@ -175,7 +181,7 @@ async function iniciar(user: User, id: string, prefs: ChatPrefs): Promise<Viva> 
   const entrada = filaDeEntrada()
   fs.mkdirSync(ANEXOS, { recursive: true })
 
-  const v = { cwd, eventos, vistos: new Set(eventos.map((e) => e.id)), parcial: '', pensando: '', passo: null, trabalhando: null, resumindo: false, perguntas: new Map(), fila: [], prefs, contexto: null, comando: null, guardada: false, enviar: entrada.por } as unknown as Viva
+  const v = { cwd, eventos, vistos: new Set(eventos.map((e) => e.id)), parcial: '', pensando: '', passo: null, trabalhando: null, resumindo: false, perguntas: new Map(), fila: [], tarefas: [], sugestao: null, prefs, contexto: null, comando: null, guardada: false, enviar: entrada.por } as unknown as Viva
   v.q = query({
     prompt: entrada,
     options: {
@@ -186,6 +192,7 @@ async function iniciar(user: User, id: string, prefs: ChatPrefs): Promise<Viva> 
       ...(prefs.modelo && { model: prefs.modelo }),
       ...(prefs.esforco && { effort: prefs.esforco as Options['effort'] }),
       includePartialMessages: true,
+      promptSuggestions: lerJson(path.join(configDir(env), 'settings.json')).promptSuggestionEnabled !== false,
       enableFileCheckpointing: true,
       systemPrompt: { type: 'preset', preset: 'claude_code', ...(instrucoes && { append: instrucoes }) },
       canUseTool: (tool, input, o) => perguntar(user, id, v, tool, input, o),
@@ -230,7 +237,8 @@ const mudou = (user: User, id: string) => emitir(id, { kind: 'estado', estado: e
 function descansar(id: string, v: Viva) {
   clearTimeout(v.ocioso)
   v.ocioso = setTimeout(() => {
-    if (!v.trabalhando && !v.perguntas.size) void encerrar(id, true)
+    if (v.tarefas.length) descansar(id, v)
+    else if (!v.trabalhando && !v.perguntas.size) void encerrar(id, true)
   }, PARADA)
   v.ocioso.unref()
 }
@@ -267,6 +275,13 @@ function tratar(user: User, id: string, v: Viva, m: SDKMessage) {
   if ('parent_tool_use_id' in m && m.parent_tool_use_id) return
   if (m.type === 'stream_event') {
     const e = m.event
+    if (e.type === 'message_start') {
+      // Tarefa em segundo plano que termina faz o Claude voltar a falar sem mensagem da pessoa.
+      const mudaram = !v.trabalhando || v.sugestao
+      v.trabalhando ??= agora()
+      v.sugestao = null
+      return void (mudaram && mudou(user, id))
+    }
     if (e.type === 'content_block_start') {
       v.parcial = v.pensando = ''
       v.passo = e.content_block.type === 'tool_use' ? { name: e.content_block.name, json: '' } : null
@@ -286,6 +301,11 @@ function tratar(user: User, id: string, v: Viva, m: SDKMessage) {
     v.passo = null
     mandarParcial(id)
     return
+  }
+  if (m.type === 'prompt_suggestion') {
+    if (v.trabalhando) return
+    v.sugestao = m.suggestion
+    return mudou(user, id)
   }
   if (m.type === 'user') {
     const conteudo = m.message.content
@@ -307,6 +327,10 @@ function tratar(user: User, id: string, v: Viva, m: SDKMessage) {
       v.resumindo = m.status === 'compacting'
       if (m.status) v.trabalhando ??= agora()
       if (m.permissionMode) v.prefs = { ...v.prefs, modo: m.permissionMode as ChatPrefs['modo'] }
+      mudou(user, id)
+    } else if (m.subtype === 'background_tasks_changed') {
+      const antes = new Map(v.tarefas.map((t) => [t.id, t]))
+      v.tarefas = m.tasks.filter((t) => !t.ambient).map((t) => antes.get(t.task_id) ?? { id: t.task_id, descricao: t.description, comando: t.task_type === 'local_bash', desde: agora() })
       mudou(user, id)
     } else if (m.subtype === 'compact_boundary') registrar(id, v, { id: m.uuid, at: agora(), type: 'aviso', text: 'O começo da conversa foi resumido para liberar contexto.' })
     else if (m.subtype === 'local_command_output' && m.content.trim()) registrar(id, v, { id: m.uuid, at: agora(), type: 'saida', text: m.content })
@@ -394,6 +418,7 @@ export async function enviar(user: User, id: string, m: ChatMensagem) {
   const v = await abrir(user, id, m.prefs ?? PADRAO)
   clearTimeout(v.ocioso)
   v.guardada = false
+  v.sugestao = null
   temas.responder(id)
   temas.tocar(id)
   if (!temas.titulo(id)) temas.gravarTitulo(id, cortar(text.split('\n')[0] || 'Imagem', 60))
@@ -456,6 +481,71 @@ export async function parar(id: string) {
   await v.q.interrupt().catch(() => {})
 }
 
+const PARALELAS = new Set(['Bash', 'Agent', 'Task'])
+function rodando(v: Viva) {
+  const prontas = new Set(v.eventos.flatMap((e) => (e.type === 'tool_result' ? [e.tool] : [])))
+  const inicio = v.eventos.findLastIndex((e) => e.type === 'user')
+  return v.eventos.slice(inicio + 1).flatMap((e) => (e.type === 'tool' && !prontas.has(e.tool) ? [e] : []))
+}
+
+// O ⌃B do terminal: o comando continua rodando e o Claude segue a conversa.
+// Nos primeiros segundos o Claude Code ainda não aceita; se o comando acabar na espera, dá no mesmo.
+export async function segundoPlano(id: string): Promise<boolean> {
+  const v = vivas.get(id)
+  if (!v || !rodando(v).length) return false
+  for (const limite = Date.now() + 5000; Date.now() < limite; await new Promise((r) => setTimeout(r, 300))) {
+    const atuais = rodando(v)
+    if (!atuais.length) return true
+    if (v.perguntas.size || !atuais.every((e) => PARALELAS.has(e.name))) return false
+    const foram = await Promise.all(atuais.map((e) => v.q.backgroundTasks(e.tool).catch(() => false)))
+    if (foram.every(Boolean)) return true
+  }
+  return false
+}
+
+// "Enviar agora": o que dá para seguir em segundo plano segue; o resto é interrompido.
+export async function enviarJa(id: string) {
+  if (!vivas.get(id)?.fila.length) return
+  if (!(await segundoPlano(id))) await parar(id)
+}
+
+// Estes o SDK já faz, mas ainda não declara nos tipos.
+type Extras = { cancelAsyncMessage: (uuid: string) => Promise<boolean>; askSideQuestion: (q: string, o: { history: { question: string; response: string }[] }) => Promise<{ response: string } | null> }
+
+export async function tirarDaFila(user: User, id: string, mensagemId: string): Promise<ChatFila> {
+  const v = vivas.get(id)
+  const f = v?.fila.find((x) => x.id === mensagemId)
+  if (!v || !f || !(await (v.q as unknown as Extras).cancelAsyncMessage(mensagemId))) throw new HttpError(409, 'O Claude já começou a ler essa mensagem')
+  v.fila = v.fila.filter((x) => x.id !== mensagemId)
+  mudou(user, id)
+  return f
+}
+
+// Pergunta que enxerga a conversa mas não entra nela.
+export async function aparte(user: User, id: string, pergunta: string, antes: ChatAparte[]): Promise<ChatAparte> {
+  if (!pergunta?.trim()) throw new HttpError(400, 'Escreva a pergunta')
+  temas.terminalKey(user, id)
+  const v = await abrir(user, id, PADRAO)
+  if (!v.trabalhando) descansar(id, v)
+  const r = await (v.q as unknown as Extras).askSideQuestion(pergunta, { history: antes.map((a) => ({ question: a.pergunta, response: a.resposta })) })
+  if (!r) throw new HttpError(409, 'Mande a primeira mensagem do tema antes de perguntar à parte')
+  return { pergunta, resposta: r.response }
+}
+
+export async function pararTarefa(id: string, tarefa: string) {
+  await vivas.get(id)?.q.stopTask(tarefa)
+}
+
+export function saidaDaTarefa(id: string, tarefa: string): { text: string } {
+  const v = vivas.get(id)
+  if (!v?.tarefas.some((t) => t.id === tarefa)) throw new HttpError(404, 'Essa tarefa já terminou')
+  for (const e of v.eventos) {
+    const file = e.type === 'tool_result' && e.output.match(/written to: (\S+\.output)/)?.[1]
+    if (file && path.basename(file) === `${tarefa}.output` && fs.existsSync(file)) return { text: fs.readFileSync(file, 'utf8').slice(-20_000) }
+  }
+  return { text: '' }
+}
+
 export async function ajustar(user: User, id: string, prefs: ChatPrefs) {
   const v = vivas.get(id)
   if (!v) return
@@ -482,7 +572,7 @@ export async function encerrar(id: string, porOcio = false) {
 // Novo tema: o que terminou sai dos abertos; o que ainda trabalha ou espera a pessoa continua.
 export function guardar(id: string) {
   const v = vivas.get(id)
-  if (v && !v.trabalhando && !v.perguntas.size) v.guardada = true
+  if (v && !v.trabalhando && !v.perguntas.size && !v.tarefas.length) v.guardada = true
 }
 
 const texto = (e: ChatEvento) => (e.type === 'user' || e.type === 'text' ? e.text : '')
@@ -725,6 +815,15 @@ export function arquivos(user: User, pasta: string, q: string): string[] {
     .slice(0, 8)
 }
 
+// O caminho que o Claude escreveu costuma ser relativo ao repositório, não à pasta do projeto.
+export function caminho(user: User, pasta: string, p: string): { path: string | null } {
+  const root = projeto(user, pasta)
+  const limpo = p.replace(/^~(?=\/)/, os.homedir()).replace(/^\.\//, '')
+  const direto = path.resolve(root, limpo)
+  if (fs.existsSync(direto)) return { path: direto }
+  return { path: oficina.searchIn(root, limpo).find((f) => f.endsWith(`/${limpo}`)) ?? null }
+}
+
 export function anexar(nome: string, data: string): { path: string } {
   const dir = path.join(ANEXOS, randomUUID().slice(0, 8))
   fs.mkdirSync(dir, { recursive: true })
@@ -734,7 +833,7 @@ export function anexar(nome: string, data: string): { path: string } {
 }
 
 const simples = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
-const lidos = new Map<string, { mtime: number; textos: string[] }>()
+const lidos = new Map<string, { mtime: number; textos: string[]; minhas: string[] }>()
 
 export async function buscar(user: User, pasta: string, q: string): Promise<ChatAchado[]> {
   const folder = projeto(user, pasta)
@@ -754,13 +853,35 @@ export async function buscar(user: User, pasta: string, q: string): Promise<Chat
   return achados.sort((a, b) => a.peso - b.peso).slice(0, 30).map(({ peso: _, ...a }) => a)
 }
 
-function textosDe(file: string) {
+// O que a pessoa já escreveu, da mais nova para a mais antiga: primeiro neste tema, depois nos outros do projeto.
+const TEMAS_LIDOS = 12
+export async function minhasMensagens(user: User, pasta: string, id?: string): Promise<string[]> {
+  const folder = projeto(user, pasta)
+  const lista = temas
+    .listTerminals(user)
+    .terminals.filter((t) => t.folder === folder)
+    .sort((a, b) => Number(b.id === id) - Number(a.id === id) || b.updatedAt.localeCompare(a.updatedAt))
+    .slice(0, TEMAS_LIDOS)
+  const out = new Set<string>()
+  for (const t of lista) {
+    const { sessionId, env } = temas.terminalContext(user, t.id)
+    const file = sessionId && sessionPath(sessionId, env)
+    if (file) for (const m of lerTextos(file).minhas.toReversed()) out.add(m)
+    await new Promise((r) => setImmediate(r))
+  }
+  return [...out].slice(0, 300)
+}
+
+const textosDe = (file: string) => lerTextos(file).textos
+
+function lerTextos(file: string) {
   const mtime = fs.statSync(file).mtimeMs
   const guardado = lidos.get(file)
-  if (guardado?.mtime === mtime) return guardado.textos
-  const textos = lerSessao(file).eventos.map(texto).filter(Boolean)
-  lidos.set(file, { mtime, textos })
-  return textos
+  if (guardado?.mtime === mtime) return guardado
+  const { eventos } = lerSessao(file)
+  const novo = { mtime, textos: eventos.map(texto).filter(Boolean), minhas: eventos.flatMap((e) => (e.type === 'user' && e.text ? [e.text] : [])) }
+  lidos.set(file, novo)
+  return novo
 }
 
 function achar(textos: string[], alvo: string) {

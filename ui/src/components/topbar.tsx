@@ -20,13 +20,13 @@ export function Topbar({ crumbs, actions }: { crumbs: string[]; actions?: ReactN
       <nav className="flex min-w-0 flex-1 items-center gap-2 whitespace-nowrap text-muted-foreground">
         {crumbs.map((c, i) => (
           <Fragment key={c}>
-            {i > 0 && <ChevronRight className="size-4 shrink-0 text-faint" />}
+            {i > 0 && <ChevronRight className={cn('size-4 shrink-0 text-faint', !(i === 1 && voltar) && '@max-md/topbar:hidden')} />}
             {i === 0 && voltar ? (
               <Link to={voltar} className="min-w-0 shrink-[3] truncate hover:text-foreground">
                 {c}
               </Link>
             ) : (
-              <span className={i === crumbs.length - 1 ? 'min-w-[3rem] truncate font-medium text-foreground' : 'min-w-0 shrink-[3] truncate'}>{c}</span>
+              <span className={i === crumbs.length - 1 ? 'min-w-[3rem] truncate font-medium text-foreground' : 'min-w-0 shrink-[3] truncate @max-md/topbar:hidden'}>{c}</span>
             )}
           </Fragment>
         ))}

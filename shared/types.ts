@@ -334,6 +334,7 @@ export type ChatMudancas = { arquivos: number; mais: number; menos: number }
 export type ChatEvento = { id: string; at: string } & (
   | { type: 'user'; text: string; images?: string[] }
   | { type: 'text'; text: string }
+  | { type: 'pensamento'; text: string }
   | { type: 'tool'; tool: string; name: string; input: Record<string, unknown> }
   // patch: trechos do diff quando a ferramenta editou um arquivo.
   | { type: 'tool_result'; tool: string; error: boolean; output: string; patch?: string }
@@ -353,6 +354,8 @@ export type ChatModo = 'default' | 'acceptEdits' | 'plan' | 'auto'
 // null: o padrão do Claude Code da pessoa.
 export type ChatPrefs = { modo: ChatModo; modelo: string | null; esforco: string | null }
 export type ChatFila = { id: string; text: string; images: string[] }
+// Comando ou ajudante que segue rodando enquanto a conversa continua.
+export type ChatTarefa = { id: string; descricao: string; comando: boolean; desde: string }
 export type ChatEstado = {
   vivo: boolean
   terminal: boolean
@@ -363,7 +366,11 @@ export type ChatEstado = {
   prefs: ChatPrefs | null
   contexto: number | null
   mudancas: ChatMudancas | null
+  tarefas: ChatTarefa[]
+  // O que o Claude acha que a pessoa vai pedir agora.
+  sugestao: string | null
 }
+export type ChatAparte = { pergunta: string; resposta: string }
 export type ChatMensagem = { text: string; images?: string[]; prefs?: ChatPrefs }
 export type ChatParcial = { text: string; pensando: string; passo: { name: string; input: Record<string, string>; linhas: number } | null }
 export type ChatWs =

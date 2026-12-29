@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronRight, Loader2, X } from 'lucide-react'
-import type { ChatAlteracoes, ChatCommitFeito, ChatEvento, ChatFerramenta, ChatRegra, FileChange } from '@studio/shared'
-import { Diff, MaisMenos } from '@/components/chat/diff'
+import { ArrowUp, ChevronRight, Loader2, X } from 'lucide-react'
+import type { ChatAlteracoes, ChatAparte, ChatCommitFeito, ChatEvento, ChatFerramenta, ChatRegra, FileChange } from '@studio/shared'
+import { Cachorro, comemorar } from '@/components/cachorro'
+import { type Comentario, Diff, MaisMenos } from '@/components/chat/diff'
+import { Markdown } from '@/components/markdown'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/api'
@@ -28,7 +30,7 @@ const Aviso = ({ children, erro }: { children: React.ReactNode; erro?: boolean }
 
 type Arquivo = FileChange & { repo: string }
 
-export function PainelAlteracoes({ id, versao, foco, onFechar, onPronto }: { id: string; versao: string; foco: boolean; onFechar: () => void; onPronto: () => void }) {
+export function PainelAlteracoes({ id, versao, foco, onFechar, onPronto, onMandar }: { id: string; versao: string; foco: boolean; onFechar: () => void; onPronto: () => void; onMandar: (text: string) => Promise<unknown> }) {
   const [todas, setTodas] = useState(false)
   const [dados, setDados] = useState<ChatAlteracoes | null>(null)
   const [erro, setErro] = useState<string | null>(null)
@@ -39,6 +41,19 @@ export function PainelAlteracoes({ id, versao, foco, onFechar, onPronto }: { id:
   const appleIa = useAppleIa()
   const sugerida = useRef(false)
   const caixa = useRef<HTMLTextAreaElement>(null)
+  const [comentarios, setComentarios] = useState<(Comentario & { arquivo: string })[]>([])
+  // Lido no mesmo instante em que o último comentário é guardado (⌘Enter).
+  const atuais = useRef(comentarios)
+  const guardar = (cs: typeof comentarios) => setComentarios((atuais.current = cs))
+  const comentar = (arquivo: string, c: Comentario) => guardar([...atuais.current.filter((x) => x.arquivo !== arquivo || x.linha !== c.linha), ...(c.texto ? [{ ...c, arquivo }] : [])])
+  const mandar = () => {
+    if (!atuais.current.length) return
+    const texto = atuais.current.map((c) => `- \`${c.arquivo}:${c.n}\`${c.trecho ? ` (\`${c.trecho.replace(/`/g, "'").slice(0, 120)}\`)` : ''}: ${c.texto}`).join('\n')
+    onMandar(`Sobre as alterações:\n${texto}`).then(
+      () => guardar([]),
+      (e: Error) => setErro(e.message),
+    )
+  }
 
   useEffect(() => {
     let velho = false
@@ -83,6 +98,7 @@ export function PainelAlteracoes({ id, versao, foco, onFechar, onPronto }: { id:
         const falha = f.find((x) => x.error)
         if (falha) setErro(`${falha.repo}: ${falha.sha ? 'o commit foi feito, mas não deu para enviar. ' : ''}${falha.error}`)
         setFeitos(f.filter((x) => x.sha))
+        if (!falha) comemorar()
         setMensagem('')
         setTodas(false)
         onPronto()
@@ -123,20 +139,29 @@ export function PainelAlteracoes({ id, versao, foco, onFechar, onPronto }: { id:
                     <MaisMenos mais={f.additions} menos={f.deletions} />
                     <ChevronRight className={cn('size-4 text-muted-foreground transition-transform', visivel === k && 'rotate-90')} />
                   </button>
-                  {visivel === k && <Diff patch={f.patch} className="mb-3" />}
+                  {visivel === k && <Diff patch={f.patch} className="mb-3" comentarios={comentarios.filter((c) => c.arquivo === k)} onComentar={(c) => comentar(k, c)} onMandar={mandar} />}
                 </div>
               )
             })}
           </section>
         ))}
         {!!dados?.outros && (
-          <button type="button" onClick={() => setTodas(true)} className="py-3 text-[13.5px] text-muted-foreground hover:text-foreground">
+          <button type="button" onClick={() => setTodas(true)} className="py-3 text-left text-[13.5px] text-muted-foreground hover:text-foreground">
             Incluir {dados.outros === 1 ? 'mais 1 arquivo mudado' : `mais ${dados.outros} arquivos mudados`} no projeto, fora deste tema
           </button>
         )}
       </div>
       {erro && <Aviso erro>{erro}</Aviso>}
-      {arquivos.length > 0 && (
+      {comentarios.length > 0 ? (
+        <div className="flex shrink-0 gap-1 px-6 pt-3 pb-5">
+          <Button size="sm" title="⌘Enter" onClick={mandar}>
+            Mandar {comentarios.length === 1 ? '1 comentário' : `${comentarios.length} comentários`}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => guardar([])}>
+            Descartar
+          </Button>
+        </div>
+      ) : arquivos.length > 0 && (
         <div className="flex shrink-0 flex-col gap-2.5 px-6 pt-3 pb-5">
           <Textarea
             ref={caixa}
@@ -315,6 +340,81 @@ export function PainelVoltar({ id, alvo, onFechar, onVoltou }: { id: string; alv
         ))}
         {erro && <p className="py-3 text-[13.5px] text-destructive">{erro}</p>}
       </div>
+    </Painel>
+  )
+}
+
+const apartes = new Map<string, ChatAparte[]>()
+
+// Pergunta à parte (/btw): enxerga a conversa, mas não entra nela nem para o que ele está fazendo.
+export function PainelAparte({ id, primeira, onFechar }: { id: string; primeira: string | null; onFechar: () => void }) {
+  const [feitas, setFeitas] = useState<ChatAparte[]>(() => apartes.get(id) ?? [])
+  const [esperando, setEsperando] = useState<string | null>(null)
+  const [text, setText] = useState('')
+  const [erro, setErro] = useState<string | null>(null)
+  const fim = useRef<HTMLDivElement>(null)
+  const mandada = useRef<string | null>(null)
+  const perguntar = (pergunta: string) => {
+    if (!pergunta.trim() || esperando) return
+    setEsperando(pergunta)
+    setText('')
+    setErro(null)
+    api<ChatAparte>(`/chat/${id}/aparte`, { method: 'POST', body: { pergunta, antes: apartes.get(id) ?? [] } })
+      .then((r) => {
+        const todas = [...(apartes.get(id) ?? []), r]
+        apartes.set(id, todas)
+        setFeitas(todas)
+      })
+      .catch((e: Error) => {
+        setErro(e.message)
+        setText(pergunta)
+      })
+      .finally(() => setEsperando(null))
+  }
+  useEffect(() => {
+    if (!primeira || mandada.current === primeira) return
+    mandada.current = primeira
+    perguntar(primeira)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [primeira])
+  useEffect(() => {
+    void fim.current?.scrollIntoView({ block: 'end' })
+  }, [feitas, esperando])
+  const minha = (t: string) => <p className="max-w-[85%] self-end rounded-[20px] rounded-br-[6px] bg-muted px-4 py-2 text-[15px] leading-6 whitespace-pre-wrap">{t}</p>
+  return (
+    <Painel titulo="Pergunta à parte" onFechar={onFechar}>
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-3">
+        {!feitas.length && !esperando && <p className="text-[14px] text-muted-foreground">Ele responde com base na conversa, sem parar o que está fazendo.</p>}
+        {feitas.map((a, i) => (
+          <div key={i} className="flex flex-col gap-4">
+            {minha(a.pergunta)}
+            <Markdown text={a.resposta} codigoFechado className="text-[15px] text-body" />
+          </div>
+        ))}
+        {esperando && (
+          <>
+            {minha(esperando)}
+            <span className="flex items-center gap-2.5 text-[14px]">
+              <Cachorro gesto="farejar" className="size-[26px] border border-line" />
+              <span className="brilho font-medium">Farejando</span>
+            </span>
+          </>
+        )}
+        {erro && <p className="text-[13.5px] text-destructive">{erro}</p>}
+        <div ref={fim} />
+      </div>
+      <form
+        className="mx-6 mb-5 flex shrink-0 items-center gap-1 rounded-[24px] border border-line-strong p-1.5 pl-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          perguntar(text)
+        }}
+      >
+        <input autoFocus value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && onFechar()} placeholder="Perguntar à parte" aria-label="Perguntar à parte" className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-faint pointer-coarse:text-base" />
+        <Button size="icon-sm" className="size-[34px]" variant={text.trim() ? 'default' : 'secondary'} disabled={!text.trim() || !!esperando} aria-label="Perguntar">
+          <ArrowUp />
+        </Button>
+      </form>
     </Painel>
   )
 }

@@ -15,6 +15,7 @@ import { EmailCompose, type ComposeStart } from '@/components/email-compose'
 import { AttachmentViewer, type ViewedFile } from '@/components/attachment-viewer'
 import { ApiError, api } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { Cachorro } from '@/components/cachorro'
 
 const ICON: Record<NonNullable<EmailFolder['special']>, typeof Inbox> = { inbox: Inbox, drafts: File, sent: Send, archive: Archive, junk: ShieldAlert, trash: Trash2 }
 const LABEL: Partial<Record<NonNullable<EmailFolder['special']>, string>> = { drafts: 'Rascunhos', sent: 'Enviados', junk: 'Spam', trash: 'Lixeira', archive: 'Arquivo' }
@@ -249,8 +250,13 @@ export function Email() {
           </div>
           {error && <div className="m-2 rounded-[10px] bg-danger-soft px-3 py-2 text-[13px] text-danger">{error}</div>}
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {!list && loading && <Loader2 className="mx-auto mt-10 size-4 animate-spin text-muted-foreground" />}
-            {list && !list.items.length && <p className="mt-10 text-center text-muted-foreground">{search ? 'Nada encontrado.' : 'Pasta vazia.'}</p>}
+            {!list && loading && <Cachorro gesto="farejar" className="mx-auto mt-10 size-8" />}
+            {list && !list.items.length && (
+              <div className="mt-10 flex flex-col items-center gap-3 text-muted-foreground">
+                <Cachorro traco gesto="curioso" className="size-14 opacity-70" />
+                {search ? 'Nada encontrado.' : 'Pasta vazia.'}
+              </div>
+            )}
             {list?.items.map((m) => {
               const other = current?.special === 'sent' || current?.special === 'drafts' ? (m.to[0] ?? null) : m.from
               return (
@@ -358,7 +364,7 @@ function Reader({ conta, pasta, uid, me, wide, onWide, onClose, onCompose, onDel
   }
 
   if (error) return <div className="flex-1 p-6 text-danger">{error}</div>
-  if (!m) return <Loader2 className="mx-auto mt-10 size-4 animate-spin text-muted-foreground" />
+  if (!m) return <Cachorro gesto="farejar" className="mx-auto mt-10 size-8" />
 
   const ref = { pasta, uid }
   const sender = m.replyTo[0] ?? m.from

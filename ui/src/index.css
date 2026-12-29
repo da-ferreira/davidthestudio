@@ -274,10 +274,81 @@ html[data-app]:not([data-fullscreen]) [data-slot='sidebar-wrapper']:has([data-sl
 .scroll-discreto::-webkit-scrollbar-thumb:hover {
   background-color: color-mix(in oklab, var(--muted-foreground) 45%, transparent);
 }
-/* O cachorro da Oficina inclina a cabeça enquanto trabalha. */
+/* O cachorro: um gesto para cada coisa que ele faz (components/cachorro.tsx). */
+@keyframes pensar {
+  0%, 100% { transform: rotate(-7deg); }
+  45%, 55% { transform: rotate(7deg); }
+}
 @keyframes farejar {
-  0%, 100% { transform: rotate(-5deg); }
-  50% { transform: rotate(5deg); }
+  0%, 100% { transform: translateX(-2px) rotate(-3deg); }
+  25% { transform: translate(0, 1.5px); }
+  50% { transform: translateX(2px) rotate(3deg); }
+  75% { transform: translate(0, 1.5px); }
+}
+@keyframes cavar {
+  0%, 36%, 100% { transform: none; }
+  6%, 18%, 30% { transform: translateY(2px) rotate(-6deg); }
+  12%, 24% { transform: translateY(-1px) rotate(4deg); }
+}
+@keyframes roer {
+  0%, 100% { transform: none; }
+  50% { transform: scale(1.03, 0.93) rotate(2deg); }
+}
+@keyframes escrever {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(1.5px); }
+}
+@keyframes passear {
+  0%, 100% { transform: translateX(-3px) rotate(-4deg); }
+  25%, 75% { transform: translateY(-3px); }
+  50% { transform: translateX(3px) rotate(4deg); }
+}
+@keyframes cocar {
+  0%, 30%, 100% { transform: rotate(8deg); }
+  36%, 48%, 60%, 72% { transform: rotate(12deg) translateY(1px); }
+  42%, 54%, 66%, 78% { transform: rotate(6deg); }
+}
+@keyframes espiar {
+  0%, 100% { transform: none; }
+  20%, 38% { transform: translate(-3px, 1px) rotate(-8deg); }
+  58%, 76% { transform: translate(3px, 1px) rotate(8deg); }
+}
+@keyframes sacudir {
+  0%, 100% { transform: none; }
+  12%, 36%, 60% { transform: rotate(-9deg); }
+  24%, 48%, 72% { transform: rotate(9deg); }
+  86% { transform: rotate(-3deg); }
+}
+@keyframes curioso {
+  0%, 82%, 100% { transform: none; }
+  87%, 95% { transform: rotate(11deg); }
+}
+@keyframes oi {
+  0%, 100% { transform: none; }
+  25%, 45% { transform: rotate(-11deg); }
+  65%, 80% { transform: rotate(8deg); }
+}
+@keyframes pulo {
+  0%, 100% { transform: none; }
+  12% { transform: scale(1.08, 0.88); }
+  38% { transform: translateY(-9px) rotate(-6deg); }
+  62% { transform: scale(1.05, 0.93); }
+  80% { transform: translateY(-3px) rotate(3deg); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-gesto] { transform-origin: 50% 80%; }
+  [data-gesto='pensar'] { animation: pensar 3.2s ease-in-out infinite; }
+  [data-gesto='farejar'] { animation: farejar 0.9s ease-in-out infinite; }
+  [data-gesto='cavar'] { animation: cavar 1.5s ease-in-out infinite; }
+  [data-gesto='roer'] { animation: roer 0.42s ease-in-out infinite; }
+  [data-gesto='escrever'] { animation: escrever 0.6s ease-in-out infinite; }
+  [data-gesto='passear'] { animation: passear 1.2s ease-in-out infinite; }
+  [data-gesto='cocar'] { animation: cocar 1.9s ease-in-out infinite; }
+  [data-gesto='espiar'] { animation: espiar 3.4s ease-in-out infinite; }
+  [data-gesto='curioso'] { animation: curioso 7s ease-in-out infinite; }
+  [data-gesto='oi'] { animation: oi 0.9s ease-in-out; }
+  [data-gesto='sacudir'] { animation: sacudir 0.7s ease-in-out; }
+  [data-gesto='pulo'] { animation: pulo 0.75s ease-in-out; }
 }
 /* Uma luz passa pelo verbo ("Pensando") enquanto ele trabalha. */
 @keyframes brilho {
@@ -291,4 +362,97 @@ html[data-app]:not([data-fullscreen]) [data-slot='sidebar-wrapper']:has([data-sl
     background-clip: text;
     animation: brilho 1.8s linear infinite;
   }
+}
+
+/* Tabela das respostas: só linhas finas; a primeira coluna é o assunto da linha. */
+.tabela {
+  margin-block: 4px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.tabela table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.tabela :is(th, td) {
+  padding: 9px 24px 9px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.tabela :is(th, td):last-child {
+  padding-right: 0;
+}
+.tabela th {
+  padding-top: 2px;
+  border-color: var(--line-strong);
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 400;
+  vertical-align: bottom;
+}
+.tabela tbody tr:last-child td {
+  border-bottom: 0;
+}
+.tabela td:first-child {
+  color: var(--foreground);
+  font-weight: 500;
+}
+.tabela td {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 767px) {
+  .tabela :is(th, td) {
+    padding-right: 16px;
+  }
+}
+.tabela[data-colunas='2'] td:last-child {
+  overflow-wrap: anywhere;
+}
+.tabela[data-empilhada] :is(table, tbody, tr) {
+  display: block;
+}
+.tabela[data-empilhada] thead {
+  display: none;
+}
+.tabela[data-empilhada] tr {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.tabela[data-empilhada] tr:first-child {
+  padding-top: 2px;
+}
+.tabela[data-empilhada] tr:last-child {
+  border-bottom: 0;
+}
+.tabela[data-empilhada] td {
+  display: grid;
+  grid-template-columns: minmax(84px, 32%) minmax(0, 1fr);
+  gap: 14px;
+  padding: 2px 0;
+  border: 0;
+  text-align: left !important;
+  overflow-wrap: anywhere;
+}
+.tabela[data-empilhada] td::before {
+  content: attr(data-nome);
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 21px;
+}
+.tabela[data-empilhada] td:first-child {
+  display: block;
+  padding-bottom: 4px;
+  font-weight: 600;
+}
+.tabela[data-empilhada] td:first-child::before {
+  content: none;
+}
+/* Busca na conversa (⌘F). */
+::highlight(achados) {
+  background-color: color-mix(in oklab, var(--color-amber-400) 35%, transparent);
+}
+::highlight(achado) {
+  background-color: var(--color-amber-400);
+  color: black;
 }

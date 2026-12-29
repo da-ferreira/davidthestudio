@@ -15,6 +15,7 @@ import { ApiError, api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { cn } from '@/lib/utils'
 import { quando } from '@/lib/datas'
+import { Cachorro } from '@/components/cachorro'
 
 const MODEL = 'studio.david.modelo'
 
@@ -414,9 +415,9 @@ function Chat({ conversaId, onUpdate, onDelete }: { conversaId: string; onUpdate
             </div>
           ))}
           {c.status === 'running' && (
-            <div className="flex items-center gap-2 pl-11 text-[13px] text-muted-foreground">
-              <span className="size-1.5 animate-pulse rounded-full bg-blue-500" />
-              pensando…
+            <div className="flex items-center gap-3.5 text-[14px]" role="status">
+              <Cachorro gesto="pensar" className="size-[30px]" />
+              <span className="brilho font-medium">Pensando</span>
             </div>
           )}
         </div>

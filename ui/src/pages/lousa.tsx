@@ -3,7 +3,7 @@ import { useParams } from 'react-router'
 import { CaptureUpdateAction, Excalidraw, getSceneVersion, reconcileElements } from '@excalidraw/excalidraw'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import '@excalidraw/excalidraw/index.css'
-import { Loader2, Sparkles, X } from 'lucide-react'
+import { Sparkles, X } from 'lucide-react'
 import type { Lousa, LousaScene } from '@studio/shared'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -11,6 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Topbar } from '@/components/topbar'
 import { api } from '@/lib/api'
 import { DEFAULT_FONT, fitTexts, LOUSA_EVENT, thumbnailOf } from '@/lib/lousa'
+import { Cachorro } from '@/components/cachorro'
 
 type Turn = { from: 'voce' | 'ia'; text: string; error?: boolean }
 
@@ -174,7 +175,7 @@ function IaPanel({ lousaId, onClose }: { lousaId: string; onClose: () => void })
         ))}
         {busy && (
           <div className="flex items-center gap-2 text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" />
+            <Cachorro gesto="escrever" className="size-6" />
             Desenhando…
           </div>
         )}

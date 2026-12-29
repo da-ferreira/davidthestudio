@@ -1,3 +1,4 @@
+import { Cachorro } from '@/components/cachorro'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { MoreHorizontal, Plus } from 'lucide-react'
@@ -62,6 +63,7 @@ export function Lousas() {
         <h1 className="text-[30px] font-semibold tracking-[-0.03em]">Quadro</h1>
         {items?.length === 0 && (
           <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed py-16 text-center">
+            <Cachorro traco gesto="curioso" className="size-14 opacity-70" />
             <div className="font-medium">Nenhum quadro ainda</div>
             <p className="max-w-md text-muted-foreground">
               Desenhe à mão ou peça ao Claude, aqui ou na Oficina: "desenha no quadro o fluxo de login" ou "cria um protótipo da tela de pedidos".

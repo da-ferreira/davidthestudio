@@ -8,6 +8,7 @@ import { UsoCompacto } from '@/components/usage'
 import { api, ApiError } from '@/lib/api'
 import { quando } from '@/lib/datas'
 import { cn } from '@/lib/utils'
+import { CachorroVivo } from '@/components/cachorro'
 
 // Janelinha do ícone no topo do Mac: pergunta rápida ao david, o que precisa de você e o resumo do dia.
 // Os links abrem com window.open; o app do Mac intercepta e mostra na janela principal.
@@ -247,7 +248,7 @@ function Header({ left, right }: { left?: ReactNode; right?: ReactNode }) {
   return (
     <div className="flex items-center gap-2.5 px-4 pt-3.5 pb-3">
       {left}
-      <img src="/icone.png" alt="" className="size-7 rounded-[8px]" />
+      <CachorroVivo className="size-7" />
       <span className="flex-1 text-[15px] font-semibold">david</span>
       {right}
     </div>

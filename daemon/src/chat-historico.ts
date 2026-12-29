@@ -23,6 +23,7 @@ export function sessionPath(sessionId: string, env?: Record<string, string>) {
 export type Bloco = {
   type: string
   text?: string
+  thinking?: string
   id?: string
   name?: string
   input?: unknown
@@ -58,6 +59,7 @@ export function doAssistente(uuid: string, at: string, content: unknown): ChatEv
   return (content as Bloco[]).flatMap((b, i): ChatEvento[] => {
     const id = `${uuid}:${i}`
     if (b.type === 'text' && b.text?.trim() && b.text !== 'No response requested.') return [{ id, at, type: 'text', text: b.text }]
+    if (b.type === 'thinking' && b.thinking?.trim()) return [{ id, at, type: 'pensamento', text: b.thinking }]
     if (b.type === 'tool_use') return [{ id, at, type: 'tool', tool: b.id!, name: b.name!, input: enxuto(b.input) }]
     return []
   })

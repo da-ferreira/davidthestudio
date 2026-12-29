@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Brain, Clock, Folder, MessageSquare, Pencil, Plus, Sparkles, Trash2, Users, type LucideIcon } from 'lucide-react'
+import { Clock, Folder, MessageSquare, Pencil, Plus, Sparkles, Trash2, Users, type LucideIcon } from 'lucide-react'
 import type { Memoria as Item, MemoriaCategoria, NovaMemoria } from '@studio/shared'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -10,6 +10,7 @@ import { ApiError, api } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { aparencia, useProjetos } from '@/lib/projetos'
+import { Cachorro } from '@/components/cachorro'
 
 const CATEGORIAS: Record<MemoriaCategoria, { label: string; icon: LucideIcon; tone: string }> = {
   trabalho: { label: 'Como trabalho', icon: Sparkles, tone: 'bg-violet-500/10 text-violet-700 dark:text-violet-300' },
@@ -103,7 +104,7 @@ export function Memoria() {
         </div>
         {items && !shown.length && (
           <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed py-16 text-center">
-            <Brain className="size-6 text-faint" />
+            <Cachorro traco gesto="curioso" className="size-14 opacity-70" />
             <div className="font-medium">Nada guardado {filtro === 'todas' && doProjeto === TODOS ? 'ainda' : 'aqui'}</div>
             <p className="max-w-md text-muted-foreground">Diga "lembre que…" ao david ou em qualquer terminal da Oficina, ou ensine aqui.</p>
           </div>

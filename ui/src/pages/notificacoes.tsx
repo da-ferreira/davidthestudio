@@ -5,6 +5,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Topbar } from '@/components/topbar'
 import { NotificationRow } from '@/components/notifications'
 import { useNotifications } from '@/lib/notifications'
+import { Cachorro } from '@/components/cachorro'
 
 type Filter = 'todas' | 'nao-lidas' | StudioNotification['source']
 
@@ -50,7 +51,12 @@ export function Notificacoes() {
           </TabsList>
         </Tabs>
         <div className="flex max-w-[860px] flex-col divide-y divide-line rounded-[14px] border border-line">
-          {shown.length === 0 && <div className="px-5 py-12 text-center text-muted-foreground">Nenhuma notificação</div>}
+          {shown.length === 0 && (
+            <div className="flex flex-col items-center gap-3 px-5 py-12 text-muted-foreground">
+              <Cachorro traco gesto="curioso" className="size-14 opacity-70" />
+              Nenhuma notificação
+            </div>
+          )}
           {shown.map((n) => (
             <button key={n.id} type="button" onClick={() => open(n)} className="px-5 py-3.5 text-left transition-colors hover:bg-surface">
               <NotificationRow n={n} />

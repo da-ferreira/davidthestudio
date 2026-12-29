@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChatCapacidades, ChatEstado, ChatEvento, ChatModo, ChatParcial, ChatPrefs, ChatWs } from '@studio/shared'
+import { comemorar, type Gesto } from '@/components/cachorro'
 import { api } from '@/lib/api'
 import { recarregarTerminais } from '@/lib/projetos'
 
@@ -20,6 +21,13 @@ export function lerPrefs(): ChatPrefs {
     return padrao
   }
 }
+
+const DETALHADO = 'studio.chat.detalhado'
+export const lerDetalhado = () => localStorage.getItem(DETALHADO) === '1'
+export const guardarDetalhado = (sim: boolean) => localStorage.setItem(DETALHADO, sim ? '1' : '0')
+
+// Para o /copy e o /export: só o que foi dito, sem os passos.
+export const emTexto = (eventos: ChatEvento[]) => eventos.flatMap((e) => (e.type === 'user' ? [`**Você:** ${e.text}`] : e.type === 'text' ? [e.text] : [])).join('\n\n') + '\n'
 
 // A última escolha vale para os próximos temas.
 export const guardarPrefs = (p: ChatPrefs) => localStorage.setItem(PREFS, JSON.stringify(p))
@@ -46,12 +54,15 @@ export function useChat(id: string | null): Chat {
     if (!id) return
     let sock: WebSocket
     let fim = false
+    let trabalhava = false
     let timer: ReturnType<typeof setTimeout>
     const conectar = () => {
       sock = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/chat/${id}`)
       sock.onmessage = (msg) => {
         const m = JSON.parse(msg.data) as ChatWs
         if (m.kind === 'estado') {
+          if (trabalhava && !m.estado.trabalhando) comemorar()
+          trabalhava = !!m.estado.trabalhando
           setS((x) => ({ ...x, estado: m.estado }))
           recarregarTerminais()
         } else if (m.kind === 'parcial') setS((x) => ({ ...x, parcial: m }))
@@ -118,8 +129,8 @@ export function useCapacidades(folder: string | undefined) {
 export type Tool = Extract<ChatEvento, { type: 'tool' }>
 export type Resultado = Extract<ChatEvento, { type: 'tool_result' }>
 export type Usuario = Extract<ChatEvento, { type: 'user' }>
-export type Passo = { kind: 'passo'; tool: Tool; res?: Resultado } | { kind: 'fala'; id: string; text: string }
-export type Parte = { kind: 'trabalho'; id: string; passos: Passo[] } | { kind: 'texto'; id: string; text: string } | { kind: 'saida' | 'aviso'; id: string; text: string; error?: boolean } | { kind: 'resposta'; id: string; pergunta?: string; text: string }
+export type Passo = { kind: 'passo'; tool: Tool; res?: Resultado } | { kind: 'fala'; id: string; text: string } | { kind: 'pensou'; id: string; text: string }
+export type Parte = { kind: 'trabalho'; id: string; passos: Passo[] } | { kind: 'texto'; id: string; text: string } | { kind: 'pensou'; id: string; text: string } | { kind: 'saida' | 'aviso'; id: string; text: string; error?: boolean } | { kind: 'resposta'; id: string; pergunta?: string; text: string }
 export type Turno = { id: string; at: string; user?: Usuario; partes: Parte[] }
 
 // Bastidores do Claude Code que não dizem nada para quem lê.
@@ -145,6 +156,7 @@ export function turnos(eventos: ChatEvento[], trabalhando: boolean): Turno[] {
     const vivo = trabalhando && i === lista.length - 1
     const ultimaFerramenta = resto.findLastIndex((e) => e.type === 'tool' && !muda(e))
     const partes: Parte[] = []
+    let pensou: { kind: 'pensou'; id: string; text: string }[] = []
     const trabalho = (id: string) => {
       const ultima = partes.at(-1)
       if (ultima?.kind === 'trabalho') return ultima
@@ -154,11 +166,15 @@ export function turnos(eventos: ChatEvento[], trabalhando: boolean): Turno[] {
     }
     resto.forEach((e, n) => {
       if (e.type === 'tool') {
-        if (!muda(e)) trabalho(e.id).passos.push({ kind: 'passo', tool: e, res: resultados.get(e.tool) })
-      } else if (e.type === 'text') {
+        if (muda(e)) return
+        trabalho(e.id).passos.push(...pensou, { kind: 'passo', tool: e, res: resultados.get(e.tool) })
+        pensou = []
+      } else if (e.type === 'pensamento') pensou.push({ kind: 'pensou', id: e.id, text: e.text })
+      else if (e.type === 'text') {
         // Narração curta entre um passo e outro fica junto dos passos; resposta de verdade fica à vista.
-        if (!vivo && n < ultimaFerramenta && e.text.length < FALA_CURTA) trabalho(e.id).passos.push({ kind: 'fala', id: e.id, text: e.text })
-        else partes.push({ kind: 'texto', id: e.id, text: e.text })
+        if (!vivo && n < ultimaFerramenta && e.text.length < FALA_CURTA) trabalho(e.id).passos.push(...pensou, { kind: 'fala', id: e.id, text: e.text })
+        else partes.push(...pensou, { kind: 'texto', id: e.id, text: e.text })
+        pensou = []
       } else if (e.type === 'tool_result') {
         const recusa = e.error && e.output.match(RECUSA)?.[1]
         if (recusa) partes.push({ kind: 'resposta', id: e.id, text: recusa.trim() })
@@ -229,22 +245,23 @@ export function tituloDoPasso(t: Tool): { acao: string; alvo: string } {
   return { acao: t.name, alvo: '' }
 }
 
+type Fazendo = { verbo: string; alvo: string; gesto: Gesto }
 // O que o cachorro está fazendo agora.
-export function fazendo(t: Tool | undefined): { verbo: string; alvo: string } {
-  if (!t) return { verbo: 'Pensando', alvo: '' }
+export function fazendo(t: Tool | undefined): Fazendo {
+  if (!t) return { verbo: 'Pensando', alvo: '', gesto: 'pensar' }
   const { alvo } = tituloDoPasso(t)
-  if (LE.test(t.name) || PROCURA.test(t.name) || /^Web/.test(t.name)) return { verbo: 'Farejando', alvo }
-  if (EDITA.test(t.name)) return { verbo: 'Roendo', alvo }
-  if (navegador(t.name)) return { verbo: 'Passeando no navegador', alvo: '' }
-  return { verbo: 'Cavando', alvo }
+  if (LE.test(t.name) || PROCURA.test(t.name) || /^Web/.test(t.name)) return { verbo: 'Farejando', alvo, gesto: 'farejar' }
+  if (EDITA.test(t.name)) return { verbo: 'Roendo', alvo, gesto: 'roer' }
+  if (navegador(t.name)) return { verbo: 'Passeando no navegador', alvo: '', gesto: 'passear' }
+  return { verbo: 'Cavando', alvo, gesto: 'cavar' }
 }
 
 // A ferramenta que ele ainda está escrevendo.
-export function preparando({ name, input, linhas }: NonNullable<ChatParcial['passo']>): { verbo: string; alvo: string } {
+export function preparando({ name, input, linhas }: NonNullable<ChatParcial['passo']>): Fazendo {
   const t: Tool = { id: '', at: '', type: 'tool', tool: '', name, input }
-  if (MUDAS.has(name)) return { verbo: 'Pensando', alvo: '' }
-  if (name === 'Bash') return { verbo: 'Escrevendo o comando', alvo: input.description ?? (input.command ?? '').split('\n')[0] }
-  if (EDITA.test(name)) return { verbo: 'Escrevendo', alvo: [tituloDoPasso(t).alvo, linhas > 1 && `${linhas} linhas`].filter(Boolean).join(', ') }
+  if (MUDAS.has(name)) return { verbo: 'Pensando', alvo: '', gesto: 'pensar' }
+  if (name === 'Bash') return { verbo: 'Escrevendo o comando', gesto: 'escrever', alvo: input.description ?? (input.command ?? '').split('\n')[0] }
+  if (EDITA.test(name)) return { verbo: 'Escrevendo', gesto: 'escrever', alvo: [tituloDoPasso(t).alvo, linhas > 1 && `${linhas} linhas`].filter(Boolean).join(', ') }
   return fazendo(t)
 }
 

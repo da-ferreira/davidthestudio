@@ -21,6 +21,7 @@ import { TUTORIAL_STATUS } from '@/pages/tutoriais'
 import { ApiError, api } from '@/lib/api'
 import { ACCEPTED, checkFile, imageUrl, uploadImage } from '@/lib/images'
 import { cn } from '@/lib/utils'
+import { Cachorro } from '@/components/cachorro'
 
 const message = (e: unknown) => (e instanceof ApiError ? e.message : 'Falhou')
 
@@ -179,7 +180,7 @@ export function Tutorial() {
 
         {working && (
           <div className="flex items-center gap-2.5 text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" />
+            <Cachorro gesto="farejar" className="size-6" />
             {t.status === 'planning' ? 'O agente está vendo quais prints precisa…' : 'O agente está montando o tutorial…'}
           </div>
         )}

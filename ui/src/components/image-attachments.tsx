@@ -43,6 +43,9 @@ export function useImageAttachments() {
     }
   }
 
+  // Imagens que já estão no servidor: a mensagem voltou da fila para a caixa.
+  const restore = (ids: string[]) => setItems((is) => [...is, ...ids.map((id) => ({ key: crypto.randomUUID(), url: imageUrl(id), id }))])
+
   function remove(key: string) {
     const item = current.current.find((i) => i.key === key)
     if (item) URL.revokeObjectURL(item.url)
@@ -64,6 +67,7 @@ export function useImageAttachments() {
     error,
     dragging,
     add,
+    restore,
     remove,
     clear,
     // Colar texto segue normal; só intercepta quando a área de transferência traz arquivo.

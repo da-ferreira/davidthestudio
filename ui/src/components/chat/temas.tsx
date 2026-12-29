@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight, Search } from 'lucide-react'
 import type { ChatAchado, StudioTerminal } from '@studio/shared'
+import { Cachorro } from '@/components/cachorro'
 import { MaisMenos } from '@/components/chat/diff'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { api } from '@/lib/api'
 import { diaDe, duracao } from '@/lib/chat'
+import { cliqueEspecial } from '@/lib/painel'
 import { cn } from '@/lib/utils'
 
 export const esperaVoce = (t: StudioTerminal) => t.atencao?.kind === 'permissao'
-const Farejando = ({ className }: { className?: string }) => <img src="/icone.png" alt="" className={cn('shrink-0 rounded-[7px] border border-line', className)} />
+const CachorroDoTema = ({ t, className }: { t: StudioTerminal; className: string }) => <Cachorro gesto={esperaVoce(t) ? 'curioso' : 'pensar'} className={cn('border border-line', className)} />
 
 function estadoDoTema(t: StudioTerminal) {
   if (esperaVoce(t)) return t.atencao!.message
@@ -18,18 +20,20 @@ function estadoDoTema(t: StudioTerminal) {
   return 'Aberto'
 }
 
+const caminhoDe = (t: StudioTerminal) => `/terminais?p=${encodeURIComponent(t.folder)}&t=${t.id}`
+
 // Os outros temas do projeto, uma linha cada, acima da conversa.
 export function LinhasDeTemas({ temas, onAbrir }: { temas: StudioTerminal[]; onAbrir: (t: StudioTerminal) => void }) {
   if (!temas.length) return null
   return (
     <div className="flex flex-col">
       {temas.map((t) => (
-        <button key={t.id} type="button" onClick={() => onAbrir(t)} className="group/tema flex h-10 items-center gap-2.5 border-b border-line text-left text-[14px]">
-          {t.trabalhando && <Farejando className="size-[22px]" />}
+        <button key={t.id} type="button" onClick={(e) => cliqueEspecial(e, caminhoDe(t)) || onAbrir(t)} className="group/tema flex h-10 items-center gap-2.5 border-b border-line text-left text-[14px]">
+          {(t.trabalhando || esperaVoce(t)) && <CachorroDoTema t={t} className="size-[22px]" />}
           <span className="min-w-0 truncate font-medium text-subtle group-hover/tema:text-foreground" title={t.title}>
             {t.title}
           </span>
-          <span className={cn('min-w-0 shrink-[2] truncate text-[13.5px]', esperaVoce(t) ? 'text-warning' : 'text-muted-foreground')}>{t.running ? estadoDoTema(t).toLowerCase() : diaDe(t.updatedAt).toLowerCase()}</span>
+          <span className={cn('truncate text-[13.5px]', esperaVoce(t) ? 'min-w-0 shrink-[2] text-warning' : 'shrink-0 text-muted-foreground')}>{t.running ? estadoDoTema(t).toLowerCase() : diaDe(t.updatedAt).toLowerCase()}</span>
           <span className="ml-auto flex shrink-0 items-center gap-2.5">
             {t.mudancas && <MaisMenos mais={t.mudancas.mais} menos={t.mudancas.menos} />}
             <ChevronRight className="size-4 text-muted-foreground" />
@@ -71,9 +75,9 @@ export function MenuDeTemas({ abertos, atual, folder, buscando, onBuscando, onAb
               <button
                 key={t.id}
                 type="button"
-                onClick={() => {
+                onClick={(e) => {
                   fechar()
-                  onAbrir(t.id)
+                  if (!cliqueEspecial(e, caminhoDe(t))) onAbrir(t.id)
                 }}
                 className={cn('flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-muted', t.id === atual && 'bg-muted')}
               >
@@ -83,7 +87,7 @@ export function MenuDeTemas({ abertos, atual, folder, buscando, onBuscando, onAb
                   </span>
                   <span className={cn('truncate text-[13px]', esperaVoce(t) ? 'text-warning' : 'text-muted-foreground')}>{estadoDoTema(t)}</span>
                 </span>
-                {t.trabalhando ? <Farejando className="size-6" /> : t.mudancas && <MaisMenos mais={t.mudancas.mais} menos={t.mudancas.menos} />}
+                {t.trabalhando || esperaVoce(t) ? <CachorroDoTema t={t} className="size-6" /> : t.mudancas && <MaisMenos mais={t.mudancas.mais} menos={t.mudancas.menos} />}
               </button>
             ))}
             <button type="button" onClick={() => onBuscando(true)} className="mt-1 flex w-full items-center gap-2.5 border-t border-line px-3 pt-2.5 pb-1.5 text-left text-[14px] text-muted-foreground hover:text-foreground">

@@ -1,6 +1,8 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronRight, ChevronUp, Copy, Undo2 } from 'lucide-react'
+import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ArrowDown, Check, ChevronRight, ChevronUp, Copy, Undo2 } from 'lucide-react'
 import type { ChatEstado, ChatFila, ChatPergunta, ChatResposta, Question } from '@studio/shared'
+import { Cachorro, type Gesto, variar } from '@/components/cachorro'
+import { BuscaNaConversa } from '@/components/chat/busca'
 import { Diff, MaisMenos } from '@/components/chat/diff'
 import { UserImages } from '@/components/image-attachments'
 import { Markdown } from '@/components/markdown'
@@ -9,6 +11,16 @@ import { type Chat, diaDe, duracao, fazendo, type Parte, type Passo, pensamento,
 import { cn } from '@/lib/utils'
 
 const UMA_HORA = 3_600_000
+// ⌃O: todos os passos e o pensamento abertos.
+const Detalhado = createContext(false)
+
+// Tecla para a conversa: vale com a caixa vazia ou sem nada em foco, nunca dentro de um menu, diálogo ou outro campo.
+function paraConversa(e: KeyboardEvent) {
+  const alvo = e.target as HTMLElement
+  if (e.defaultPrevented || alvo.closest('[role=dialog], [role=menu]')) return false
+  if (alvo instanceof HTMLTextAreaElement && 'caixa' in alvo.dataset) return !alvo.value
+  return !alvo.closest('input, textarea, [contenteditable]')
+}
 
 export function Conversa({
   chat,
@@ -17,7 +29,12 @@ export function Conversa({
   onResponder,
   onRevisar,
   onVoltar,
-  onParar,
+  detalhado,
+  buscando,
+  onFecharBusca,
+  onAgora,
+  onTirar,
+  onSegundoPlano,
 }: {
   chat: Chat
   balao: string
@@ -26,7 +43,13 @@ export function Conversa({
   onResponder: (pergunta: string, r: ChatResposta) => Promise<unknown>
   onRevisar: (commit: boolean) => void
   onVoltar: (id: string) => void
-  onParar: () => void
+  detalhado: boolean
+  buscando: boolean
+  onFecharBusca: () => void
+  // Fila: mandar já, ou tirar (e devolver para a caixa).
+  onAgora: () => Promise<unknown>
+  onTirar: (id: string, editar: boolean) => void
+  onSegundoPlano: () => void
 }) {
   const { eventos, estado, parcial, anteriores } = chat
   const trabalhando = !!estado?.trabalhando
@@ -34,6 +57,8 @@ export function Conversa({
   const caixa = useRef<HTMLDivElement>(null)
   const conteudo = useRef<HTMLDivElement>(null)
   const noFim = useRef(true)
+  const [longe, setLonge] = useState(false)
+  const irParaOFim = () => caixa.current!.scrollTo({ top: caixa.current!.scrollHeight, behavior: 'smooth' })
 
   // Acompanha a resposta enquanto a pessoa estiver no fim; se ela subiu para ler, não puxa.
   useLayoutEffect(() => {
@@ -63,6 +88,24 @@ export function Conversa({
     requestAnimationFrame(() => ro.observe(conteudo.current!))
   }
 
+  useEffect(() => {
+    if (buscando && anteriores) abrirAnteriores()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [buscando])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || !paraConversa(e)) return
+      e.preventDefault()
+      const topo = caixa.current!.getBoundingClientRect().top + 24
+      const minhas = [...conteudo.current!.querySelectorAll<HTMLElement>('[data-minha]')]
+      const alvo = e.key === 'ArrowUp' ? minhas.findLast((m) => m.getBoundingClientRect().top < topo - 4) : minhas.find((m) => m.getBoundingClientRect().top > topo + 4)
+      if (alvo) caixa.current!.scrollBy({ top: alvo.getBoundingClientRect().top - topo })
+      else if (e.key === 'ArrowDown') irParaOFim()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   const pergunta = estado?.perguntas[0]
   const rodando = useMemo(() => {
     const prontas = new Set(eventos.flatMap((e) => (e.type === 'tool_result' ? [e.tool] : [])))
@@ -70,22 +113,27 @@ export function Conversa({
     return eventos.slice(inicio + 1).filter((e) => e.type === 'tool' && !prontas.has(e.tool)) as Tool[]
   }, [eventos])
   const agora = () => {
-    if (estado!.resumindo) return { verbo: 'Enterrando os ossos', alvo: 'resumindo a conversa' }
-    if (parcial.text) return { verbo: 'Escrevendo', alvo: '' }
+    if (estado!.resumindo) return { verbo: 'Enterrando os ossos', alvo: 'resumindo a conversa', gesto: 'cavar' as const }
+    if (parcial.text) return { verbo: 'Escrevendo', alvo: '', gesto: 'escrever' as const }
     if (parcial.passo) return preparando(parcial.passo)
-    const { verbo, alvo } = fazendo(rodando[0])
-    return { verbo, alvo: rodando.length > 1 ? `${alvo} e mais ${rodando.length - 1}` : alvo }
+    const { verbo, alvo, gesto } = fazendo(rodando[0])
+    return { verbo, gesto, alvo: rodando.length > 1 ? `${alvo} e mais ${rodando.length - 1}` : alvo }
   }
   return (
+    <Detalhado value={detalhado}>
+    <div className="relative flex min-h-0 flex-1 flex-col">
+    {buscando && <BuscaNaConversa raiz={conteudo} versao={eventos.length} onFechar={onFecharBusca} />}
     <div
       ref={caixa}
       onScroll={(e) => {
         const c = e.currentTarget
-        noFim.current = c.scrollHeight - c.scrollTop - c.clientHeight < 60
+        const falta = c.scrollHeight - c.scrollTop - c.clientHeight
+        noFim.current = falta < 60
+        setLonge(falta > 200)
       }}
       className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges]"
     >
-      <div ref={conteudo} className="mx-auto flex min-h-full w-full max-w-[728px] flex-col justify-end gap-6 px-6 pt-6 pb-5">
+      <div ref={conteudo} className="mx-auto flex min-h-full w-full max-w-[728px] flex-col justify-end gap-6 px-6 pt-6 pb-5 @max-md/oficina:px-3">
         {anteriores > 0 ? (
           <button type="button" onClick={abrirAnteriores} className="flex items-center gap-1.5 self-center text-[13px] font-medium text-subtle hover:text-foreground">
             {anteriores} {anteriores === 1 ? 'mensagem anterior' : 'mensagens anteriores'}
@@ -101,10 +149,10 @@ export function Conversa({
         {pergunta ? (
           <Pergunta key={pergunta.id} p={pergunta} mais={estado!.perguntas.length - 1} onResponder={(r) => onResponder(pergunta.id, r)} />
         ) : (
-          estado?.trabalhando && <Cachorro estado={estado} {...agora()} pensando={pensamento(parcial.pensando)} />
+          estado?.trabalhando && <Trabalhando estado={estado} {...agora()} pensando={pensamento(parcial.pensando)} rodando={rodando} onSegundoPlano={onSegundoPlano} />
         )}
         {estado?.fila.map((f) => (
-          <NaFila key={f.id} f={f} onAgora={onParar} />
+          <NaFila key={f.id} f={f} onAgora={onAgora} onTirar={onTirar} />
         ))}
         {!trabalhando && !pergunta && estado?.mudancas && (
           <div className="-mt-1 flex gap-1">
@@ -118,12 +166,20 @@ export function Conversa({
         )}
       </div>
     </div>
+    {longe && (
+      <Button size="icon-sm" variant="outline" className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-background" aria-label="Ir para o fim" title="Ir para o fim" onClick={irParaOFim}>
+        <ArrowDown />
+      </Button>
+    )}
+    </div>
+    </Detalhado>
   )
 }
 
-// Entra sozinha entre um passo e outro; "Enviar agora" interrompe, e a fila que sobra roda em seguida.
-function NaFila({ f, onAgora }: { f: ChatFila; onAgora: () => void }) {
+// Entra sozinha entre um passo e outro. "Enviar agora" passa o comando em andamento para segundo plano ou, se não der, interrompe.
+function NaFila({ f, onAgora, onTirar }: { f: ChatFila; onAgora: () => Promise<unknown>; onTirar: (id: string, editar: boolean) => void }) {
   const [enviada, setEnviada] = useState(false)
+  const acao = 'underline-offset-4 hover:text-foreground hover:underline'
   return (
     <div className="flex flex-col items-end gap-1">
       <Balao m={{ id: f.id, at: '', type: 'user', text: f.text, images: f.images }} balao="bg-muted text-muted-foreground" />
@@ -132,14 +188,20 @@ function NaFila({ f, onAgora }: { f: ChatFila; onAgora: () => void }) {
         <button
           type="button"
           disabled={enviada}
-          title="Interrompe o que ele está fazendo"
+          title="Sem esperar o que ele está fazendo (⌘Enter)"
           className="font-medium text-foreground underline-offset-4 hover:underline disabled:opacity-50"
           onClick={() => {
             setEnviada(true)
-            onAgora()
+            void onAgora().finally(() => setEnviada(false))
           }}
         >
           Enviar agora
+        </button>
+        <button type="button" className={acao} title="Volta para a caixa (↑)" onClick={() => onTirar(f.id, true)}>
+          Editar
+        </button>
+        <button type="button" className={acao} onClick={() => onTirar(f.id, false)}>
+          Tirar
         </button>
       </span>
     </div>
@@ -170,7 +232,8 @@ function Balao({ m, balao, onVoltar }: { m: Usuario; balao: string; onVoltar?: (
   const text = m.text.replace(/@\S*studio-anexos\/\w+\/(\S+)/g, '$1')
   const longo = text.length > 1200 || text.split('\n').length > 14
   return (
-    <div className="group/msg flex max-w-[85%] items-center gap-1 self-end">
+    // tabIndex: no celular não há mouse por cima; o toque dá o foco e mostra as ações.
+    <div data-minha={onVoltar ? '' : undefined} tabIndex={-1} className="group/msg flex max-w-[85%] items-center gap-1 self-end outline-none @max-md/oficina:max-w-full">
       {onVoltar && !/^[/!]/.test(m.text) && (
         <span className="flex shrink-0 opacity-0 transition-opacity group-focus-within/msg:opacity-100 group-hover/msg:opacity-100">
           <Copiar text={m.text} />
@@ -226,11 +289,16 @@ function ParteView({ p, balao, vivo }: { p: Parte; balao: string; vivo: boolean 
     return (
       <div className="group/texto relative">
         <Markdown text={p.text} codigoFechado className="text-[15px] text-body" />
-        <Copiar text={p.text} className="absolute top-full left-0 -ml-1 opacity-0 transition-opacity group-hover/texto:opacity-100 focus-visible:opacity-100" />
+        <Copiar text={p.text} className="absolute top-full left-0 -ml-1 opacity-0 transition-opacity group-hover/texto:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100" />
       </div>
     )
   if (p.kind === 'saida') return <Saida text={p.text} />
+  if (p.kind === 'pensou') return <Pensou text={p.text} />
   return <span className={cn('text-[13.5px] whitespace-pre-wrap', p.error ? 'text-destructive' : 'text-muted-foreground')}>{p.text}</span>
+}
+
+function Pensou({ text }: { text: string }) {
+  return useContext(Detalhado) && <Markdown text={text} codigoFechado className="border-l-2 border-line pl-4 text-[13.5px] text-muted-foreground" />
 }
 
 const LINHAS_DA_SAIDA = 12
@@ -253,17 +321,20 @@ function Saida({ text }: { text: string }) {
 // Enquanto trabalha, os últimos passos ficam à vista; o que ainda roda aparece ao lado do cachorro.
 const PASSOS_VIVOS = 5
 function Trabalho({ passos, vivo }: { passos: Passo[]; vivo: boolean }) {
-  const [aberto, setAberto] = useState(false)
+  const detalhado = useContext(Detalhado)
+  const [trocado, setTrocado] = useState(false)
+  useEffect(() => setTrocado(false), [detalhado])
+  const aberto = detalhado !== trocado
   const visiveis = aberto ? passos : vivo ? passos.filter((p) => p.kind === 'passo' && p.res).slice(-PASSOS_VIVOS) : []
   return (
     <div className="flex flex-col gap-1">
-      <button type="button" aria-expanded={aberto} onClick={() => setAberto(!aberto)} className="flex items-center gap-1.5 self-start text-left text-[14px] text-muted-foreground hover:text-foreground">
+      <button type="button" aria-expanded={aberto} onClick={() => setTrocado(!trocado)} className="flex items-center gap-1.5 self-start text-left text-[14px] text-muted-foreground hover:text-foreground">
         {resumoDoTrabalho(passos)}
         <ChevronRight className={cn('size-3.5 shrink-0 transition-transform', aberto && 'rotate-90')} />
       </button>
       {visiveis.length > 0 && (
         <div className="mt-1 flex flex-col">
-          {visiveis.map((p) => (p.kind === 'fala' ? <Markdown key={p.id} text={p.text} codigoFechado className="py-1.5 text-[14px] text-subtle" /> : <PassoView key={p.tool.id} p={p} />))}
+          {visiveis.map((p) => (p.kind === 'fala' ? <Markdown key={p.id} text={p.text} codigoFechado className="py-1.5 text-[14px] text-subtle" /> : p.kind === 'pensou' ? <Markdown key={p.id} text={p.text} codigoFechado className="py-1.5 text-[13.5px] text-muted-foreground" /> : <PassoView key={p.tool.id} p={p} />))}
         </div>
       )}
     </div>
@@ -303,16 +374,19 @@ function PassoView({ p }: { p: Extract<Passo, { kind: 'passo' }> }) {
   )
 }
 
-function Cachorro({ estado, verbo, alvo, pensando }: { estado: ChatEstado; verbo: string; alvo: string; pensando: string }) {
+const PARALELAS = /^(Bash|Agent|Task)$/
+function Trabalhando({ estado, verbo, alvo, gesto, pensando, rodando, onSegundoPlano }: { estado: ChatEstado; verbo: string; alvo: string; gesto: Gesto; pensando: string; rodando: Tool[]; onSegundoPlano: () => void }) {
   const [agora, setAgora] = useState(Date.now())
   useEffect(() => {
     const t = setInterval(() => setAgora(Date.now()), 1000)
     return () => clearInterval(t)
   }, [])
+  // Comando rápido não precisa do botão piscando na tela.
+  const demorado = rodando.length > 0 && rodando.every((t) => PARALELAS.test(t.name) && agora - Date.parse(t.at) > 6000)
   return (
     <div className="flex flex-col gap-1.5 text-[14px]" role="status">
       <div className="flex items-center gap-2.5">
-        <img src="/icone.png" alt="" className="size-[30px] shrink-0 rounded-[9px] border border-line motion-safe:animate-[farejar_1.6s_ease-in-out_infinite]" />
+        <Cachorro gesto={variar(gesto, (agora - Date.parse(estado.trabalhando!)) / 1000)} className="size-[30px] border border-line" />
         <span className="brilho shrink-0 font-medium">{verbo}</span>
         {alvo && (
           <span className="min-w-0 truncate text-muted-foreground" title={alvo}>
@@ -320,6 +394,11 @@ function Cachorro({ estado, verbo, alvo, pensando }: { estado: ChatEstado; verbo
           </span>
         )}
         <span className="shrink-0 text-[13px] text-muted-foreground tabular-nums">{duracao(estado.trabalhando!, agora, true)}</span>
+        {demorado && (
+          <button type="button" title="Ele segue a conversa enquanto isso roda (⌃B)" className="shrink-0 text-[13px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" onClick={onSegundoPlano}>
+            Segundo plano
+          </button>
+        )}
       </div>
       {pensando && <p className="line-clamp-2 pl-10 text-[13.5px] text-muted-foreground">{pensando}</p>}
     </div>
@@ -332,16 +411,31 @@ function Pergunta({ p, mais, onResponder }: { p: ChatPergunta; mais: number; onR
     setOcupado(true)
     onResponder(r).catch(() => setOcupado(false))
   }
+  // As mesmas teclas do terminal: número escolhe, Esc recusa, Shift+Tab responde "Sempre" (ou aprova o plano).
+  const escolhas: (ChatResposta | null)[] = p.kind === 'plan' ? [{ allow: true }, { allow: false, text: 'Continue planejando; ainda não é para fazer.' }] : p.kind === 'permission' ? [{ allow: true }, ...(p.sempre ? [{ allow: true, sempre: true }] : []), { allow: false }] : []
+  const teclas = useRef((_: KeyboardEvent) => {})
+  teclas.current = (e) => {
+    if (ocupado || e.metaKey || e.ctrlKey || e.altKey || !paraConversa(e)) return
+    const r = e.key === 'Escape' ? { allow: false } : e.key === 'Tab' && e.shiftKey ? (p.kind === 'plan' ? escolhas[0] : p.kind === 'permission' && p.sempre ? escolhas[1] : null) : escolhas[Number(e.key) - 1]
+    if (!r) return
+    e.preventDefault()
+    responder(r)
+  }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => teclas.current(e)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   if (p.kind === 'question') return <Opcoes questions={p.questions} ocupado={ocupado} onPronto={(answers) => responder({ allow: true, answers })} />
   if (p.kind === 'plan')
     return (
       <div className="flex flex-col gap-4">
         <Markdown text={p.plan} codigoFechado className="border-l-2 border-line-strong pl-4 text-[15px] text-body" />
         <div className="flex gap-1">
-          <Button size="sm" disabled={ocupado} onClick={() => responder({ allow: true })}>
+          <Button size="sm" disabled={ocupado} title="1" onClick={() => responder({ allow: true })}>
             Pode fazer
           </Button>
-          <Button size="sm" variant="ghost" disabled={ocupado} onClick={() => responder({ allow: false, text: 'Continue planejando; ainda não é para fazer.' })}>
+          <Button size="sm" variant="ghost" disabled={ocupado} title="2" onClick={() => responder(escolhas[1]!)}>
             Continuar planejando
           </Button>
         </div>
@@ -351,16 +445,16 @@ function Pergunta({ p, mais, onResponder }: { p: ChatPergunta; mais: number; onR
     <div className="flex flex-col gap-3">
       {p.title && <span className="text-[15px]">{p.title}</span>}
       <pre className="max-h-[320px] overflow-auto font-mono text-[13px] leading-[1.65] break-words whitespace-pre-wrap">{p.detail || tituloDoPasso({ id: p.id, at: '', type: 'tool', tool: p.id, name: p.tool, input: {} }).alvo || p.tool}</pre>
-      <div className="flex items-center gap-1">
-        <Button size="sm" disabled={ocupado} onClick={() => responder({ allow: true })}>
+      <div className="flex flex-wrap items-center gap-1">
+        <Button size="sm" disabled={ocupado} title="1" onClick={() => responder({ allow: true })}>
           Permitir
         </Button>
         {p.sempre && (
-          <Button size="sm" variant="ghost" disabled={ocupado} onClick={() => responder({ allow: true, sempre: true })}>
+          <Button size="sm" variant="ghost" disabled={ocupado} title="2 ou Shift+Tab" onClick={() => responder({ allow: true, sempre: true })}>
             Sempre neste {p.sempre}
           </Button>
         )}
-        <Button size="sm" variant="ghost" disabled={ocupado} onClick={() => responder({ allow: false })}>
+        <Button size="sm" variant="ghost" disabled={ocupado} title="Esc" onClick={() => responder({ allow: false })}>
           Não
         </Button>
         {mais > 0 && <span className="ml-2 text-[13px] text-muted-foreground">e mais {mais} na sequência</span>}
@@ -380,6 +474,20 @@ function Opcoes({ questions, ocupado, onPronto }: { questions: Question[]; ocupa
     setRespostas(tudo)
     if (Object.keys(tudo).length >= questions.length) onPronto(tudo)
   }
+  const teclas = useRef((_: KeyboardEvent) => {})
+  teclas.current = (e) => {
+    if (ocupado || e.metaKey || e.ctrlKey || e.altKey || !paraConversa(e)) return
+    const o = q.options[Number(e.key) - 1]
+    if (o) escolher(o.label)
+    else if (e.key === 'Enter' && q.multiSelect && marcadas.length && !(e.target instanceof HTMLButtonElement)) responder(marcadas.join(', '))
+    else return
+    e.preventDefault()
+  }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => teclas.current(e)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   const escolher = (label: string) => (q.multiSelect ? setMarcadas((m) => (m.includes(label) ? m.filter((x) => x !== label) : [...m, label])) : responder(label))
   return (
     <div className="flex flex-col gap-1">

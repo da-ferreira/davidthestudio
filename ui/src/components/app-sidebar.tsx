@@ -38,6 +38,7 @@ import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { useNotifications } from '@/lib/notifications'
 import { getTheme, setTheme, type Theme } from '@/lib/theme'
+import { CachorroVivo } from '@/components/cachorro'
 
 export function AppSidebar() {
   const { setOpen } = useSidebar()
@@ -45,7 +46,7 @@ export function AppSidebar() {
     <Sidebar>
       <SidebarHeader className="px-4 pt-5 pb-3">
         <span className="flex items-center gap-2">
-          <img src="/icone.png" alt="" className="size-8 shrink-0 rounded-[9px]" />
+          <CachorroVivo festeja className="size-8" />
           <span className="flex-1 truncate font-semibold text-[17px] tracking-[-0.03em] text-foreground">david the studio</span>
         </span>
       </SidebarHeader>

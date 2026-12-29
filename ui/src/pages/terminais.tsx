@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { Check, ChevronDown, Globe, MessageSquare, MoreHorizontal, Plus } from 'lucide-react'
-import type { ChatPrefs, ChatResposta, DemandaDetail, StudioTerminal, TerminalProject } from '@studio/shared'
+import { Check, ChevronDown, Globe, MessageSquare, MoreHorizontal, Plus, SquarePen } from 'lucide-react'
+import type { ChatEvento, ChatFila, ChatPrefs, ChatResposta, DemandaDetail, StudioTerminal, TerminalProject } from '@studio/shared'
+import { CachorroVivo } from '@/components/cachorro'
+import { Andamento } from '@/components/chat/andamento'
+import { Atalhos } from '@/components/chat/atalhos'
 import { Composer, type ComandoNosso, rascunhos } from '@/components/chat/composer'
 import { Conversa } from '@/components/chat/conversa'
-import { PainelAlteracoes, PainelFerramentas, PainelRegras, PainelVoltar } from '@/components/chat/paineis'
+import { PainelAlteracoes, PainelAparte, PainelFerramentas, PainelRegras, PainelVoltar } from '@/components/chat/paineis'
 import { LinhasDeTemas, MenuDeTemas } from '@/components/chat/temas'
+import { AbrirArquivo } from '@/components/markdown'
 import { Topbar } from '@/components/topbar'
 import { TerminalPanel } from '@/components/terminal-panel'
 import { OficinaPanel } from '@/components/oficina-panel'
@@ -17,7 +21,7 @@ import { AddProjectDialog, LinkDemandaDialog, NewTerminalDialog, RenameDialog } 
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { api } from '@/lib/api'
-import { guardarPrefs, lerPrefs, useCapacidades, useChat } from '@/lib/chat'
+import { emTexto, guardarDetalhado, guardarPrefs, lerDetalhado, lerPrefs, useCapacidades, useChat } from '@/lib/chat'
 import { demandaClipboard } from '@/lib/demanda'
 import { cn } from '@/lib/utils'
 import { abrirAoLado } from '@/lib/painel'
@@ -29,7 +33,7 @@ const LAST_TERMINAL = 'studio.terminais.ultimo:'
 const LINHAS = 3
 
 type DialogState = { kind: 'new'; folder: string; demanda: string | null } | { kind: 'project' } | { kind: 'rename' | 'link'; terminal: StudioTerminal } | null
-type PainelAberto = { kind: 'alteracoes'; foco: boolean } | { kind: 'ferramentas' | 'regras' | 'arquivos' } | { kind: 'voltar'; alvo: string | null } | null
+type PainelAberto = { kind: 'alteracoes'; foco: boolean } | { kind: 'ferramentas' | 'regras' | 'arquivos' } | { kind: 'voltar'; alvo: string | null } | { kind: 'aparte'; primeira: string | null } | null
 
 export function Terminais() {
   const [params, setParams] = useSearchParams()
@@ -88,6 +92,10 @@ export function Terminais() {
   const minhasPrefs = chat.estado?.prefs ?? prefs
   // Muda para a caixa reler o rascunho (a mensagem devolvida ao voltar a conversa).
   const [releitura, setReleitura] = useState(0)
+  const [devolvida, setDevolvida] = useState<ChatFila | null>(null)
+  const [detalhado, setDetalhado] = useState(lerDetalhado)
+  const [buscandoAqui, setBuscandoAqui] = useState(false)
+  const [atalhosAbertos, setAtalhosAbertos] = useState(false)
 
   // O app do Mac lê isto para não notificar o tema que a pessoa já está olhando.
   const visivel = modo === 'conversa' ? tema?.id : undefined
@@ -104,7 +112,11 @@ export function Terminais() {
     localStorage.setItem(LAST_PROJECT, tema.folder)
     localStorage.setItem(LAST_TERMINAL + tema.folder, tema.id)
   }, [tema?.id, tema?.folder])
-  useEffect(() => setPainel((p) => (p?.kind === 'ferramentas' || p?.kind === 'regras' ? p : null)), [tema?.id, folder])
+  useEffect(() => {
+    setPainel((p) => (p?.kind === 'ferramentas' || p?.kind === 'regras' ? p : null))
+    setBuscandoAqui(false)
+    setDevolvida(null)
+  }, [tema?.id, folder])
 
   // Vindo da demanda: abre o "Novo tema" já ligado a ela.
   const novo = params.get('novo')
@@ -183,16 +195,56 @@ export function Terminais() {
     }
   }
 
-  const atalhos = useRef({ terminal: () => {} })
+  // A ordem não muda enquanto se anda entre eles: os abertos ou, com um só, os últimos do projeto.
+  const andar = (n: number) => {
+    const lista = (abertos.length > 1 ? abertos : doProjeto.filter((t) => !t.archived).slice(0, 5)).toSorted((a, b) => a.id.localeCompare(b.id))
+    if (!folder || !lista.length) return
+    const i = lista.findIndex((t) => t.id === tema?.id)
+    const proximo = lista[(i < 0 ? (n > 0 ? 0 : lista.length - 1) : i + n + lista.length) % lista.length]
+    if (proximo.id !== tema?.id) abrir(folder, proximo.id)
+  }
+  const alternarPainel = (p: NonNullable<PainelAberto>) => setPainel((atual) => (atual?.kind === p.kind ? null : p))
+  const alternarDetalhe = () => {
+    guardarDetalhado(!detalhado)
+    setDetalhado(!detalhado)
+  }
+  const mandarParaTras = () => void (tema && act(api(`/chat/${tema.id}/segundo-plano`, { method: 'POST' })))
+
+  const atalhos = useRef({ terminal: () => {}, tecla: (_: KeyboardEvent): (() => void) | null => null })
   atalhos.current.terminal = () => (noTerminal ? voltarAoChat() : void abrirNoTerminal().catch(fail))
+  atalhos.current.tecla = (e) => {
+    const k = e.key.toLowerCase()
+    if (e.metaKey && e.shiftKey) {
+      if (k === 'b' && navegador) return () => setModo((m) => (m === 'navegador' ? 'conversa' : 'navegador'))
+      if (k === 't') return atalhos.current.terminal
+      if (modo === 'navegador') return null
+      if (k === ']' || k === '}') return () => andar(1)
+      if (k === '[' || k === '{') return () => andar(-1)
+      return k === 'd' && tema && !noTerminal ? () => alternarPainel({ kind: 'alteracoes', foco: false }) : null
+    }
+    if (modo === 'navegador') return null
+    if (e.ctrlKey && k === 'tab') return () => andar(e.shiftKey ? -1 : 1)
+    if (e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (k === 'n') return novoTema
+      if (k === '/') return () => setAtalhosAbertos(true)
+      if (k === '\\') return () => setPainel(null)
+      if (noTerminal || !tema) return null
+      if (k === 'f') return () => setBuscandoAqui(true)
+      if (k === ';') return () => alternarPainel({ kind: 'aparte', primeira: null })
+      return null
+    }
+    // No terminal, os atalhos com Ctrl são do Claude Code.
+    if (!e.ctrlKey || e.metaKey || e.altKey || noTerminal) return null
+    if (k === '`' || e.code === 'Backquote') return atalhos.current.terminal
+    if (k === 'o') return alternarDetalhe
+    return k === 'b' && chat.estado?.trabalhando ? mandarParaTras : null
+  }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!e.metaKey || !e.shiftKey) return
-      const k = e.key.toLowerCase()
-      if (k === 'b' && navegador) setModo((m) => (m === 'navegador' ? 'conversa' : 'navegador'))
-      else if (k === 't') atalhos.current.terminal()
-      else return
+      const fazer = atalhos.current.tecla(e)
+      if (!fazer) return
       e.preventDefault()
+      fazer()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -222,20 +274,58 @@ export function Terminais() {
     abrir(project!.folder, id)
   }
 
-  const comando = (c: ComandoNosso) => {
+  const comando = (c: ComandoNosso, texto?: string) => {
     if (c === 'mcp') setPainel({ kind: 'ferramentas' })
     else if (c === 'permissions') setPainel({ kind: 'regras' })
     else if (c === 'resume') setBuscando(true)
     else if (c === 'clear') novoTema()
+    else if (c === 'keybindings') setAtalhosAbertos(true)
     else if (!tema) setError('Comece um tema antes de usar este comando')
     else if (c === 'rewind') setPainel({ kind: 'voltar', alvo: null })
     else if (c === 'memory') setPainel({ kind: 'arquivos' })
+    else if (c === 'btw') setPainel({ kind: 'aparte', primeira: texto ?? null })
+    else if (c === 'diff') setPainel({ kind: 'alteracoes', foco: false })
+    else if (c === 'branch') outroTema()
+    else if (c === 'rename') {
+      if (texto) act(api(`/terminais/${tema.id}`, { method: 'PATCH', body: { name: texto } }))
+      else setDialog({ kind: 'rename', terminal: tema })
+    } else if (c === 'copy') void navigator.clipboard.writeText(chat.eventos.findLast((e) => e.type === 'text')?.text ?? '')
+    else if (c === 'export')
+      act(
+        api<ChatEvento[]>(`/chat/${tema.id}/historico`).then((eventos) => {
+          const a = document.createElement('a')
+          a.href = URL.createObjectURL(new Blob([emTexto(eventos)], { type: 'text/markdown' }))
+          a.download = `${tema.title.replace(/[/\\:]/g, '-').slice(0, 80)}.md`
+          a.click()
+          setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+        }),
+      )
     else if (c === 'remote-control') {
       remoto.current = true
       void abrirNoTerminal()
     }
   }
   const parar = () => void (tema && act(api(`/chat/${tema.id}/parar`, { method: 'POST' })))
+  const mandarAgora = () => api(`/chat/${tema!.id}/fila/enviar`, { method: 'POST' }).catch(fail)
+  const tirarDaFila = (item: string, editar: boolean) =>
+    api<ChatFila>(`/chat/${tema!.id}/fila/${item}`, { method: 'DELETE' }).then((f) => editar && setDevolvida(f), fail)
+  // Tudo o que está na fila volta para a caixa, na ordem em que foi escrito.
+  const puxarFila = async () => {
+    const voltaram: ChatFila[] = []
+    for (const f of chat.estado?.fila ?? []) await api<ChatFila>(`/chat/${tema!.id}/fila/${f.id}`, { method: 'DELETE' }).then((r) => voltaram.push(r), () => {})
+    if (voltaram.length) setDevolvida({ id: voltaram[0].id, text: voltaram.map((f) => f.text).filter(Boolean).join('\n'), images: voltaram.flatMap((f) => f.images) })
+  }
+  const abrirArquivo = useCallback(
+    (texto: string) => {
+      const [, caminho, linha] = texto.match(/^(.*?)(?::(\d+)(?:-\d+)?)?$/)!
+      api<{ path: string | null }>(`/chat/caminho?${new URLSearchParams({ folder: folder!, q: caminho })}`).then(
+        (r) => (r.path ? window.open(`vscode://file${encodeURI(r.path)}${linha ? `:${linha}` : ''}`) : setError(`Não achei ${caminho} neste projeto`)),
+        (e: Error) => setError(e.message),
+      )
+    },
+    [folder],
+  )
+  const minhasMensagens = useMemo(() => [...new Set(chat.eventos.flatMap((e) => (e.type === 'user' && e.text ? [e.text] : [])).reverse())], [chat.eventos])
   const pedirVolta = useCallback((alvo: string) => setPainel({ kind: 'voltar', alvo }), [])
 
   const outros = useMemo(() => {
@@ -259,7 +349,14 @@ export function Terminais() {
       onPrefs={trocarPrefs}
       contexto={tema && !vazia ? (chat.estado?.contexto ?? null) : null}
       trabalhando={!!chat.estado?.trabalhando && !pergunta}
-      ultima={chat.eventos.findLast((e) => e.type === 'user')?.text}
+      perguntando={!!pergunta}
+      sugestao={chat.estado?.sugestao ?? null}
+      minhas={minhasMensagens}
+      id={tema?.id}
+      temFila={!!chat.estado?.fila.length}
+      devolvida={devolvida}
+      onPuxarFila={() => void puxarFila()}
+      onAgora={mandarAgora}
       onEnviar={enviar}
       onParar={parar}
       onComando={comando}
@@ -270,7 +367,7 @@ export function Terminais() {
   return (
     <div className="flex h-[var(--tela)] min-h-0 flex-col overflow-hidden">
       <Topbar
-        crumbs={['Oficina', ...(project ? [project.name] : []), ...(tema && modo === 'conversa' ? [tema.title] : [])]}
+        crumbs={['Oficina', ...(project ? [project.name] : [])]}
         actions={
           navegador && (
             <Tabs value={modo} onValueChange={(v) => setModo(v as typeof modo)}>
@@ -303,10 +400,12 @@ export function Terminais() {
         project && (
           <div className={cn('@container/oficina relative flex min-h-0 flex-1', modo === 'navegador' && 'hidden')}>
             <div data-full-terminal={(full && noTerminal) || undefined} className={cn('flex min-w-0 flex-1 flex-col', full && noTerminal && 'fixed inset-0 z-40 bg-background')}>
-              <header className="flex h-[52px] shrink-0 items-center gap-1 pr-4 pl-6">
+              <header className="flex h-[52px] shrink-0 items-center gap-1 pr-4 pl-6 @max-md/oficina:pr-2 @max-md/oficina:pl-4">
                 {tema ? (
-                  <h1 className="min-w-0 truncate text-[15px] font-semibold" title={tema.title}>
-                    {tema.title}
+                  <h1 className="min-w-0 text-[15px] font-semibold">
+                    <button type="button" className="block max-w-full truncate" title={`${tema.title} (clique para renomear)`} onClick={() => setDialog({ kind: 'rename', terminal: tema })}>
+                      {tema.title}
+                    </button>
                   </h1>
                 ) : (
                   <TrocarProjeto projects={projects} current={project} onPick={(f) => abrir(f)} onAdd={() => setDialog({ kind: 'project' })} />
@@ -319,8 +418,9 @@ export function Terminais() {
                   </Button>
                 ) : (
                   tema && (
-                    <Button size="sm" variant="ghost" onClick={novoTema}>
-                      Novo tema
+                    <Button size="sm" variant="ghost" className="@max-md/oficina:px-2" aria-label="Novo tema" title="Novo tema (⌘N)" onClick={novoTema}>
+                      <SquarePen className="hidden @max-md/oficina:block" />
+                      <span className="@max-md/oficina:hidden">Novo tema</span>
                     </Button>
                   )
                 )}
@@ -344,6 +444,22 @@ export function Terminais() {
                         <DropdownMenuItem onSelect={outroTema}>Começar outro tema daqui</DropdownMenuItem>
                       </>
                     )}
+                    {tema && !noTerminal && (
+                      <>
+                        <DropdownMenuItem onSelect={() => setPainel({ kind: 'aparte', primeira: null })}>
+                          Perguntar à parte
+                          <DropdownMenuShortcut>⌘;</DropdownMenuShortcut>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => setTimeout(() => setBuscandoAqui(true))}>
+                          Buscar na conversa
+                          <DropdownMenuShortcut>⌘F</DropdownMenuShortcut>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={alternarDetalhe}>
+                          {detalhado ? 'Recolher os passos' : 'Mostrar todos os passos'}
+                          <DropdownMenuShortcut>⌃O</DropdownMenuShortcut>
+                        </DropdownMenuItem>
+                      </>
+                    )}
                     <DropdownMenuItem onSelect={() => setPainel({ kind: 'ferramentas' })}>Ferramentas conectadas</DropdownMenuItem>
                     {tema && (
                       <>
@@ -356,6 +472,10 @@ export function Terminais() {
                       <DropdownMenuSubTrigger>Mais</DropdownMenuSubTrigger>
                       <DropdownMenuSubContent>
                         <DropdownMenuItem onSelect={() => setPainel({ kind: 'regras' })}>Permissões</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => setAtalhosAbertos(true)}>
+                          Atalhos
+                          <DropdownMenuShortcut>⌘/</DropdownMenuShortcut>
+                        </DropdownMenuItem>
                         <DropdownMenuItem onSelect={() => window.open(`vscode://file${encodeURI(project.folder)}`)}>Abrir no VS Code</DropdownMenuItem>
                         {noTerminal && <DropdownMenuItem onSelect={() => setFull(!full)}>{full ? 'Sair da tela cheia' : 'Tela cheia'}</DropdownMenuItem>}
                         {tema?.demanda && (
@@ -381,8 +501,8 @@ export function Terminais() {
                   <TerminalPanel key={tema.id} bare query={`id=${tema.id}`} onState={estadoDoTerminal} />
                 </div>
               ) : heroi ? (
-                <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-7 overflow-y-auto px-6 pb-16">
-                  <img src="/logo.png" alt="" className="h-[136px] w-auto dark:invert" />
+                <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-7 overflow-y-auto px-6 pb-16 @max-md/oficina:px-2.5">
+                  <CachorroVivo traco className="h-[136px] w-auto" />
                   <h2 className="text-center text-[25px] font-semibold tracking-[-0.02em] text-balance">{tema?.demanda ? tema.demanda.subject : `O que vamos aprontar no ${project.name}?`}</h2>
                   <div className="w-full max-w-[640px]">{composer}</div>
                 </div>
@@ -392,6 +512,7 @@ export function Terminais() {
                     chat.erro ? (
                       <p className="m-auto text-muted-foreground">{chat.erro}</p>
                     ) : (
+                      <AbrirArquivo value={abrirArquivo}>
                       <Conversa
                         key={tema.id}
                         chat={chat}
@@ -400,21 +521,31 @@ export function Terminais() {
                         onResponder={responder}
                         onRevisar={(foco) => setPainel({ kind: 'alteracoes', foco })}
                         onVoltar={pedirVolta}
-                        onParar={parar}
+                        detalhado={detalhado}
+                        buscando={buscandoAqui}
+                        onFecharBusca={() => setBuscandoAqui(false)}
+                        onAgora={mandarAgora}
+                        onTirar={(item, editar) => void tirarDaFila(item, editar)}
+                        onSegundoPlano={mandarParaTras}
                       />
+                      </AbrirArquivo>
                     )
                   ) : (
-                    <div className="mx-auto flex min-h-0 w-full max-w-[748px] flex-1 flex-col justify-end px-[34px] pb-7">
+                    <div className="mx-auto flex min-h-0 w-full max-w-[748px] flex-1 flex-col justify-end px-[34px] pb-7 @max-md/oficina:px-3">
                       <LinhasDeTemas temas={outros} onAbrir={(t) => abrir(t.folder, t.id)} />
                     </div>
                   )}
-                  <div className="mx-auto w-full max-w-[748px] shrink-0 px-[34px] pb-3">{composer}</div>
+                  <div className="mx-auto w-full max-w-[748px] shrink-0 px-[34px] pb-[max(12px,env(safe-area-inset-bottom))] @max-md/oficina:px-2.5">
+                    {tema && !!chat.estado?.tarefas.length && <Andamento key={tema.id} id={tema.id} tarefas={chat.estado.tarefas} />}
+                    {composer}
+                  </div>
                 </>
               )}
             </div>
             {painel?.kind === 'alteracoes' && tema && (
-              <PainelAlteracoes key={tema.id} id={tema.id} foco={painel.foco} versao={JSON.stringify([chat.estado?.mudancas, !!chat.estado?.trabalhando])} onFechar={() => setPainel(null)} onPronto={load} />
+              <PainelAlteracoes key={tema.id} id={tema.id} foco={painel.foco} versao={JSON.stringify([chat.estado?.mudancas, !!chat.estado?.trabalhando])} onFechar={() => setPainel(null)} onPronto={load} onMandar={(text) => enviar(text, [])} />
             )}
+            {painel?.kind === 'aparte' && tema && <PainelAparte key={tema.id} id={tema.id} primeira={painel.primeira} onFechar={() => setPainel(null)} />}
             {painel?.kind === 'ferramentas' && <PainelFerramentas folder={project.folder} id={tema?.id} onFechar={() => setPainel(null)} />}
             {painel?.kind === 'regras' && <PainelRegras folder={project.folder} onFechar={() => setPainel(null)} />}
             {painel?.kind === 'voltar' && tema && (
@@ -434,6 +565,7 @@ export function Terminais() {
           </div>
         )
       )}
+      {atalhosAbertos && <Atalhos onFechar={() => setAtalhosAbertos(false)} />}
       {dialog?.kind === 'new' && (
         <NewTerminalDialog
           projects={all}

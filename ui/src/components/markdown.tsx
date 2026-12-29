@@ -1,15 +1,18 @@
-import { createContext, isValidElement, useContext, useState, type ReactNode } from 'react'
+import { Children, createContext, isValidElement, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize from 'rehype-sanitize'
 import { Link } from 'react-router'
-import { Check, ChevronRight, Copy } from 'lucide-react'
+import { Check, ChevronRight, Copy, TriangleAlert, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 // No chat da Oficina os blocos de código vêm fechados.
 const CodigoFechado = createContext(false)
 const LINHAS_A_VISTA = 3
+// Quem usa o Markdown decide o que fazer com o caminho de um arquivo clicado.
+export const AbrirArquivo = createContext<((caminho: string) => void) | null>(null)
+const CAMINHO = /^[\w@.~/[\]-]+\.(?:[cm]?[jt]sx?|json|mdx?|py|css|html|sql|sh|ya?ml|toml|vue|go|rs|java|rb|php|swift|txt|csv|log|conf)(?::\d+(?:-\d+)?)?$/
 
 const components: Components = {
   h1: ({ children }) => <h3 className="text-[16px] font-semibold tracking-[-0.01em]">{children}</h3>,
@@ -50,22 +53,81 @@ const components: Components = {
   blockquote: ({ children }) => <blockquote className="border-l-2 border-border pl-3 text-muted-foreground">{children}</blockquote>,
   hr: () => <hr className="border-line" />,
   img: ({ src, alt }) => <img src={src} alt={alt ?? ''} className="max-w-full rounded-[10px] border border-line" />,
-  code: ({ children }) => (
-    <code className="rounded-[5px] border border-line bg-surface-2 px-[5px] py-px font-mono text-[12.5px] text-body">{children}</code>
-  ),
+  code: ({ children }) => <Codigo>{children}</Codigo>,
   pre: ({ children }) => {
     const code = isValidElement<{ className?: string; children?: ReactNode }>(children) ? children.props : {}
     const lang = /language-(\S+)/.exec(code.className ?? '')?.[1]
     return <CodeBlock lang={lang} text={String(code.children ?? '').replace(/\n$/, '')} />
   },
   figure: ({ children }) => <>{children}</>,
-  table: ({ children }) => (
-    <div className="overflow-x-auto rounded-[10px] border border-line">
-      <table className="w-full text-[13px]">{children}</table>
-    </div>
+  table: ({ children }) => <Tabela>{children}</Tabela>,
+  th: ({ children, style }) => <th style={style}>{children}</th>,
+  td: ({ children, style }) => (
+    <td style={style}>
+      <div>{comIcone(children)}</div>
+    </td>
   ),
-  th: ({ children }) => <th className="border-b border-line bg-surface px-3 py-1.5 text-left font-medium">{children}</th>,
-  td: ({ children }) => <td className="border-b border-line px-3 py-1.5 align-top">{children}</td>,
+}
+
+const ICONES = { '✅': [Check, 'text-success'], '❌': [X, 'text-destructive'], '⚠': [TriangleAlert, 'text-warning'] } as const
+function comIcone(children: ReactNode) {
+  const [primeiro, ...resto] = Children.toArray(children)
+  const m = typeof primeiro === 'string' && primeiro.match(/^\s*(✅|❌|⚠)\uFE0F?\s*/)
+  if (!m) return children
+  const [Icone, cor] = ICONES[m[1] as keyof typeof ICONES]
+  const [palavra, ...outras] = (primeiro as string).slice(m[0].length).split(/(?=\s)/)
+  return (
+    <>
+      {/* O ícone não se separa da primeira palavra. */}
+      <span className="whitespace-nowrap">
+        <Icone aria-label={m[1]} className={cn('mr-1.5 inline size-[15px] -translate-y-px', cor)} strokeWidth={2.25} />
+        {palavra}
+      </span>
+      {outras.join('')}
+      {resto}
+    </>
+  )
+}
+
+// Quando não cabe na largura, cada linha vira um bloco com o nome da coluna ao lado do valor (estilos em index.css).
+function Tabela({ children }: { children: ReactNode }) {
+  const caixa = useRef<HTMLDivElement>(null)
+  const precisa = useRef(0)
+  const [empilhada, setEmpilhada] = useState(false)
+  useLayoutEffect(() => {
+    const c = caixa.current!
+    const nomes = [...c.querySelectorAll('thead th')].map((th) => th.textContent ?? '')
+    const linhas = [...c.querySelectorAll('tbody tr')]
+    c.dataset.colunas = String(nomes.length)
+    for (const l of linhas) [...l.children].forEach((td, i) => ((td as HTMLElement).dataset.nome = nomes[i] ?? ''))
+    const regular = nomes.length > 1 && linhas.every((l) => l.children.length === nomes.length)
+    const medir = () => {
+      if (empilhada) return void (c.clientWidth >= precisa.current && setEmpilhada(false))
+      if (!regular || c.scrollWidth <= c.clientWidth + 1) return
+      precisa.current = c.scrollWidth
+      setEmpilhada(true)
+    }
+    const ro = new ResizeObserver(medir)
+    ro.observe(c)
+    medir()
+    return () => ro.disconnect()
+  }, [children, empilhada])
+  return (
+    <div ref={caixa} data-empilhada={empilhada || undefined} className="tabela overflow-x-auto">
+      <table>{children}</table>
+    </div>
+  )
+}
+
+function Codigo({ children }: { children: ReactNode }) {
+  const abrir = useContext(AbrirArquivo)
+  const classe = 'rounded-[5px] border border-line bg-surface-2 px-[5px] py-px font-mono text-[12.5px] text-body'
+  if (!abrir || typeof children !== 'string' || !CAMINHO.test(children)) return <code className={classe}>{children}</code>
+  return (
+    <button type="button" title="Abrir no editor" onClick={() => abrir(children)} className="inline text-left">
+      <code className={cn(classe, 'cursor-pointer hover:border-line-strong hover:text-foreground')}>{children}</code>
+    </button>
+  )
 }
 
 function CodeBlock({ lang, text }: { lang?: string; text: string }) {
