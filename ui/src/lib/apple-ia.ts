@@ -8,7 +8,7 @@ let status: Promise<AppleIaStatus> | null = null
 export function useAppleIa() {
   const [ok, setOk] = useState(false)
   useEffect(() => {
-    status ??= api<AppleIaStatus>('/me/apple-ia').catch(() => ({ disponivel: false, motivo: 'indisponivel' as const }))
+    status ??= api<AppleIaStatus>('/me/apple-ia').catch((): AppleIaStatus => ({ disponivel: false, motivo: 'indisponivel', motor: 'apple' }))
     status.then((s) => setOk(s.disponivel))
   }, [])
   return ok

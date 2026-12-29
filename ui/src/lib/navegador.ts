@@ -77,7 +77,7 @@ function remoto(): Remoto {
 const doApp = (window as unknown as { studioApp?: { navegador?: Bridge } }).studioApp?.navegador
 // O do app só existe na janela principal (a view nativa mora nela); o remoto também fica só nela.
 export const navegador: Bridge | Remoto | null = destacada ? null : (doApp ?? remoto())
-export const navRemoto = navegador && 'remoto' in navegador ? navegador : null
+export const navRemoto = navegador && 'remoto' in navegador ? (navegador as Remoto) : null
 
 export function useNavEstado() {
   const [estado, setEstado] = useState<NavEstado | null>(null)
