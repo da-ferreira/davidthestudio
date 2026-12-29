@@ -45,7 +45,7 @@ export function Terminais() {
   const [buscando, setBuscando] = useState(false)
   const [full, setFull] = useState(false)
   // Navegador em tela cheia: esconde a conversa (que segue montada) e recolhe o menu, que volta ao sair.
-  const [modo, setModo] = useState<'conversa' | 'navegador'>(() => (params.get('nav') && navegador ? 'navegador' : 'conversa'))
+  const [modo, setModo] = useState<'conversa' | 'navegador'>('conversa')
   const sidebar = useSidebar()
   const menuAntes = useRef<boolean | null>(null)
   const nav = useNavEstado()
@@ -59,14 +59,6 @@ export function Terminais() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modo])
-  useEffect(() => {
-    if (!params.get('nav') || !navegador) return
-    setModo('navegador')
-    const next = new URLSearchParams(params)
-    next.delete('nav')
-    setParams(next, { replace: true })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params.get('nav')])
 
   const fail = (e: Error) => setError(e.message)
   const load = recarregarTerminais

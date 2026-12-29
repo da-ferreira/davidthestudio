@@ -6,7 +6,6 @@ import { AppSidebar, firstMenuPage, MENU_LARGURA } from '@/components/app-sideba
 import { ErrorBoundary } from '@/components/error-boundary'
 import { NotificationsProvider } from '@/lib/notifications'
 import { useLousaMontador } from '@/lib/lousa'
-import { navegador } from '@/lib/navegador'
 import { cn } from '@/lib/utils'
 import { contarUso, TELAS } from '@/lib/uso'
 import { ABRIR_AO_LADO, abrirJanela, avisarJanelaDeCima, destacada, noLado, type MsgLado } from '@/lib/painel'
@@ -28,9 +27,6 @@ export function Layout() {
     window.addEventListener('studio-open', onOpen)
     return () => window.removeEventListener('studio-open', onOpen)
   }, [navigate])
-
-  // O Claude abriu uma página no navegador do studio: a Oficina mostra o navegador, venha de onde vier.
-  useEffect(() => navegador?.onRevelar(() => navigate('/terminais?nav=1')), [navigate])
 
   // Ao abrir o app, começa no primeiro item do menu, não sempre em Workspaces.
   useEffect(() => {

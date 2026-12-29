@@ -35,7 +35,7 @@ const achar = (ref, texto) => `(() => {
   return el
 })()`
 
-export function createNavegador({ getWin, revelar }) {
+export function createNavegador({ getWin }) {
   const ses = session.fromPartition('persist:navegador')
   const tabs = []
   let seq = 0
@@ -151,7 +151,6 @@ export function createNavegador({ getWin, revelar }) {
   // Pedidos do Claude (via daemon): devolvem texto, ou { image } para a captura de tela.
   async function executar(op, a = {}) {
     if (op === 'abrir') {
-      revelar()
       const t = a.nova_aba || !tab() ? novaAba() : tab()
       const url = comHttp(String(a.url ?? ''))
       registrar(`abriu ${url}`)

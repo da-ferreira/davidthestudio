@@ -14,10 +14,5 @@ contextBridge.exposeInMainWorld('studioApp', {
       ipcRenderer.on('nav:estado', h)
       return () => ipcRenderer.removeListener('nav:estado', h)
     },
-    onRevelar: (fn) => {
-      const h = () => fn()
-      ipcRenderer.on('nav:revelar', h)
-      return () => ipcRenderer.removeListener('nav:revelar', h)
-    },
   },
 })

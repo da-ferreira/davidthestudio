@@ -382,17 +382,8 @@ app.whenReady().then(async () => {
     return app.quit()
   }
   openWindow()
-  // Quando o Claude abre uma página, a Oficina mostra o navegador; a tela pode estar em outra rota.
-  navegador = createNavegador({
-    getWin: () => win,
-    revelar: () => {
-      if (!win) openWindow('/terminais?nav=1')
-      else {
-        win.show()
-        win.webContents.send('nav:revelar')
-      }
-    },
-  })
+  // A Oficina não troca sozinha para o navegador: a aba Navegador ganha um ponto e a pessoa vai quando quiser.
+  navegador = createNavegador({ getWin: () => win })
   createTray()
   createQuick()
   createMontador()
