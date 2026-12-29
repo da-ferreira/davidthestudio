@@ -1,17 +1,27 @@
 // App do Mac: sobe o daemon (o mesmo do servidor) como processo filho e abre a tela dele numa janela.
+// Ligado a uma VPS (servidor.json), não sobe daemon: a janela abre o endereço de lá, como um cliente.
 import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, Notification, screen, shell, Tray } from 'electron'
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, Notification, screen, session, shell, Tray } from 'electron'
 import { createNavegador } from './navegador.mjs'
+import { caminhosVoz, vozLocal } from './voz-local.mjs'
 
 const PORT = 4747
-const ORIGIN = `http://127.0.0.1:${PORT}`
 const HERE = import.meta.dirname
 
 app.setName('david the studio')
 app.setPath('userData', path.join(app.getPath('appData'), 'david the studio'))
+const SERVIDOR = path.join(app.getPath('userData'), 'servidor.json')
+const REMOTO = (() => {
+  try {
+    return new URL(JSON.parse(fs.readFileSync(SERVIDOR, 'utf8')).url).origin
+  } catch {
+    return null
+  }
+})()
+const ORIGIN = REMOTO ?? `http://127.0.0.1:${PORT}`
 const DATA = path.join(app.getPath('userData'), 'dados')
 const LOG = path.join(app.getPath('userData'), 'daemon.log')
 const UI_LOG = path.join(app.getPath('userData'), 'tela.log')
@@ -134,7 +144,7 @@ function studioWindow(opts) {
     title: 'david the studio',
     titleBarStyle: 'hidden',
     trafficLightPosition: { x: 18, y: 18 },
-    webPreferences: { preload: path.join(HERE, 'preload.cjs') },
+    webPreferences: { preload: path.join(HERE, 'preload.cjs'), additionalArguments: REMOTO ? ['--studio-remoto'] : [] },
     ...opts,
   })
   // Links de fora (OpenProject, GitHub) abrem no navegador.
@@ -370,10 +380,50 @@ app.on('second-instance', () => {
 // No Mac, fechar a janela não encerra o app (o daemon segue rodando os agentes e as notificações).
 app.on('window-all-closed', () => {})
 app.on('activate', () => {
-  if (!win && daemon) openWindow()
+  if (!win && (daemon || REMOTO)) openWindow()
 })
 
+// Ligar a uma VPS ou voltar ao studio deste Mac: grava o endereço e reabre o app.
+ipcMain.handle('app:servidor', () => ({ remoto: REMOTO }))
+ipcMain.handle('app:servidor:definir', (_e, url) => {
+  if (url) {
+    const u = new URL(String(url))
+    if (u.protocol !== 'https:' && u.hostname !== 'localhost' && u.hostname !== '127.0.0.1') throw new Error('Use um endereço https://')
+    fs.writeFileSync(SERVIDOR, JSON.stringify({ url: u.origin }))
+  } else fs.rmSync(SERVIDOR, { force: true })
+  app.relaunch()
+  app.quit()
+})
+
+// Ligado a uma VPS, o microfone transcreve aqui mesmo, se o modelo já estiver baixado neste Mac.
+const voz = vozLocal(caminhosVoz(HERE, DATA))
+ipcMain.handle('voz:preparar', () => voz.preparar())
+ipcMain.handle('voz:transcrever', (_e, { data, vocabulario }) => voz.transcrever(data, vocabulario))
+
+// Ligado a uma VPS, os avisos chegam pelo WebSocket da tela (com os cookies dela) e viram notificação do macOS,
+// mesmo com a janela fechada, como fazia o daemon local.
+async function ouvirAvisos() {
+  const cookies = await session.defaultSession.cookies.get({ url: ORIGIN })
+  const ws = new WebSocket(`${ORIGIN.replace(/^http/, 'ws')}/ws/notifications`, { headers: { cookie: cookies.map((c) => `${c.name}=${c.value}`).join('; ') } })
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data)
+    if (m.kind === 'notification') showNotification({ id: m.notification.id, title: m.notification.title, body: m.notification.body, link: m.notification.link })
+    if (m.kind === 'sistema') showNotification(m)
+  }
+  ws.onclose = () => setTimeout(ouvirAvisos, 5000)
+  ws.onerror = () => {}
+}
+
 app.whenReady().then(async () => {
+  if (REMOTO) {
+    openWindow()
+    createTray()
+    createQuick()
+    createMontador()
+    watchUpdates()
+    ouvirAvisos()
+    return
+  }
   startDaemon()
   try {
     await waitHealth()

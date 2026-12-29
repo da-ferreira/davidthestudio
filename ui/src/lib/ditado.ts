@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import type { VozEstado } from '@studio/shared'
-import { api } from '@/lib/api'
+import { ApiError, api } from '@/lib/api'
 
-// No app, o studio grava e transcreve no próprio Mac; no navegador, vale o reconhecimento de voz dele, quando existe.
+// O studio grava e o Whisper transcreve: no app do Mac, no próprio Mac (mesmo ligado a uma VPS); no celular e no
+// navegador, na VPS. Sem o Whisper instalado onde o studio roda, vale o reconhecimento de voz do navegador.
 const noApp = 'studioApp' in window
+type VozLocal = { preparar: () => Promise<boolean>; transcrever: (data: string, vocabulario: string) => Promise<string> }
+const local = (window as unknown as { studioApp?: { voz?: VozLocal } }).studioApp?.voz
+const grava = noApp || (typeof MediaRecorder !== 'undefined' && window.isSecureContext)
+let semWhisper = false
 type Reconhecimento = {
   lang: string
   continuous: boolean
@@ -78,7 +83,8 @@ export function useDitado({ folder, comecar, escrever, erro }: { folder: string;
     setEstado('preparando')
     let fluxo: MediaStream | null = null
     try {
-      const { pronto, porcento } = await api<VozEstado>('/voz/preparar', { method: 'POST' })
+      const noMac = !!local && (await local.preparar())
+      const { pronto, porcento } = noMac ? { pronto: true, porcento: 100 } : await api<VozEstado>('/voz/preparar', { method: 'POST' })
       if (!pronto) {
         erro(`Baixando o modelo de voz, só desta vez: ${porcento}%. Tente daqui a pouco.`)
         return setEstado('parado')
@@ -105,7 +111,9 @@ export function useDitado({ folder, comecar, escrever, erro }: { folder: string;
         setEstado('escrevendo')
         try {
           const data = await emBase64(new Blob(partes, { type: gravador.mimeType }))
-          const { texto } = await api<{ texto: string }>('/voz/transcrever', { method: 'POST', body: { data, folder } })
+          const texto = noMac
+            ? await local!.transcrever(data, (await api<{ texto: string }>(`/voz/vocabulario?folder=${encodeURIComponent(folder)}`)).texto)
+            : (await api<{ texto: string }>('/voz/transcrever', { method: 'POST', body: { data, folder } })).texto
           if (saiu.current || desistiu.current) return
           if (texto) escrever(texto)
           else erro('Não ouvi nada. Confira o microfone escolhido no Mac.')
@@ -120,6 +128,11 @@ export function useDitado({ folder, comecar, escrever, erro }: { folder: string;
     } catch (e) {
       fluxo?.getTracks().forEach((t) => t.stop())
       setEstado('parado')
+      // Studio sem o Whisper: daqui em diante usa o reconhecimento do navegador, se houver.
+      if (e instanceof ApiError && e.status === 503 && !noApp && Voz) {
+        semWhisper = true
+        return ouvirNoNavegador()
+      }
       const nome = (e as Error).name
       if (nome === 'NotAllowedError') erro('O studio está sem acesso ao microfone. Libere em Ajustes do Sistema, Privacidade e Segurança, Microfone.')
       else if (nome === 'NotFoundError') erro('Nenhum microfone encontrado.')
@@ -127,7 +140,22 @@ export function useDitado({ folder, comecar, escrever, erro }: { folder: string;
     }
   }
 
-  if (!noApp && !Voz) return null
+  function ouvirNoNavegador() {
+    const r = new Voz!()
+    r.lang = 'pt-BR'
+    r.continuous = true
+    r.interimResults = true
+    r.onresult = (e) => escrever(Array.from(e.results, (x) => x[0].transcript).join(''))
+    r.onend = () => {
+      navegador.current = null
+      setEstado('parado')
+    }
+    navegador.current = r
+    setEstado('ouvindo')
+    r.start()
+  }
+
+  if (!grava && !Voz) return null
   return {
     estado,
     segundos,
@@ -144,19 +172,8 @@ export function useDitado({ folder, comecar, escrever, erro }: { folder: string;
       if (estado === 'ouvindo') return parar()
       if (estado !== 'parado') return
       comecar()
-      if (noApp) return void gravar()
-      const r = new Voz!()
-      r.lang = 'pt-BR'
-      r.continuous = true
-      r.interimResults = true
-      r.onresult = (e) => escrever(Array.from(e.results, (x) => x[0].transcript).join(''))
-      r.onend = () => {
-        navegador.current = null
-        setEstado('parado')
-      }
-      navegador.current = r
-      setEstado('ouvindo')
-      r.start()
+      if (grava && !semWhisper) return void gravar()
+      ouvirNoNavegador()
     },
   }
 }

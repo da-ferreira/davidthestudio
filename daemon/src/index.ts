@@ -244,6 +244,7 @@ app.post<{ Body: ChatRegra & { folder: string } }>('/api/chat/regras/tirar', asy
 app.get<DaPasta>('/api/chat/arquivos', async (req) => chat.arquivos(req.user, req.query.folder, req.query.q ?? ''))
 app.post<{ Body: { name: string; data: string } }>('/api/chat/anexos', { bodyLimit: 40 * 1024 * 1024 }, async (req) => chat.anexar(req.body?.name, req.body?.data))
 app.post('/api/voz/preparar', async () => voz.preparar())
+app.get<{ Querystring: { folder?: string } }>('/api/voz/vocabulario', async (req) => ({ texto: voz.vocabulario(chat.nomes(req.user, req.query.folder ?? '')) }))
 app.post<{ Body: { data: string; folder: string } }>('/api/voz/transcrever', { bodyLimit: 40 * 1024 * 1024 }, async (req) => voz.transcrever(req.body?.data, chat.nomes(req.user, req.body?.folder)))
 app.get<DaPasta>('/api/chat/busca', async (req) => chat.buscar(req.user, req.query.folder, req.query.q ?? ''))
 app.get<DaPasta>('/api/chat/minhas', async (req) => chat.minhasMensagens(req.user, req.query.folder, req.query.id))

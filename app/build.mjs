@@ -12,7 +12,7 @@ const run = (cmd, cwd = ROOT) => execSync(cmd, { cwd, stdio: 'inherit' })
 
 // Nativas (better-sqlite3, node-pty) ou que trazem executável próprio (Claude, Codex): ficam em node_modules.
 const daemonPkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'daemon/package.json'), 'utf8'))
-const EXTERNAL = ['better-sqlite3', 'node-pty', '@anthropic-ai/claude-agent-sdk', '@openai/codex-sdk']
+const EXTERNAL = ['better-sqlite3', 'node-pty', '@anthropic-ai/claude-agent-sdk', '@openai/codex-sdk', 'playwright-core']
 const electron = JSON.parse(fs.readFileSync(path.join(HERE, 'node_modules/electron/package.json'), 'utf8')).version
 
 fs.rmSync(OUT, { recursive: true, force: true })
@@ -38,7 +38,7 @@ run(`swiftc -O -o "${path.join(OUT, 'daemon/apple-ia')}" daemon/native/apple-ia.
 for (const f of await compilarVoz()) fs.copyFileSync(f, path.join(OUT, 'daemon', path.basename(f)))
 // IDs do aplicativo da Microsoft (Entra), fora do git: vão junto do daemon se existirem.
 if (fs.existsSync(path.join(ROOT, 'microsoft.txt'))) fs.copyFileSync(path.join(ROOT, 'microsoft.txt'), path.join(OUT, 'daemon/microsoft.txt'))
-for (const f of ['main.mjs', 'navegador.mjs', 'preload.cjs', 'trayTemplate.png', 'trayTemplate@2x.png']) fs.copyFileSync(path.join(HERE, f), path.join(OUT, f))
+for (const f of ['main.mjs', 'navegador.mjs', 'voz-local.mjs', 'preload.cjs', 'trayTemplate.png', 'trayTemplate@2x.png']) fs.copyFileSync(path.join(HERE, f), path.join(OUT, f))
 // O app instalado compara a própria versão com a do último build e oferece atualizar.
 const VERSION = { id: `${Date.now()}`, commit: execSync('git log -1 --format=%s', { cwd: ROOT, encoding: 'utf8' }).trim(), repo: ROOT }
 fs.writeFileSync(path.join(OUT, 'versao.json'), JSON.stringify(VERSION))

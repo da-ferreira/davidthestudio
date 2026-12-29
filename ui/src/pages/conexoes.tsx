@@ -545,9 +545,62 @@ export function Conexoes() {
             <EmailCard />
             <ClaudeCodeCard />
             <AppleIaCard />
+            <AppDoMac />
           </>
         )}
       </div>
     </>
+  )
+}
+
+type Servidor = { obter: () => Promise<{ remoto: string | null }>; definir: (url: string | null) => Promise<void> }
+const servidor = (window as unknown as { studioApp?: { servidor?: Servidor } }).studioApp?.servidor
+
+// Só no app do Mac: usar o studio deste Mac ou entrar no da VPS, como um cliente.
+function AppDoMac() {
+  const [remoto, setRemoto] = useState<string | null | undefined>(undefined)
+  const [url, setUrl] = useState('')
+  const [erro, setErro] = useState<string | null>(null)
+  useEffect(() => {
+    servidor?.obter().then((r) => setRemoto(r.remoto))
+  }, [])
+  if (!servidor || remoto === undefined) return null
+
+  const definir = async (e?: FormEvent, valor: string | null = url.trim()) => {
+    e?.preventDefault()
+    setErro(null)
+    try {
+      await servidor.definir(valor && (/^[a-z]+:\/\//i.test(valor) ? valor : `https://${valor}`))
+    } catch (err) {
+      setErro((err as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+    }
+  }
+
+  return (
+    <Section title="App do Mac" badge={remoto ? <Connected text={`Ligado a ${new URL(remoto).host}`} /> : <Badge className="bg-muted text-subtle">Studio deste Mac</Badge>}>
+      {remoto ? (
+        <>
+          <span className="text-[13px] text-muted-foreground">
+            Este app é uma janela para o studio da VPS: os agentes rodam lá, mesmo com o Mac fechado. O microfone continua transcrevendo aqui no Mac.
+          </span>
+          <Button size="sm" variant="outline" className="self-start" onClick={() => definir(undefined, null)}>
+            Voltar ao studio deste Mac
+          </Button>
+        </>
+      ) : (
+        <form onSubmit={definir} className="flex flex-col gap-3">
+          <span className="text-[13px] text-muted-foreground">
+            Para usar o studio da VPS neste app, como um cliente, digite o endereço dele. O app reabre e pede o login de lá; o studio deste Mac fica parado até você voltar.
+          </span>
+          <div className="flex flex-wrap gap-2">
+            <Input placeholder="studio.seudominio.com" autoCapitalize="off" spellCheck={false} className="min-w-[220px] flex-1 font-mono" value={url} onChange={(e) => setUrl(e.target.value)} />
+            <Button type="submit" size="sm" disabled={!url.trim()}>
+              Usar este endereço
+            </Button>
+          </div>
+        </form>
+      )}
+      {erro && <span className="text-[13px] text-destructive">{erro}</span>}
+    </Section>
   )
 }

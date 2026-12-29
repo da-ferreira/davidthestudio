@@ -100,16 +100,20 @@ const bloco = (b: Buffer) => {
   return Buffer.concat([t, b])
 }
 
+// O Whisper escreve do jeito que lê aqui, e acerta mais com os termos dentro de expressões do que soltos.
+// Também vai para o app do Mac ligado a uma VPS, que transcreve no próprio Mac.
+export const vocabulario = (nomes: string[]) =>
+  `Fala sobre programação no studio, projeto ${nomes.join(', ')}. Termos: fazer o commit, dar um push na develop, branch nova, pull request, merge, rodar o deploy, migration, layout, template, print, chat, Figma, Claude, CLAUDE.md, VM da Hostinger.`
+
 export async function transcrever(data: string, nomes: string[]): Promise<{ texto: string }> {
   if (!preparar().pronto) throw new HttpError(409, 'O modelo de voz ainda está baixando')
   const audio = Buffer.from(data ?? '', 'base64')
   if (!audio.length || audio.length % 2) throw new HttpError(400, 'Áudio inválido')
-  // O Whisper escreve do jeito que lê aqui, e acerta mais com os termos dentro de expressões do que soltos.
-  const vocabulario = `Fala sobre programação no studio, projeto ${nomes.join(', ')}. Termos: fazer o commit, dar um push na develop, branch nova, pull request, merge, rodar o deploy, migration, layout, template, print, chat, Figma, Claude, CLAUDE.md, VM da Hostinger.`
+  const vocab = vocabulario(nomes)
   const texto = await new Promise<string>((ok, erro) => {
     const p = abrir()
     espera.push({ ok, erro })
-    p.stdin!.write(Buffer.concat([bloco(Buffer.from(vocabulario)), bloco(audio)]))
+    p.stdin!.write(Buffer.concat([bloco(Buffer.from(vocab)), bloco(audio)]))
   })
   return { texto }
 }

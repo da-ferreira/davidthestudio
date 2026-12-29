@@ -1,3 +1,4 @@
+import { chromium } from 'playwright-core'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -314,8 +315,24 @@ ${body}
   return { html, fileName: `${slug}.html`, slug }
 }
 
-// O PDF sai do Electron (o daemon do app roda como filho dele); fora do app não há navegador para gerar.
-export const canPdf = () => !!process.send
+// No app do Mac o PDF sai do Electron (o daemon roda como filho dele); na VPS, do Chromium do Playwright.
+export const canPdf = () => true
+const PDF_WIDTH = 824
+const MAX_HEIGHT = 19_000
+
+async function pdfNoServidor(html: string) {
+  const b = await chromium.launch({ headless: true })
+  try {
+    const page = await b.newPage({ viewport: { width: PDF_WIDTH, height: 1000 } })
+    await page.setContent(html, { waitUntil: 'load' })
+    const height = (await page.evaluate('Math.ceil(document.documentElement.scrollHeight) + 2')) as number
+    // O PDF não aceita página com mais de 200 polegadas; tutoriais mais longos viram páginas da mesma largura.
+    const pageHeight = height > MAX_HEIGHT ? Math.round(PDF_WIDTH * 1.414) : height
+    return await page.pdf({ printBackground: true, width: `${PDF_WIDTH}px`, height: `${pageHeight}px`, margin: { top: '0', bottom: '0', left: '0', right: '0' } })
+  } finally {
+    await b.close()
+  }
+}
 const pending = new Map<string, { resolve: (pdf: Buffer) => void; reject: (e: Error) => void }>()
 process.on('message', (m: { kind?: string; id: string; pdf?: string; error?: string }) => {
   if (m?.kind !== 'pdf') return
@@ -327,7 +344,7 @@ process.on('message', (m: { kind?: string; id: string; pdf?: string; error?: str
 
 export function tutorialPdf(id: string): Promise<{ pdf: Buffer; fileName: string }> {
   const { html, slug } = tutorialDocument(id)
-  if (!canPdf()) throw new HttpError(501, 'O PDF direto só sai no app do Mac')
+  if (!process.send) return pdfNoServidor(html).then((pdf) => ({ pdf, fileName: `${slug}.pdf` }))
   const reqId = randomUUID()
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
