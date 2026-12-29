@@ -158,14 +158,14 @@ export function EmailCompose({ start, onClose, onSent }: { start: ComposeStart; 
 
         {error && <div className="rounded-[10px] bg-danger-soft px-3 py-2 text-[13px] text-danger">{error}</div>}
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <input ref={input} type="file" multiple hidden onChange={(e) => attach(e.target.files).finally(() => (e.target.value = ''))} />
           <Button variant="ghost" size="sm" disabled={!!busy} onClick={() => input.current?.click()}>
             <Paperclip className="size-3.5" />
             Anexar
           </Button>
-          <span className="text-[12px] text-muted-foreground">Nada é enviado sem você clicar em Enviar.</span>
-          <div className="ml-auto flex gap-2">
+          <span className="order-last w-full text-[12px] text-muted-foreground md:order-none md:w-auto">Nada é enviado sem você clicar em Enviar.</span>
+          <div className="ml-auto flex flex-wrap justify-end gap-2">
             {appleIa && (
               <Button variant="outline" disabled={!!busy || !text.trim()} onClick={revisar} title="Corrige e deixa mais claro, com a IA da Apple no próprio Mac">
                 {busy === 'revisar' ? <Loader2 className="size-3.5 animate-spin" /> : <SpellCheck className="size-3.5" />}

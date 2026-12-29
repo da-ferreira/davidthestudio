@@ -1,8 +1,11 @@
 import { Fragment, useState, type ReactNode } from 'react'
-import { ArrowLeftRight, ChevronRight, PictureInPicture2, Pin, PinOff, X } from 'lucide-react'
+import { ArrowLeftRight, ChevronRight, MoreHorizontal, PictureInPicture2, Pin, PinOff, X } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
 import { SidebarTrigger } from '@/components/ui/sidebar'
 import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { useIsMobile } from '@/hooks/use-mobile'
+import { useNotifications } from '@/lib/notifications'
 import { UsageButton } from '@/components/usage'
 import { NotificationsButton } from '@/components/notifications'
 import { cn } from '@/lib/utils'
@@ -13,16 +16,17 @@ export function Topbar({ crumbs, actions }: { crumbs: string[]; actions?: ReactN
   const { pathname } = useLocation()
   const raiz = '/' + (pathname.split('/')[1] ?? '')
   const voltar = crumbs.length > 1 && pathname !== raiz ? raiz : null
+  const mobile = useIsMobile()
   return (
     <header data-topbar className="@container/topbar flex h-12 shrink-0 items-center gap-3 border-b border-sidebar-border px-3">
       {!destacada && <SidebarTrigger className="text-muted-foreground" />}
       {/* Apertado, os nomes do caminho encolhem antes dos botões; os do começo, primeiro. */}
-      <nav className="flex min-w-0 flex-1 items-center gap-2 whitespace-nowrap text-muted-foreground">
+      <nav className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden whitespace-nowrap text-muted-foreground">
         {crumbs.map((c, i) => (
           <Fragment key={c}>
             {i > 0 && <ChevronRight className={cn('size-4 shrink-0 text-faint', !(i === 1 && voltar) && '@max-md/topbar:hidden')} />}
             {i === 0 && voltar ? (
-              <Link to={voltar} className="min-w-0 shrink-[3] truncate hover:text-foreground">
+              <Link to={voltar} className="min-w-[3.5rem] shrink-[3] truncate hover:text-foreground">
                 {c}
               </Link>
             ) : (
@@ -31,6 +35,9 @@ export function Topbar({ crumbs, actions }: { crumbs: string[]; actions?: ReactN
           </Fragment>
         ))}
       </nav>
+      {mobile && !destacada ? (
+        <MenuDoTopo actions={actions} />
+      ) : (
       <div className="flex shrink-0 items-center gap-2 whitespace-nowrap">
         {!destacada && <UsageButton />}
         {!destacada && <NotificationsButton />}
@@ -38,7 +45,39 @@ export function Topbar({ crumbs, actions }: { crumbs: string[]; actions?: ReactN
         {noLado && <ControlesDoLado />}
         {naJanela && ponteJanela && <FixarNoTopo />}
       </div>
+      )}
     </header>
+  )
+}
+
+// No celular os botões do topo ficam num menu, um por linha e com nome. Ele continua montado ao fechar,
+// senão o diálogo que um botão abriu sumiria junto.
+function MenuDoTopo({ actions }: { actions?: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const { unread } = useNotifications()
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button size="icon-sm" variant="ghost" aria-label="Mais opções" className="relative shrink-0 text-muted-foreground">
+          <MoreHorizontal />
+          {unread > 0 && <span className="absolute top-1 right-1 size-2 rounded-full bg-primary" />}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        forceMount
+        align="end"
+        className="flex w-auto min-w-[220px] max-w-[calc(100vw-24px)] flex-col items-stretch gap-1.5 p-2 data-[state=closed]:hidden [&_[data-slot=button]]:justify-start [&_[data-slot=tabs]]:self-start [&>div]:flex-col [&>div]:items-stretch [&_button[aria-label]:not(:has(>span:not(.absolute)))]:after:content-[attr(aria-label)] [&_button[aria-label]]:w-full [&_button[aria-label]]:justify-start [&_button[aria-label]]:gap-2 [&_button[aria-label]]:px-3 [&_button[aria-label]]:text-sm"
+        // Botão que abre outro menu deixa este aberto; os demais fecham ao clicar.
+        onClick={(e) => {
+          const alvo = (e.target as HTMLElement).closest('button, a')
+          if (alvo && alvo.getAttribute('aria-haspopup') !== 'menu') setOpen(false)
+        }}
+      >
+        {actions}
+        <UsageButton />
+        <NotificationsButton />
+      </PopoverContent>
+    </Popover>
   )
 }
 

@@ -44,7 +44,7 @@ export function NovoTutorial() {
   return (
     <>
       <Topbar crumbs={['Tutoriais', 'Novo']} />
-      <div className="flex flex-1 flex-col items-center px-8 py-10">
+      <div className="flex flex-1 flex-col items-center px-4 py-6 md:px-8 md:py-10">
         <div className="flex w-full max-w-[760px] flex-col gap-5">
           <div className="flex flex-col gap-3.5 rounded-[22px] border bg-card p-4 shadow-[0_4px_16px_rgba(0,0,0,.06)]">
             <input

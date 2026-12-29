@@ -456,3 +456,13 @@ html[data-app]:not([data-fullscreen]) [data-slot='sidebar-wrapper']:has([data-sl
   background-color: var(--color-amber-400);
   color: black;
 }
+
+/* iPhone dá zoom ao focar campo com letra menor que 16 px; só lá, para não mudar o resto. */
+@supports (-webkit-touch-callout: none) {
+  input,
+  textarea,
+  select,
+  [contenteditable] {
+    font-size: max(16px, 1em);
+  }
+}

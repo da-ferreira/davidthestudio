@@ -32,7 +32,7 @@ export function Uso() {
   return (
     <>
       <Topbar crumbs={['Seu uso']} />
-      <div className="flex flex-1 flex-col gap-6 px-8 py-7">
+      <div className="flex flex-1 flex-col gap-6 px-4 py-5 md:px-8 md:py-7">
         <div className="flex flex-col gap-1">
           <h1 className="text-[30px] font-semibold tracking-[-0.03em]">Seu uso</h1>
           <span className="text-muted-foreground">

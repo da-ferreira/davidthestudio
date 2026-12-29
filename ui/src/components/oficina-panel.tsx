@@ -74,7 +74,7 @@ export function OficinaPanel({ terminalId, place, onClose }: { terminalId: strin
   const used = ctx ? Math.min(100, Math.round((ctx.used / ctx.window) * 100)) : null
 
   return (
-    <aside style={{ width }} className="relative max-w-[50%] min-w-0 shrink-0 overflow-hidden border-l bg-surface">
+    <aside style={{ width }} className="relative max-w-[50%] min-w-0 shrink-0 overflow-hidden border-l bg-surface @max-3xl/oficina:absolute @max-3xl/oficina:inset-0 @max-3xl/oficina:z-10 @max-3xl/oficina:w-full! @max-3xl/oficina:max-w-none @max-3xl/oficina:border-0">
       {/* Absoluto: a lista comprida não pode ditar a altura da página, senão a janela inteira rola. */}
       <div className="absolute inset-0 flex flex-col">
         {view?.kind === 'file' ? (

@@ -118,12 +118,12 @@ export function Tutorial() {
     })
   const generate = () => run(() => api<TutorialData>(`/tutoriais/${tutorialId}/gerar`, { method: 'POST' }))
 
-  if (error) return <><Topbar crumbs={['Tutoriais']} /><div className="px-8 py-7 text-destructive">{error}</div></>
+  if (error) return <><Topbar crumbs={['Tutoriais']} /><div className="px-4 py-5 md:px-8 md:py-7 text-destructive">{error}</div></>
   if (!t)
     return (
       <>
         <Topbar crumbs={['Tutoriais']} />
-        <div className="flex flex-col gap-4 px-8 py-7">
+        <div className="flex flex-col gap-4 px-4 py-5 md:px-8 md:py-7">
           <Skeleton className="h-8 w-2/3" />
           <Skeleton className="h-40 w-full max-w-[760px]" />
         </div>
@@ -164,10 +164,10 @@ export function Tutorial() {
           </div>
         }
       />
-      <div className="flex flex-1 flex-col gap-8 px-8 py-7">
+      <div className="flex flex-1 flex-col gap-8 px-4 py-5 md:px-8 md:py-7">
         <div className="flex max-w-[760px] flex-col gap-2">
-          <div className="flex items-center gap-3">
-            <h1 className="text-[30px] font-semibold tracking-[-0.03em]">{t.title}</h1>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <h1 className="text-[30px] leading-tight font-semibold tracking-[-0.03em]">{t.title}</h1>
             <Badge className={TUTORIAL_STATUS[t.status].className}>{TUTORIAL_STATUS[t.status].label}</Badge>
           </div>
           <p className="whitespace-pre-wrap text-muted-foreground">{t.prompt}</p>

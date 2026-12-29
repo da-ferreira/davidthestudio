@@ -10,7 +10,8 @@ if (url.searchParams.has('janela')) {
   history.replaceState(history.state, '', url.pathname + url.search + url.hash)
 }
 
-export const noLado = window.self !== window.top
+// A moldura de celular do teste (iframe "celular") mostra a tela inteira, não um lado.
+export const noLado = window.self !== window.top && window.name !== 'celular'
 export const naJanela = !noLado && sessionStorage.getItem(JANELA) === '1'
 export const destacada = noLado || naJanela
 

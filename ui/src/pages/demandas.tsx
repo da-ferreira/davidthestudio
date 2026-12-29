@@ -202,7 +202,7 @@ function Kanban({ page, meta, projeto, ativas, onOpen }: { page: DemandaPage | n
   const columns = [...(semStatus.length ? [{ name: 'Sem status', items: semStatus }] : []), ...names.map((name) => ({ name, items: items.filter((d) => d.status?.name === name) }))]
   if (!page) return <Skeleton className="h-[420px] w-full rounded-[14px]" />
   return (
-    <div className="-mx-8 flex min-h-0 flex-1 gap-3 overflow-x-auto px-8 pb-2">
+    <div className="-mx-4 flex min-h-0 flex-1 snap-x gap-3 overflow-x-auto px-4 pb-2 md:-mx-8 md:px-8">
       {columns.map((c) => {
         const s = meta?.statuses.find((x) => x.name === c.name)
         return (
@@ -377,7 +377,7 @@ export function Demandas() {
   return (
     <>
       <Topbar crumbs={['Demandas']} />
-      <div className="flex min-w-0 flex-1 flex-col gap-6 px-8 py-7">
+      <div className="flex min-w-0 flex-1 flex-col gap-6 px-4 py-5 md:px-8 md:py-7">
         <div className="flex flex-wrap items-end gap-4">
           <div className="flex flex-col gap-1">
             <h1 className="text-[30px] font-semibold tracking-[-0.03em]">Demandas</h1>
@@ -394,14 +394,14 @@ export function Demandas() {
             </Button>
           )}
           {origem === 'openproject' && !notConnected && (
-            <Tabs value={outras ? 'outras' : 'minhas'} onValueChange={(v) => setMany({ escopo: v === 'outras' ? 'outras' : '' })} className="ml-auto">
+            <Tabs value={outras ? 'outras' : 'minhas'} onValueChange={(v) => setMany({ escopo: v === 'outras' ? 'outras' : '' })} className="md:ml-auto">
               <TabsList>
                 <TabsTrigger value="minhas">Minhas</TabsTrigger>
                 <TabsTrigger value="outras">Dos meus projetos</TabsTrigger>
               </TabsList>
             </Tabs>
           )}
-          <Tabs value={origem} onValueChange={switchOrigem} className={cn(notConnected && 'ml-auto')}>
+          <Tabs value={origem} onValueChange={switchOrigem} className={cn(notConnected && 'md:ml-auto')}>
             <TabsList>
               {Object.entries(ORIGENS).map(([id, name]) => (
                 <TabsTrigger key={id} value={id}>
@@ -442,7 +442,7 @@ export function Demandas() {
                     </TabsList>
                   </Tabs>
                 )}
-                <div className="relative ml-auto w-[280px] max-w-full">
+                <div className="relative w-full md:ml-auto md:w-[280px]">
                   <Search className="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
                   <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por assunto ou número" className="h-8 pl-8" />
                 </div>
@@ -452,7 +452,8 @@ export function Demandas() {
                   <FilterSelect value={get('ordem') || 'atualizacao'} onChange={(v) => set('ordem', v === 'atualizacao' ? '' : v)} active={false} options={ORDENS} />
                 )}
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              {/* No celular os filtros ficam numa linha que rola de lado, em vez de empilhar antes da lista. */}
+              <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 *:shrink-0 md:mx-0 md:flex-wrap md:px-0">
                 {!outras && (
                   <FilterSelect value={get('escopo') || escopoPadrao} onChange={(v) => set('escopo', v === escopoPadrao ? '' : v)} active={!!get('escopo')} options={ESCOPOS.filter((e) => !meta || meta.scopes.includes(e.id))} />
                 )}
@@ -487,8 +488,8 @@ export function Demandas() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className={cn('pl-5', origem === 'github' ? 'w-[180px] @max-xl/tabela:w-[110px]' : 'w-[80px]')}>#</TableHead>
-                    <TableHead>Assunto</TableHead>
+                    <TableHead className={cn('pl-5 @max-md/tabela:hidden', origem === 'github' ? 'w-[180px] @max-xl/tabela:w-[110px]' : 'w-[80px]')}>#</TableHead>
+                    <TableHead className="@max-md/tabela:pl-4">Assunto</TableHead>
                     <TableHead className="w-[170px] @max-xl/tabela:w-[130px]">Status</TableHead>
                     <TableHead className="w-[120px] @max-3xl/tabela:hidden">Prioridade</TableHead>
                     <TableHead className="w-[190px] @max-xl/tabela:hidden">Prazo</TableHead>
@@ -521,12 +522,12 @@ export function Demandas() {
                   )}
                   {page?.items.map((d) => (
                     <TableRow key={d.id} className={cn('cursor-pointer', d.id === aberta && 'bg-muted')} onClick={() => abrir(d.id)}>
-                      <TableCell className="max-w-0 truncate pl-5 font-mono text-[13px] text-muted-foreground">
+                      <TableCell className="max-w-0 truncate pl-5 font-mono text-[13px] text-muted-foreground @max-md/tabela:hidden">
                         <a href={d.url} target="_blank" rel="noreferrer" title={`Abrir no ${ORIGENS[d.origem]}`} onClick={(e) => e.stopPropagation()} className="underline-offset-2 hover:text-foreground hover:underline">
                           {d.label}
                         </a>
                       </TableCell>
-                      <TableCell className="max-w-0">
+                      <TableCell className="max-w-0 @max-md/tabela:pl-4">
                         <div className="flex items-center gap-2">
                           <Link to={`/demandas/${d.id}`} className="truncate font-medium" onClick={(e) => e.stopPropagation()}>
                             {d.subject}
@@ -539,6 +540,7 @@ export function Demandas() {
                           )}
                         </div>
                         <span className="block truncate text-[12.5px] text-muted-foreground">
+                          <span className="hidden font-mono @max-md/tabela:inline">{d.label} · </span>
                           {[d.project?.name, d.type?.name].filter(Boolean).join(' · ')}
                         </span>
                       </TableCell>
@@ -576,7 +578,7 @@ export function Demandas() {
       </div>
       {origem === 'github' && <NovaDemanda open={creating} onOpenChange={setCreating} kanban={get('projeto') || undefined} />}
       <Sheet open={!!aberta} onOpenChange={(o) => !o && fechar()}>
-        <SheetContent side="right" showCloseButton={false} aria-describedby={undefined} className="gap-0 p-0" style={{ width: 'min(1040px, 88vw)', maxWidth: 'none' }}>
+        <SheetContent side="right" showCloseButton={false} aria-describedby={undefined} className="gap-0 p-0 max-md:w-screen!" style={{ width: 'min(1040px, 88vw)', maxWidth: 'none' }}>
           <SheetTitle className="sr-only">Demanda</SheetTitle>
           <div className="flex h-full min-h-0 flex-col overflow-y-auto">{aberta && <DemandaTela key={aberta} id={aberta} painel={{ onClose: fechar }} />}</div>
         </SheetContent>

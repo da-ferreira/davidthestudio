@@ -59,7 +59,7 @@ export function Lousas() {
           </Button>
         }
       />
-      <div className="flex flex-1 flex-col gap-8 px-8 py-7">
+      <div className="flex flex-1 flex-col gap-8 px-4 py-5 md:px-8 md:py-7">
         <h1 className="text-[30px] font-semibold tracking-[-0.03em]">Quadro</h1>
         {items?.length === 0 && (
           <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed py-16 text-center">

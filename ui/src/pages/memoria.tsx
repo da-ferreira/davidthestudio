@@ -61,13 +61,13 @@ export function Memoria() {
   return (
     <>
       <Topbar crumbs={['Memória']} />
-      <div className="flex flex-1 flex-col gap-6 px-8 py-7">
-        <div className="flex items-end gap-4">
+      <div className="flex flex-1 flex-col gap-6 px-4 py-5 md:px-8 md:py-7">
+        <div className="flex flex-col gap-4 md:flex-row md:items-end">
           <div className="flex flex-1 flex-col gap-1">
             <h1 className="text-[30px] font-semibold tracking-[-0.03em]">Memória</h1>
             <span className="text-muted-foreground">O que o david aprendeu sobre você. O geral vale em toda conversa; o de um projeto entra também nos terminais da Oficina daquele projeto.</span>
           </div>
-          <Button size="lg" onClick={() => setEditing({ categoria: filtro === 'todas' ? 'trabalho' : filtro, texto: '', projeto: doProjeto === TODOS || doProjeto === GERAL ? null : doProjeto })}>
+          <Button size="lg" className="self-start" onClick={() => setEditing({ categoria: filtro === 'todas' ? 'trabalho' : filtro, texto: '', projeto: doProjeto === TODOS || doProjeto === GERAL ? null : doProjeto })}>
             <Plus />
             Ensinar algo
           </Button>
@@ -86,7 +86,7 @@ export function Memoria() {
             </TabsList>
           </Tabs>
           <Select value={doProjeto} onValueChange={setDoProjeto}>
-            <SelectTrigger className="ml-auto w-[220px]" aria-label="Projeto">
+            <SelectTrigger className="w-full md:ml-auto md:w-[220px]" aria-label="Projeto">
               <SelectValue />
             </SelectTrigger>
             <SelectContent align="end">

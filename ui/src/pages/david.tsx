@@ -345,7 +345,7 @@ function Chat({ conversaId, onUpdate, onDelete }: { conversaId: string; onUpdate
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight })
   }, [events.length, !!c])
 
-  if (error) return <p className="px-8 py-7 text-destructive">{error}</p>
+  if (error) return <p className="px-4 py-5 md:px-8 md:py-7 text-destructive">{error}</p>
   if (!c) return <div className="flex-1" />
   const status = STATUS[c.status]
 
@@ -365,7 +365,7 @@ function Chat({ conversaId, onUpdate, onDelete }: { conversaId: string; onUpdate
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex items-center gap-3 border-b border-line px-8 py-3.5">
+      <div className="flex items-center gap-3 border-b border-line px-4 py-3.5 md:px-8">
         <h1 className="min-w-0 truncate text-[16px] font-semibold">{c.title}</h1>
         {status && <Badge className={status.className}>{status.label}</Badge>}
         <div className="ml-auto flex gap-2">
@@ -383,7 +383,7 @@ function Chat({ conversaId, onUpdate, onDelete }: { conversaId: string; onUpdate
         </div>
       </div>
       <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-auto">
-        <div className="mx-auto flex w-full max-w-[760px] flex-col gap-6 px-8 py-8">
+        <div className="mx-auto flex w-full max-w-[760px] flex-col gap-6 px-4 py-6 md:px-8 md:py-8">
           {blocos.map((b) => (
             <div key={b.seq} className="flex flex-col gap-5">
               {b.user?.type === 'user' && (
@@ -422,7 +422,7 @@ function Chat({ conversaId, onUpdate, onDelete }: { conversaId: string; onUpdate
           )}
         </div>
       </div>
-      <div className="mx-auto w-full max-w-[780px] px-8 pb-6">
+      <div className="mx-auto w-full max-w-[780px] px-3 pb-3 md:px-8 md:pb-6">
         <Composer conversaId={c.id} running={c.status === 'running'} />
       </div>
     </div>

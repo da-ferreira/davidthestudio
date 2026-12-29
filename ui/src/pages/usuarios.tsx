@@ -47,14 +47,14 @@ export function Usuarios() {
   return (
     <>
       <Topbar crumbs={['Usuários']} actions={<Button onClick={invite}>Convidar</Button>} />
-      <div className="flex flex-1 flex-col gap-8 px-8 py-7">
+      <div className="flex flex-1 flex-col gap-8 px-4 py-5 md:px-8 md:py-7">
         <h1 className="text-[30px] font-semibold tracking-[-0.03em]">Usuários</h1>
-        <div className="rounded-xl border">
+        <div className="@container/tabela rounded-xl border">
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-4">Nome</TableHead>
-                <TableHead>Usuário</TableHead>
+                <TableHead className="@max-lg/tabela:hidden">Usuário</TableHead>
                 <TableHead>E-mail</TableHead>
                 <TableHead />
               </TableRow>
@@ -66,8 +66,8 @@ export function Usuarios() {
                     {u.name}
                     {u.admin && <Badge className="ml-2 bg-muted text-subtle">Administrador</Badge>}
                   </TableCell>
-                  <TableCell className="font-mono text-[13px] text-muted-foreground">{u.username}</TableCell>
-                  <TableCell className="text-muted-foreground">{u.email}</TableCell>
+                  <TableCell className="font-mono text-[13px] text-muted-foreground @max-lg/tabela:hidden">{u.username}</TableCell>
+                  <TableCell className="max-w-0 truncate text-muted-foreground">{u.email}</TableCell>
                   <TableCell className="text-right">
                     {u.id !== user.id && (
                       <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => setRemoving(u)}>

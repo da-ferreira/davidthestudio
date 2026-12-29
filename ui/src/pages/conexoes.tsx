@@ -30,7 +30,7 @@ function useAct(load: () => Promise<unknown>) {
 function Section({ title, badge, action, children }: { title: string; badge: ReactNode; action?: ReactNode; children?: ReactNode }) {
   return (
     <section className="flex max-w-[720px] flex-col gap-4 rounded-[14px] border border-line px-5 py-4">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <span className="font-medium">{title}</span>
         {badge}
         {action && <div className="ml-auto">{action}</div>}
@@ -40,7 +40,11 @@ function Section({ title, badge, action, children }: { title: string; badge: Rea
   )
 }
 
-const Connected = ({ text }: { text: string }) => <Badge className="bg-success-soft text-success">{text}</Badge>
+const Connected = ({ text }: { text: string }) => (
+  <Badge className="max-w-full bg-success-soft text-success">
+    <span className="truncate">{text}</span>
+  </Badge>
+)
 const Disconnected = () => <Badge className="bg-muted text-subtle">Não conectado</Badge>
 const ErrorText = ({ text }: { text: string | null }) => text && <span className="text-[13px] text-destructive">{text}</span>
 
@@ -521,7 +525,7 @@ export function Conexoes() {
   return (
     <>
       <Topbar crumbs={['Conexões']} />
-      <div className="flex flex-1 flex-col gap-6 px-8 py-7">
+      <div className="flex flex-1 flex-col gap-6 px-4 py-5 md:px-8 md:py-7">
         <div className="flex flex-col gap-1">
           <h1 className="text-[30px] font-semibold tracking-[-0.03em]">Conexões</h1>
           <span className="text-muted-foreground">Os seus tickets rodam com os agentes conectados aqui.</span>

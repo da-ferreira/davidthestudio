@@ -109,7 +109,7 @@ export function UsageButton() {
   const meters = usage ? (['claude', 'codex'] as const).flatMap((a) => (peak(usage[a]) === null ? [] : [{ agent: a, pct: peak(usage[a])! }])) : []
   // Só o mostrador: a cor do arco já diz o nível; os números ficam na dica e no diálogo.
   const maior = meters.reduce((m, x) => Math.max(m, x.pct), 0)
-  const dica = meters.length ? meters.map((m) => `${names[m.agent]} ${Math.round(m.pct)}%`).join(' · ') : 'Consumo dos provedores'
+  const dica = meters.length ? `Consumo: ${meters.map((m) => `${names[m.agent]} ${Math.round(m.pct)}%`).join(' · ')}` : 'Consumo dos provedores'
 
   return (
     <>

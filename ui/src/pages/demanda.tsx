@@ -461,9 +461,9 @@ export function Demanda({ id, painel }: { id?: string; painel?: { onClose: () =>
       ) : (
         <Topbar crumbs={['Demandas', d?.label ?? (demandaId?.startsWith('gh-') ? '…' : `#${demandaId}`)]} actions={acoes} />
       )}
-      {error && <div className="px-8 py-7 text-destructive">{error}</div>}
+      {error && <div className="px-4 py-5 md:px-8 md:py-7 text-destructive">{error}</div>}
       {!d && !error && (
-        <div className="flex flex-col gap-4 px-8 py-7">
+        <div className="flex flex-col gap-4 px-4 py-5 md:px-8 md:py-7">
           <Skeleton className="h-8 w-2/3" />
           <Skeleton className="h-40 w-full max-w-[760px]" />
         </div>
@@ -472,7 +472,7 @@ export function Demanda({ id, painel }: { id?: string; painel?: { onClose: () =>
         <div className="@container/demanda flex min-h-0 flex-1 flex-col">
           {/* Estreito (ao lado ou no painel): os campos descem para baixo do texto e a tela rola inteira. */}
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto @4xl/demanda:flex-row @4xl/demanda:overflow-visible">
-          <div className="flex min-w-0 flex-col gap-8 px-5 py-7 @4xl/demanda:flex-1 @4xl/demanda:overflow-y-auto @4xl/demanda:px-8">
+          <div className="flex min-w-0 flex-col gap-8 px-4 py-5 md:px-5 md:py-7 @4xl/demanda:flex-1 @4xl/demanda:overflow-y-auto @4xl/demanda:px-8">
             <div className="flex flex-col gap-2">
               <span className="text-[13px] text-muted-foreground">
                 {d.type?.name}{' '}

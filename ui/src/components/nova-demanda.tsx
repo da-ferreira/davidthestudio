@@ -170,9 +170,9 @@ export function NovaDemanda({ open, onOpenChange, kanban: preferred }: { open: b
 
         {error && <div className="rounded-[10px] bg-danger-soft px-3 py-2 text-[13px] text-danger">{error}</div>}
 
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-col-reverse gap-3 md:flex-row md:items-center md:justify-between">
           <span className="text-[12px] text-muted-foreground">Escreva a ideia em poucas palavras e a IA monta título e descrição. Nada é criado sem você clicar em Criar.</span>
-          <div className="flex shrink-0 gap-2">
+          <div className="flex shrink-0 justify-end gap-2">
             <Button variant="outline" disabled={!!busy || !kanban || !idea} onClick={draft}>
               {busy === 'draft' ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
               {busy === 'draft' ? 'Escrevendo…' : 'Escrever com IA'}

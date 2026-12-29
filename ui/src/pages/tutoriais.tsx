@@ -27,7 +27,7 @@ export function Tutoriais() {
   return (
     <>
       <Topbar crumbs={['Tutoriais']} actions={<Button onClick={() => navigate('/tutoriais/novo')}>Novo tutorial</Button>} />
-      <div className="flex flex-1 flex-col gap-8 px-8 py-7">
+      <div className="flex flex-1 flex-col gap-8 px-4 py-5 md:px-8 md:py-7">
         <h1 className="text-[30px] font-semibold tracking-[-0.03em]">Tutoriais</h1>
         {items?.length === 0 && (
           <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed py-16 text-center">
@@ -37,25 +37,25 @@ export function Tutoriais() {
           </div>
         )}
         {!!items?.length && (
-          <div className="rounded-xl border">
-            <Table>
+          <div className="@container/tabela rounded-xl border">
+            <Table className="table-fixed">
               <TableHeader>
                 <TableRow>
                   <TableHead className="pl-4">Título</TableHead>
-                  <TableHead>Estado</TableHead>
-                  <TableHead>Demanda</TableHead>
-                  <TableHead>Autor</TableHead>
-                  <TableHead>Criado</TableHead>
+                  <TableHead className="w-[130px]">Estado</TableHead>
+                  <TableHead className="w-[110px] @max-2xl/tabela:hidden">Demanda</TableHead>
+                  <TableHead className="w-[140px] @max-2xl/tabela:hidden">Autor</TableHead>
+                  <TableHead className="w-[100px] @max-xl/tabela:hidden">Criado</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {items.map((t) => (
                   <TableRow key={t.id} className="cursor-pointer" onClick={() => navigate(`/tutoriais/${t.id}`)}>
-                    <TableCell className="max-w-[560px] truncate pl-4 font-medium">{t.title}</TableCell>
+                    <TableCell className="truncate pl-4 font-medium">{t.title}</TableCell>
                     <TableCell>
                       <Badge className={TUTORIAL_STATUS[t.status].className}>{TUTORIAL_STATUS[t.status].label}</Badge>
                     </TableCell>
-                    <TableCell className="text-muted-foreground">
+                    <TableCell className="text-muted-foreground @max-2xl/tabela:hidden">
                       {t.demanda ? (
                         <Link to={`/demandas/${t.demanda.id}`} onClick={(e) => e.stopPropagation()} className="hover:text-foreground">
                           {t.demanda.label ?? `#${t.demanda.id}`}
@@ -64,8 +64,8 @@ export function Tutoriais() {
                         '—'
                       )}
                     </TableCell>
-                    <TableCell className="text-muted-foreground">{t.author ?? '—'}</TableCell>
-                    <TableCell className="text-muted-foreground">{new Date(t.createdAt).toLocaleDateString('pt-BR')}</TableCell>
+                    <TableCell className="truncate text-muted-foreground @max-2xl/tabela:hidden">{t.author ?? '—'}</TableCell>
+                    <TableCell className="text-muted-foreground @max-xl/tabela:hidden">{new Date(t.createdAt).toLocaleDateString('pt-BR')}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

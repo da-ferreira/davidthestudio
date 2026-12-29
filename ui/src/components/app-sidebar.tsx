@@ -41,7 +41,13 @@ import { getTheme, setTheme, type Theme } from '@/lib/theme'
 import { CachorroVivo } from '@/components/cachorro'
 
 export function AppSidebar() {
-  const { setOpen } = useSidebar()
+  const { setOpen, isMobile, setOpenMobile } = useSidebar()
+  // No celular o menu cobre a tela: fecha ao escolher para onde ir.
+  const { pathname, search } = useLocation()
+  useEffect(() => {
+    if (isMobile) setOpenMobile(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname, search])
   return (
     <Sidebar>
       <SidebarHeader className="px-4 pt-5 pb-3">

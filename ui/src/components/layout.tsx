@@ -7,6 +7,7 @@ import { ErrorBoundary } from '@/components/error-boundary'
 import { NotificationsProvider } from '@/lib/notifications'
 import { useLousaMontador } from '@/lib/lousa'
 import { cn } from '@/lib/utils'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { contarUso, TELAS } from '@/lib/uso'
 import { ABRIR_AO_LADO, abrirJanela, avisarJanelaDeCima, destacada, noLado, type MsgLado } from '@/lib/painel'
 
@@ -21,6 +22,7 @@ function Montador() {
 export function Layout() {
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
+  const mobile = useIsMobile()
   // Item escolhido na janelinha do ícone no topo do Mac: o app traz esta janela e manda o link.
   useEffect(() => {
     const onOpen = (e: Event) => navigate((e as CustomEvent<string>).detail)
@@ -70,7 +72,8 @@ export function Layout() {
                 <Outlet />
               </ErrorBoundary>
             </div>
-            <Lado />
+            {/* No celular não cabe outra tela ao lado: a guardada volta quando abrir no computador. */}
+            {!mobile && <Lado />}
           </SidebarInset>
           {!inApp && <Montador />}
         </SidebarProvider>
