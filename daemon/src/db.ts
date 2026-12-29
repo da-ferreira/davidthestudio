@@ -273,6 +273,9 @@ const ticketCols = (db.prepare('PRAGMA table_info(tickets)').all() as { name: st
 // Memória por projeto: a pasta do projeto da Oficina; sem ela, vale para tudo.
 const memoriaCols = (db.prepare('PRAGMA table_info(memorias)').all() as { name: string }[]).map((c) => c.name)
 if (!memoriaCols.includes('projeto')) db.exec('ALTER TABLE memorias ADD COLUMN projeto TEXT')
+// Verificação em duas etapas: o segredo do app autenticador, criptografado; sem ele, só a senha.
+const userCols = (db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).map((c) => c.name)
+if (!userCols.includes('totp')) db.exec('ALTER TABLE users ADD COLUMN totp TEXT')
 if (!ticketCols.includes('prs')) db.exec("ALTER TABLE tickets ADD COLUMN prs TEXT NOT NULL DEFAULT '{}'")
 if (!ticketCols.includes('diff')) db.exec('ALTER TABLE tickets ADD COLUMN diff TEXT')
 if (!ticketCols.includes('stage')) db.exec("ALTER TABLE tickets ADD COLUMN stage TEXT NOT NULL DEFAULT 'implement'")

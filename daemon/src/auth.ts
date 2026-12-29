@@ -3,6 +3,8 @@ import crypto from 'node:crypto'
 import type { AuthState, Invite, NewUser, User } from '@studio/shared'
 import { db } from './db.ts'
 import { HttpError } from './http-error.ts'
+import { open, seal } from './secrets.ts'
+import * as totp from './totp.ts'
 
 export const COOKIE = 'studio_session'
 const SESSION_DAYS = 30
@@ -10,7 +12,7 @@ const INVITE_DAYS = 7
 const MAX_FAILS = 5
 const LOCK_MIN = 2
 
-type Row = { id: string; username: string; name: string; email: string; password: string; admin: number }
+type Row = { id: string; username: string; name: string; email: string; password: string; admin: number; totp: string | null }
 
 const toUser = (r: Row): User => ({ id: r.id, username: r.username, name: r.name, email: r.email, admin: !!r.admin })
 
@@ -116,18 +118,53 @@ export function setup(u: NewUser, code?: string) {
 // Bloqueio por usuário depois de várias senhas erradas; o studio fica exposto na internet.
 const fails = new Map<string, { count: number; until: number }>()
 
-export function login(username: string, password: string) {
+export function login(username: string, password: string, codigo?: string) {
   const key = username?.trim().toLowerCase() ?? ''
   const f = fails.get(key)
   if (f && f.until > Date.now()) throw new HttpError(429, `Muitas tentativas; espere ${LOCK_MIN} minutos`)
-  const row = db.prepare('SELECT * FROM users WHERE username = ? AND disabled_at IS NULL').get(key) as Row | undefined
-  if (!row || !checkPassword(password ?? '', row.password)) {
+  const falhou = (msg: string) => {
     const count = f && !f.until ? f.count + 1 : 1
     fails.set(key, { count, until: count >= MAX_FAILS ? Date.now() + LOCK_MIN * 60_000 : 0 })
-    throw new HttpError(401, 'Usuário ou senha incorretos')
+    return new HttpError(401, msg)
+  }
+  const row = db.prepare('SELECT * FROM users WHERE username = ? AND disabled_at IS NULL').get(key) as Row | undefined
+  if (!row || !checkPassword(password ?? '', row.password)) throw falhou('Usuário ou senha incorretos')
+  if (row.totp) {
+    // reasons "codigo": a tela pede o código do app autenticador e manda de novo.
+    if (!codigo) throw new HttpError(401, 'Digite o código do app autenticador', ['codigo'])
+    if (!totp.confere(open(row.totp), codigo, row.id)) throw Object.assign(falhou('Código incorreto ou vencido'), { reasons: ['codigo'] })
   }
   fails.delete(key)
   return createSession(row.id)
+}
+
+// Ligar a verificação em duas etapas: o segredo só vale depois que a pessoa digita um código gerado com ele.
+const pendentes = new Map<string, string>()
+
+export function doisFatores(user: User) {
+  const row = db.prepare('SELECT totp FROM users WHERE id = ?').get(user.id) as { totp: string | null }
+  return { ligado: !!row.totp }
+}
+
+export function iniciarDoisFatores(user: User) {
+  const segredo = totp.novoSegredo()
+  pendentes.set(user.id, segredo)
+  return { segredo, uri: totp.uri(segredo, user.username) }
+}
+
+export function confirmarDoisFatores(user: User, codigo: string) {
+  const segredo = pendentes.get(user.id)
+  if (!segredo) throw new HttpError(400, 'Comece de novo: o código QR expirou')
+  if (!totp.confere(segredo, codigo, user.id)) throw new HttpError(400, 'Código incorreto; confira a hora do celular e tente o próximo')
+  pendentes.delete(user.id)
+  db.prepare('UPDATE users SET totp = ? WHERE id = ?').run(seal(segredo), user.id)
+}
+
+export function desligarDoisFatores(user: User, senha: string, codigo: string) {
+  const row = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id) as Row
+  if (!checkPassword(senha ?? '', row.password)) throw new HttpError(400, 'A senha não confere')
+  if (row.totp && !totp.confere(open(row.totp), codigo, user.id)) throw new HttpError(400, 'Código incorreto ou vencido')
+  db.prepare('UPDATE users SET totp = NULL WHERE id = ?').run(user.id)
 }
 
 export function updateProfile(user: User, input: { name: string; email: string }) {

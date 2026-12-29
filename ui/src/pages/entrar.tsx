@@ -54,7 +54,16 @@ function useSubmit(fn: () => Promise<unknown>) {
 export function Entrar({ onDone }: { onDone: () => void }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const { busy, error, submit } = useSubmit(() => api('/auth/login', { method: 'POST', body: { username, password } }).then(onDone))
+  const [codigo, setCodigo] = useState<string | null>(null)
+  const { busy, error, submit } = useSubmit(() =>
+    api('/auth/login', { method: 'POST', body: { username, password, codigo: codigo ?? undefined } })
+      .then(onDone)
+      .catch((err) => {
+        // Senha certa e verificação em duas etapas ligada: aparece o campo do código.
+        if (err instanceof ApiError && err.reasons.includes('codigo') && codigo === null) setCodigo('')
+        throw err
+      }),
+  )
 
   return (
     <Card title="Entrar">
@@ -65,8 +74,13 @@ export function Entrar({ onDone }: { onDone: () => void }) {
         <Field label="Senha">
           <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
+        {codigo !== null && (
+          <Field label="Código do app autenticador">
+            <Input autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6} className="font-mono tracking-[0.3em]" value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/\D/g, ''))} />
+          </Field>
+        )}
         {error && <p className="text-[13px] text-destructive">{error}</p>}
-        <Button type="submit" size="lg" disabled={busy || !username || !password}>
+        <Button type="submit" size="lg" disabled={busy || !username || !password || (codigo !== null && codigo.length !== 6)}>
           Entrar
         </Button>
       </form>

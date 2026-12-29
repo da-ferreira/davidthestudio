@@ -89,8 +89,8 @@ app.post<{ Body: NewUser & { setupCode?: string } }>('/api/auth/setup', async (r
   setCookie(reply, req, auth.setup(req.body, req.body?.setupCode))
   return { ok: true }
 })
-app.post<{ Body: { username: string; password: string } }>('/api/auth/login', async (req, reply) => {
-  setCookie(reply, req, auth.login(req.body.username, req.body.password))
+app.post<{ Body: { username: string; password: string; codigo?: string } }>('/api/auth/login', async (req, reply) => {
+  setCookie(reply, req, auth.login(req.body.username, req.body.password, req.body.codigo))
   return { ok: true }
 })
 app.post('/api/auth/logout', async (req, reply) => {
@@ -126,6 +126,16 @@ app.delete<{ Params: { id: string } }>('/api/admin/invites/:id', async (req) => 
 })
 
 app.get('/api/me/connections', async (req) => conn.connections(req.user))
+app.get('/api/me/2fa', async (req) => auth.doisFatores(req.user))
+app.post('/api/me/2fa/iniciar', async (req) => auth.iniciarDoisFatores(req.user))
+app.post<{ Body: { codigo: string } }>('/api/me/2fa/confirmar', async (req) => {
+  auth.confirmarDoisFatores(req.user, req.body?.codigo)
+  return { ok: true }
+})
+app.post<{ Body: { senha: string; codigo: string } }>('/api/me/2fa/desligar', async (req) => {
+  auth.desligarDoisFatores(req.user, req.body?.senha, req.body?.codigo)
+  return { ok: true }
+})
 app.get('/api/me/apple-ia', async () => appleIaStatus())
 app.post<{ Body: { texto?: string } }>('/api/apple-ia/revisar', async (req) => ({ texto: await revisar(req.body?.texto ?? '') }))
 app.get('/api/me/usage', async (req) => usage.usage(req.user))
