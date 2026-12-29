@@ -3,6 +3,7 @@ import { execSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import * as esbuild from 'esbuild'
+import { compilarVoz } from './voz.mjs'
 
 const HERE = import.meta.dirname
 const ROOT = path.join(HERE, '..')
@@ -34,6 +35,7 @@ await esbuild.build({
 fs.copyFileSync(path.join(ROOT, 'daemon/src/mcp-bridge.mjs'), path.join(OUT, 'daemon/mcp-bridge.mjs'))
 // Triagem de e-mail com o modelo da Apple (daemon/src/apple-ia.ts).
 run(`swiftc -O -o "${path.join(OUT, 'daemon/apple-ia')}" daemon/native/apple-ia.swift`)
+for (const f of await compilarVoz()) fs.copyFileSync(f, path.join(OUT, 'daemon', path.basename(f)))
 // IDs do aplicativo da Microsoft (Entra), fora do git: vão junto do daemon se existirem.
 if (fs.existsSync(path.join(ROOT, 'microsoft.txt'))) fs.copyFileSync(path.join(ROOT, 'microsoft.txt'), path.join(OUT, 'daemon/microsoft.txt'))
 for (const f of ['main.mjs', 'navegador.mjs', 'preload.cjs', 'trayTemplate.png', 'trayTemplate@2x.png']) fs.copyFileSync(path.join(HERE, f), path.join(OUT, f))
@@ -57,6 +59,7 @@ run(
     '"-c.productName=david the studio"',
     '-c.mac.icon=icon.png',
     '-c.mac.category=public.app-category.developer-tools',
+    '"-c.mac.extendInfo.NSMicrophoneUsageDescription=Para você falar em vez de digitar. O áudio não sai do seu Mac."',
     // Os executáveis do Claude e do Codex não rodam de dentro de um .asar.
     '-c.asar=false',
     '-c.mac.identity=null',
@@ -66,6 +69,8 @@ run(
 const APP = path.join(HERE, 'dist/mac-arm64/david the studio.app')
 // Sem certificado, o binário vem assinado como "Electron"; o macOS só registra as notificações com a assinatura no id do app.
 run(`codesign --force --deep --sign - "${APP}"`, HERE)
+// Sem isto a permissão do microfone vale só para este build e o macOS perguntaria a cada atualização.
+run(`codesign --force --sign - --requirements '=designated => identifier "com.davidthestudio.app"' "${APP}"`, HERE)
 // Com o mesmo id do de /Applications, o macOS às vezes abre esta cópia ao clicar numa notificação.
 try {
   execSync(`/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "${APP}"`, { stdio: 'ignore' })

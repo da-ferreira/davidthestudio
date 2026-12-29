@@ -824,6 +824,13 @@ export function caminho(user: User, pasta: string, p: string): { path: string | 
   return { path: oficina.searchIn(root, limpo).find((f) => f.endsWith(`/${limpo}`)) ?? null }
 }
 
+// O projeto e as pastas dele, para o microfone acertar os nomes.
+export function nomes(user: User, pasta: string): string[] {
+  const root = projeto(user, pasta)
+  const pastas = fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.') && d.name !== 'node_modules')
+  return [path.basename(root), ...pastas.map((d) => d.name)].slice(0, 25)
+}
+
 export function anexar(nome: string, data: string): { path: string } {
   const dir = path.join(ANEXOS, randomUUID().slice(0, 8))
   fs.mkdirSync(dir, { recursive: true })

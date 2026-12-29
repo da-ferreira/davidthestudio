@@ -14,6 +14,7 @@ import * as images from './images.ts'
 import * as notifications from './notifications.ts'
 import * as demandas from './demandas/index.ts'
 import * as chat from './chat.ts'
+import * as voz from './voz.ts'
 import * as claudeCode from './claude-code-mcp.ts'
 import * as email from './email.ts'
 import { nativelyViewable, quickLook } from './preview.ts'
@@ -202,6 +203,8 @@ app.get<DaPasta>('/api/chat/regras', async (req) => chat.regras(req.user, req.qu
 app.post<{ Body: ChatRegra & { folder: string } }>('/api/chat/regras/tirar', async (req) => chat.tirarRegra(req.user, req.body.folder, req.body))
 app.get<DaPasta>('/api/chat/arquivos', async (req) => chat.arquivos(req.user, req.query.folder, req.query.q ?? ''))
 app.post<{ Body: { name: string; data: string } }>('/api/chat/anexos', { bodyLimit: 40 * 1024 * 1024 }, async (req) => chat.anexar(req.body?.name, req.body?.data))
+app.post('/api/voz/preparar', async () => voz.preparar())
+app.post<{ Body: { data: string; folder: string } }>('/api/voz/transcrever', { bodyLimit: 40 * 1024 * 1024 }, async (req) => voz.transcrever(req.body?.data, chat.nomes(req.user, req.body?.folder)))
 app.get<DaPasta>('/api/chat/busca', async (req) => chat.buscar(req.user, req.query.folder, req.query.q ?? ''))
 app.get<DaPasta>('/api/chat/minhas', async (req) => chat.minhasMensagens(req.user, req.query.folder, req.query.id))
 app.get<DaPasta>('/api/chat/caminho', async (req) => chat.caminho(req.user, req.query.folder, req.query.q ?? ''))

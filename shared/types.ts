@@ -27,6 +27,9 @@ export type Connections = { claude: AgentStatus; codex: AgentStatus; github: Git
 // machine: sem token próprio, o admin usa o git e o gh já autenticados na máquina.
 export type GithubStatus = { connected: boolean; account: string | null; machine: boolean }
 
+// Modelo de voz do microfone; porcento é o quanto já baixou.
+export type VozEstado = { pronto: boolean; porcento: number }
+
 // IA da Apple (modelo do próprio Mac); motivo diz por que não está disponível.
 export type AppleIaStatus = { disponivel: boolean; motivo: 'desligada' | 'sem-suporte' | 'baixando' | 'indisponivel' | 'so-mac' | null }
 

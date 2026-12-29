@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUp, Check, FileText, Mic, Plus, Square, X } from 'lucide-react'
+import { ArrowUp, Check, FileText, Loader2, Mic, Plus, Square, X } from 'lucide-react'
 import type { ChatCapacidades, ChatFila, ChatPrefs } from '@studio/shared'
 import { AttachmentPreview, useImageAttachments } from '@/components/image-attachments'
 import { Button } from '@/components/ui/button'
@@ -55,6 +55,33 @@ const DUPLO = 600
 const porNumero = (e: React.KeyboardEvent<HTMLElement>) => e.currentTarget.querySelectorAll<HTMLElement>('[role=menuitem]')[Number(e.key) - 1]?.click()
 
 type Opcao = { key: string; texto: string; dica: string; longa?: boolean; usar: () => void }
+
+// O som da voz enquanto grava: mostra que o microfone está pegando.
+function Onda({ ditado }: { ditado: NonNullable<ReturnType<typeof useDitado>> }) {
+  const barras = useRef<HTMLSpanElement>(null)
+  const volume = useRef(ditado.volume)
+  const ouvindo = ditado.estado === 'ouvindo'
+  useEffect(() => {
+    if (!ouvindo) return
+    const niveis = Array<number>(16).fill(0)
+    const t = setInterval(() => {
+      niveis.push(volume.current())
+      niveis.shift()
+      niveis.forEach((n, i) => ((barras.current!.children[i] as HTMLElement).style.height = `${3 + n * 15}px`))
+    }, 70)
+    return () => clearInterval(t)
+  }, [ouvindo])
+  return (
+    <span role="status" className="mb-1.5 flex h-[22px] shrink-0 items-center gap-2 text-[12.5px] text-muted-foreground tabular-nums">
+      <span ref={barras} aria-hidden className={cn('flex h-full items-center gap-[2px]', !ouvindo && 'opacity-40')}>
+        {Array.from({ length: 16 }, (_, i) => (
+          <span key={i} className="h-[3px] w-[2px] rounded-full bg-foreground" />
+        ))}
+      </span>
+      {ouvindo ? `${Math.floor(ditado.segundos / 60)}:${String(ditado.segundos % 60).padStart(2, '0')}` : 'Escrevendo'}
+    </span>
+  )
+}
 
 export function Composer({
   chave,
@@ -192,13 +219,16 @@ export function Composer({
   }, [text])
 
   const antesDaVoz = useRef('')
-  const ditado = useDitado(
-    () => {
-      antesDaVoz.current = text && !text.endsWith(' ') ? `${text} ` : text
+  const ditado = useDitado({
+    folder,
+    comecar: () => {
+      antesDaVoz.current = text && !/\s$/.test(text) ? `${text} ` : text
       area.current?.focus()
     },
-    (falado) => setText(antesDaVoz.current + falado),
-  )
+    escrever: (falado) => escrever(antesDaVoz.current + falado),
+    erro: setErro,
+  })
+  const falando = !!ditado && ditado.estado !== 'parado'
 
   const receber = (files: File[]) => {
     imagens.add(files.filter((f) => ACCEPTED.includes(f.type)))
@@ -349,6 +379,10 @@ export function Composer({
     }
     const seta = e.key === 'ArrowUp' || e.key === 'ArrowDown'
     const so = !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey
+    if (falando) {
+      if (e.key === 'Escape') return usar(() => ditado.parar(true))
+      if (e.key === 'Enter') return usar(() => ditado.parar())
+    }
     if (procurando !== null && e.key === 'Escape') return usar(() => sairDaBusca(procurando))
     if (procurando !== null && e.key === 'Enter' && !aberto) return e.preventDefault()
     if (e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'r')
@@ -501,6 +535,7 @@ export function Composer({
             rows={1}
             value={text}
             data-caixa
+            readOnly={falando}
             aria-label={placeholder}
             placeholder={procurando !== null ? 'Procurar no que você já mandou' : mostraSugestao ? sugestao : placeholder}
             onChange={(e) => {
@@ -526,9 +561,19 @@ export function Composer({
               Tab
             </button>
           )}
+          {ditado && (ditado.estado === 'ouvindo' || ditado.estado === 'escrevendo') && <Onda ditado={ditado} />}
           {ditado && (
-            <Button type="button" size="icon-sm" variant="ghost" className={cn('mb-px', ditado.ouvindo && 'text-destructive')} aria-label={ditado.ouvindo ? 'Parar de ouvir' : 'Ditar'} title={ditado.ouvindo ? 'Parar de ouvir' : 'Ditar'} onClick={ditado.alternar}>
-              <Mic />
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              className="mb-px"
+              disabled={ditado.estado === 'escrevendo' || ditado.estado === 'preparando'}
+              aria-label={ditado.estado === 'ouvindo' ? 'Parar e escrever' : 'Falar'}
+              title={ditado.estado === 'ouvindo' ? 'Parar e escrever (Enter)' : 'Falar'}
+              onClick={ditado.alternar}
+            >
+              {ditado.estado === 'ouvindo' ? <Check /> : ditado.estado === 'parado' ? <Mic /> : <Loader2 className="animate-spin" />}
             </Button>
           )}
           {trabalhando && vazio ? (
@@ -536,7 +581,7 @@ export function Composer({
               <Square className="size-3! fill-current" />
             </Button>
           ) : (
-            <Button type="button" size="icon-sm" variant={vazio ? 'secondary' : 'default'} className="size-[34px]" disabled={vazio || enviando || imagens.uploading} aria-label="Enviar" title={trabalhando ? 'Enviar: entra na fila (⌘Enter manda já)' : 'Enviar'} onClick={() => enviar()}>
+            <Button type="button" size="icon-sm" variant={vazio ? 'secondary' : 'default'} className="size-[34px]" disabled={vazio || falando || enviando || imagens.uploading} aria-label="Enviar" title={trabalhando ? 'Enviar: entra na fila (⌘Enter manda já)' : 'Enviar'} onClick={() => enviar()}>
               <ArrowUp />
             </Button>
           )}
