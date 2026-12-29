@@ -49,7 +49,7 @@ export function Busca({ open, onOpenChange, paginas }: { open: boolean; onOpenCh
   const grupos: { title: string; items: Item[] }[] = [
     { title: 'Telas', items: paginas.filter((p) => !t || has(p.label, t)).map((p) => ({ key: p.to, icon: p.icon, title: p.label, to: p.to })) },
     {
-      title: 'Terminais',
+      title: 'Temas',
       items: (terms?.terminals ?? [])
         .filter((x) => !x.archived && (!t || has(x.title, t) || has(nome.get(x.folder) ?? '', t)))
         .slice(0, t ? 8 : 4)
@@ -97,7 +97,7 @@ export function Busca({ open, onOpenChange, paginas }: { open: boolean; onOpenCh
               }
               if (e.key === 'Enter' && !e.nativeEvent.isComposing) go(items[cur])
             }}
-            placeholder="Buscar telas, terminais, conversas e demandas…"
+            placeholder="Buscar telas, temas, conversas e demandas…"
             className="h-[52px] flex-1 bg-transparent text-[15px] outline-none placeholder:text-faint"
           />
         </div>

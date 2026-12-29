@@ -1,11 +1,15 @@
-import { isValidElement, useState, type ReactNode } from 'react'
+import { createContext, isValidElement, useContext, useState, type ReactNode } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize from 'rehype-sanitize'
 import { Link } from 'react-router'
-import { Check, Copy } from 'lucide-react'
+import { Check, ChevronRight, Copy } from 'lucide-react'
 import { cn } from '@/lib/utils'
+
+// No chat da Oficina os blocos de código vêm fechados.
+const CodigoFechado = createContext(false)
+const LINHAS_A_VISTA = 3
 
 const components: Components = {
   h1: ({ children }) => <h3 className="text-[16px] font-semibold tracking-[-0.01em]">{children}</h3>,
@@ -66,6 +70,9 @@ const components: Components = {
 
 function CodeBlock({ lang, text }: { lang?: string; text: string }) {
   const [copied, setCopied] = useState(false)
+  const linhas = text.split('\n').length
+  const fechavel = useContext(CodigoFechado) && linhas > LINHAS_A_VISTA
+  const [aberto, setAberto] = useState(false)
   const copy = () =>
     navigator.clipboard.writeText(text).then(() => {
       setCopied(true)
@@ -73,8 +80,15 @@ function CodeBlock({ lang, text }: { lang?: string; text: string }) {
     })
   return (
     <div className="group overflow-hidden rounded-[12px] border border-line bg-surface">
-      <div className="flex h-8 items-center justify-between border-b border-line pr-1.5 pl-3">
-        <span className="font-mono text-[11.5px] text-muted-foreground">{lang ?? 'código'}</span>
+      <div className={cn('flex h-8 items-center justify-between pr-1.5 pl-3', (!fechavel || aberto) && 'border-b border-line')}>
+        {fechavel ? (
+          <button type="button" aria-expanded={aberto} onClick={() => setAberto(!aberto)} className="flex h-full min-w-0 flex-1 items-center gap-1.5 text-left font-mono text-[11.5px] text-muted-foreground hover:text-foreground">
+            {lang ?? 'código'}, {linhas} linhas
+            <ChevronRight className={cn('size-3.5 transition-transform', aberto && 'rotate-90')} />
+          </button>
+        ) : (
+          <span className="font-mono text-[11.5px] text-muted-foreground">{lang ?? 'código'}</span>
+        )}
         <button
           type="button"
           onClick={copy}
@@ -84,18 +98,20 @@ function CodeBlock({ lang, text }: { lang?: string; text: string }) {
           {copied ? 'Copiado' : 'Copiar'}
         </button>
       </div>
-      <pre className="overflow-x-auto px-3 py-2.5 font-mono text-[12px] leading-[1.65] text-body">{text}</pre>
+      {(!fechavel || aberto) && <pre className="overflow-x-auto px-3 py-2.5 font-mono text-[12px] leading-[1.65] text-body">{text}</pre>}
     </div>
   )
 }
 
-export function Markdown({ text, className }: { text: string; className?: string }) {
+export function Markdown({ text, className, codigoFechado = false }: { text: string; className?: string; codigoFechado?: boolean }) {
   return (
+    <CodigoFechado value={codigoFechado}>
     <div className={cn('flex min-w-0 flex-col gap-2.5 leading-relaxed break-words', className)}>
       {/* O OpenProject guarda tabelas como HTML dentro do markdown; sanitize tira scripts e atributos perigosos. */}
       <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw, rehypeSanitize]} components={components}>
         {text}
       </ReactMarkdown>
     </div>
+    </CodigoFechado>
   )
 }

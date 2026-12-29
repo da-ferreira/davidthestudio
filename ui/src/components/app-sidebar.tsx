@@ -363,7 +363,7 @@ function ProjetosDaOficina() {
                 <ContextMenuSeparator />
                 <ContextMenuItem disabled={n > 0} onSelect={() => ocultar(p.folder, true)}>
                   <X />
-                  {n > 0 ? 'Encerre os terminais para remover' : 'Remover da lista'}
+                  {n > 0 ? 'Feche os temas para remover' : 'Remover da lista'}
                 </ContextMenuItem>
               </>
             }
@@ -379,7 +379,7 @@ function ProjetosDaOficina() {
             >
               <span className="flex size-4 shrink-0 items-center justify-center">{Icone ? <Icone className={cn('size-3.5', cor.text)} strokeWidth={2.4} /> : <span className={cn('size-2 rounded-full', cor.dot)} />}</span>
               <span className="min-w-0 flex-1 truncate">{p.name}</span>
-              {esperando(p.folder) && <span className="size-2 shrink-0 rounded-full bg-amber-500" title="Algum terminal espera você" />}
+              {esperando(p.folder) && <span className="size-2 shrink-0 rounded-full bg-amber-500" title="Algum tema espera você" />}
               {n > 0 && (
                 <span className="flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-green-100 px-1 text-[11px] font-semibold text-green-700 tabular-nums dark:bg-green-500/20 dark:text-green-300">
                   {n}

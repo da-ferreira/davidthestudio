@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { NewTerminal, StudioTerminal, TerminalAtencao, TerminalDemanda, TerminalFolder, TerminalList, TerminalPatch, User } from '@studio/shared'
+import * as chat from './chat.ts'
 import { claudeEnv } from './connections.ts'
 import { DATA_DIR, db } from './db.ts'
 import * as demandas from './demandas/index.ts'
@@ -38,6 +39,14 @@ const demandaOf = async (user: User, id: string): Promise<TerminalDemanda> => {
 const atencao = new Map<string, TerminalAtencao>()
 export const responder = (id: string) => atencao.delete(id)
 
+export function avisar(id: string, kind: TerminalAtencao['kind'], message: string) {
+  atencao.set(id, { kind, message, at: new Date().toISOString() })
+  const r = db.prepare('SELECT name, auto_title, folder FROM terminals WHERE id = ?').get(id) as Pick<Row, 'name' | 'auto_title' | 'folder'> | undefined
+  if (r) notifySystem(message, [r.name || r.auto_title, path.basename(r.folder)].filter(Boolean).join(' · '), `/terminais?t=${id}`)
+}
+
+const aberto = (id: string) => term.hasTerminal(key(id)) || chat.aberto(id)
+
 function toTerminal(r: Row): StudioTerminal {
   const demanda = r.demanda ? (JSON.parse(r.demanda) as TerminalDemanda) : null
   return {
@@ -45,8 +54,10 @@ function toTerminal(r: Row): StudioTerminal {
     folder: r.folder,
     title: r.name || r.auto_title || (demanda ? `${demanda.label} ${demanda.subject}`.trim() : 'Nova conversa'),
     demanda,
-    running: term.hasTerminal(key(r.id)),
-    atencao: term.hasTerminal(key(r.id)) ? (atencao.get(r.id) ?? null) : null,
+    running: aberto(r.id),
+    terminal: term.hasTerminal(key(r.id)),
+    ...chat.resumo(r.id),
+    atencao: aberto(r.id) ? (atencao.get(r.id) ?? null) : null,
     archived: !!r.archived_at,
     updatedAt: r.updated_at,
   }
@@ -116,7 +127,7 @@ export async function updateTerminal(user: User, id: string, p: TerminalPatch) {
     db.prepare('UPDATE terminals SET demanda = ? WHERE id = ?').run(demanda && JSON.stringify(demanda), id)
   }
   if (p.archived !== undefined) {
-    if (p.archived) term.kill(key(id))
+    if (p.archived) stopTerminal(user, id)
     db.prepare(`UPDATE terminals SET archived_at = ${p.archived ? NOW : 'NULL'} WHERE id = ?`).run(id)
   }
 }
@@ -129,60 +140,95 @@ export function terminalKey(user: User, id: string) {
 export function stopTerminal(user: User, id: string) {
   getRow(user, id)
   term.kill(key(id))
+  chat.encerrar(id)
 }
 
-// Abre o Claude na pasta, retomando a conversa guardada. Se já está aberto, só devolve a chave.
-export async function startTerminal(user: User, id: string, size: term.Size): Promise<string> {
+// A mesma sessão não pode ser escrita pelo terminal e pelo chat ao mesmo tempo.
+export async function sairDoTerminal(user: User, id: string) {
+  const k = terminalKey(user, id)
+  term.kill(k)
+  for (let i = 0; i < 50 && term.hasTerminal(k); i++) await new Promise((r) => setTimeout(r, 100))
+  if (term.hasTerminal(k)) throw new HttpError(504, 'O terminal não encerrou; tente de novo')
+}
+
+export const emTerminal = (id: string) => term.hasTerminal(key(id))
+
+export function gravarSessao(id: string, sessionId: string) {
+  db.prepare('UPDATE terminals SET session_id = ? WHERE id = ?').run(sessionId, id)
+}
+
+export function gravarTitulo(id: string, titulo: string) {
+  db.prepare('UPDATE terminals SET auto_title = ? WHERE id = ?').run(titulo, id)
+}
+
+export function tocar(id: string) {
+  db.prepare(`UPDATE terminals SET updated_at = ${NOW} WHERE id = ?`).run(id)
+}
+
+export function reabrir(id: string) {
+  db.prepare(`UPDATE terminals SET updated_at = ${NOW}, archived_at = NULL WHERE id = ?`).run(id)
+}
+
+export const titulo = (id: string) => (db.prepare('SELECT auto_title FROM terminals WHERE id = ?').get(id) as { auto_title: string | null } | undefined)?.auto_title ?? null
+
+// O que o terminal e o chat precisam para abrir o Claude no tema, retomando a conversa guardada.
+export async function prepararSessao(user: User, id: string) {
   const row = getRow(user, id)
-  if (term.hasTerminal(key(id))) return key(id)
   const cwd = folderPath(row.folder)
   const env = claudeEnv(user)
   let demanda = row.demanda ? (JSON.parse(row.demanda) as TerminalDemanda) : null
   // Os que vieram do antigo terminal na raiz só têm o id da demanda.
-  if (demanda && !demanda.url) demanda = await demandaOf(user, demanda.id).catch(() => demanda)
-  const adopt = () => {
-    const current = term.takeSession(key(id))
-    if (current) db.prepare('UPDATE terminals SET session_id = ? WHERE id = ?').run(current, id)
-    return current
+  if (demanda && !demanda.url) {
+    demanda = await demandaOf(user, demanda.id).catch(() => demanda)
+    db.prepare('UPDATE terminals SET demanda = ? WHERE id = ?').run(JSON.stringify(demanda), id)
   }
-  const sessionId = adopt() ?? row.session_id
-  const resume = term.sessionExists(sessionId, env)
+  const sessionId = adotar(id) ?? row.session_id
   // Só a referência: o conteúdo vem pelo MCP "david", que usa a conexão do studio sem entregar a chave.
   const memoria = memoriaDoProjeto(user.id, cwd)
-  const extra = [
+  const instrucoes = [
     demanda?.url && `Você está trabalhando na demanda ${demanda.label} do ${demandas.NOME[demandas.origem(demanda.id)]}: ${demanda.subject}\n${demanda.url}\nLeia a descrição, os anexos e os comentários com ler_demanda (id "${demanda.id}") do MCP "david"; o acesso direto à API pede credencial que esta sessão não tem.`,
     memoria && `Memória do david the studio para este projeto (o geral está em listar_memorias do MCP "david"):\n${memoria}`,
-  ].filter(Boolean)
-  const context = extra.length ? ['--append-system-prompt', extra.join('\n\n')] : []
-  const touch = () => db.prepare(`UPDATE terminals SET updated_at = ${NOW} WHERE id = ?`).run(id)
-  let title = row.auto_title
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+  return { cwd, env, sessionId, retomar: term.sessionExists(sessionId, env), instrucoes }
+}
+
+function adotar(id: string) {
+  const atual = term.takeSession(key(id))
+  if (atual) gravarSessao(id, atual)
+  return atual
+}
+
+// Abre o Claude no terminal. Se já está aberto, só devolve a chave.
+export async function startTerminal(user: User, id: string, size: term.Size): Promise<string> {
+  getRow(user, id)
+  if (term.hasTerminal(key(id))) return key(id)
+  await chat.encerrar(id)
+  const { cwd, env, sessionId, retomar, instrucoes } = await prepararSessao(user, id)
+  let title = titulo(id)
   term.openTerminal(key(id), {
     cwd,
     env,
-    args: [...(resume ? ['--resume', sessionId] : ['--session-id', sessionId]), ...context],
+    args: [...(retomar ? ['--resume', sessionId] : ['--session-id', sessionId]), ...(instrucoes ? ['--append-system-prompt', instrucoes] : [])],
     onExit: () => {
-      adopt()
-      touch()
+      adotar(id)
+      tocar(id)
     },
     onTitle: (t) => {
       if (t === title) return
       title = t
-      db.prepare('UPDATE terminals SET auto_title = ? WHERE id = ?').run(t, id)
+      gravarTitulo(id, t)
     },
-    onAttention: (a) => {
-      atencao.set(id, { kind: a.kind, message: a.message, at: new Date().toISOString() })
-      const name = (db.prepare('SELECT name FROM terminals WHERE id = ?').get(id) as { name: string | null } | undefined)?.name
-      notifySystem(a.message, [name || title, path.basename(cwd)].filter(Boolean).join(' · '), `/terminais?t=${id}`)
-    },
+    onAttention: (a) => avisar(id, a.kind, a.message),
   }, size)
-  db.prepare('UPDATE terminals SET demanda = ?, archived_at = NULL WHERE id = ?').run(demanda && JSON.stringify(demanda), id)
-  touch()
+  reabrir(id)
   return key(id)
 }
 
 export function openTerminalDemandas(): string[] {
   const rows = db.prepare('SELECT id, demanda FROM terminals WHERE demanda IS NOT NULL').all() as { id: string; demanda: string }[]
-  return rows.filter((r) => term.hasTerminal(key(r.id))).map((r) => (JSON.parse(r.demanda) as TerminalDemanda).id)
+  return rows.filter((r) => aberto(r.id)).map((r) => (JSON.parse(r.demanda) as TerminalDemanda).id)
 }
 
 // Onde o Claude do terminal trabalha e qual conversa está aberta, para o painel lateral da Oficina.

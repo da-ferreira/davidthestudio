@@ -319,10 +319,67 @@ export type StudioTerminal = {
   title: string
   demanda: TerminalDemanda | null
   running: boolean
+  // Aberto no terminal (pty); senão, a conversa é pelo chat.
+  terminal: boolean
+  // Desde quando o Claude está trabalhando no chat.
+  trabalhando: string | null
+  mudancas: ChatMudancas | null
   atencao: TerminalAtencao | null
   archived: boolean
   updatedAt: string
 }
+
+// Oficina em modo chat: cada tema é uma linha de `terminals`, e o histórico é o arquivo da sessão do Claude.
+export type ChatMudancas = { arquivos: number; mais: number; menos: number }
+export type ChatEvento = { id: string; at: string } & (
+  | { type: 'user'; text: string; images?: string[] }
+  | { type: 'text'; text: string }
+  | { type: 'tool'; tool: string; name: string; input: Record<string, unknown> }
+  // patch: trechos do diff quando a ferramenta editou um arquivo.
+  | { type: 'tool_result'; tool: string; error: boolean; output: string; patch?: string }
+  // Saída de um comando que a pessoa rodou (! ou /).
+  | { type: 'saida'; text: string; error?: boolean }
+  | { type: 'aviso'; text: string; error?: boolean }
+)
+export type ChatPergunta = { id: string } & (
+  | { kind: 'question'; questions: Question[] }
+  // sempre: até onde vale o "Sempre"; null quando o Claude não oferece.
+  | { kind: 'permission'; tool: string; title: string; detail: string; sempre: 'projeto' | 'tema' | null }
+  | { kind: 'plan'; plan: string }
+)
+// text: o que a pessoa escreveu em vez de escolher.
+export type ChatResposta = { allow: boolean; sempre?: boolean; answers?: Record<string, string>; text?: string }
+export type ChatModo = 'default' | 'acceptEdits' | 'plan' | 'auto'
+// null: o padrão do Claude Code da pessoa.
+export type ChatPrefs = { modo: ChatModo; modelo: string | null; esforco: string | null }
+export type ChatFila = { id: string; text: string; images: string[] }
+export type ChatEstado = {
+  vivo: boolean
+  terminal: boolean
+  trabalhando: string | null
+  resumindo: boolean
+  perguntas: ChatPergunta[]
+  fila: ChatFila[]
+  prefs: ChatPrefs | null
+  contexto: number | null
+  mudancas: ChatMudancas | null
+}
+export type ChatMensagem = { text: string; images?: string[]; prefs?: ChatPrefs }
+export type ChatWs =
+  | { kind: 'estado'; estado: ChatEstado }
+  // anteriores: mensagens da pessoa que ficaram de fora do trecho enviado.
+  | { kind: 'historico'; eventos: ChatEvento[]; anteriores: number }
+  | { kind: 'evento'; evento: ChatEvento }
+  | { kind: 'parcial'; text: string }
+export type ChatComando = { name: string; description: string; hint: string }
+export type ChatModelo = { value: string; label: string; esforcos: string[] }
+export type ChatCapacidades = { comandos: ChatComando[]; modelos: ChatModelo[]; modelo: string; esforco: string | null }
+export type ChatFerramenta = { name: string; status: 'connected' | 'failed' | 'needs-auth' | 'pending' | 'disabled'; ferramentas: number; escopo: string | null; error?: string }
+export type ChatAchado = { id: string; title: string; trecho: string | null; updatedAt: string }
+export type ChatRegra = { arquivo: 'global' | 'projeto' | 'local'; tipo: 'allow' | 'deny' | 'ask'; regra: string }
+export type ChatAlteracoes = { repos: OficinaRepo[]; outros: number }
+export type ChatCommit = { mensagem: string; push: boolean; arquivos: { repo: string; path: string }[] }
+export type ChatCommitFeito = { repo: string; sha: string | null; enviado: boolean; error?: string }
 
 // path é a pasta com ~.
 export type TerminalProject = { folder: string; path: string; name: string }

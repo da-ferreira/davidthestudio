@@ -189,14 +189,14 @@ export const ICONES: Record<string, LucideIcon> = {
 
 // A ordem é a das cores já sorteadas e guardadas pelo índice.
 const CORES = [
-  { dot: 'bg-violet-500', text: 'text-violet-600 dark:text-violet-400' },
-  { dot: 'bg-sky-500', text: 'text-sky-600 dark:text-sky-400' },
-  { dot: 'bg-amber-500', text: 'text-amber-600 dark:text-amber-400' },
-  { dot: 'bg-emerald-500', text: 'text-emerald-600 dark:text-emerald-400' },
-  { dot: 'bg-rose-500', text: 'text-rose-600 dark:text-rose-400' },
-  { dot: 'bg-indigo-500', text: 'text-indigo-600 dark:text-indigo-400' },
-  { dot: 'bg-teal-500', text: 'text-teal-600 dark:text-teal-400' },
-  { dot: 'bg-orange-500', text: 'text-orange-600 dark:text-orange-400' },
+  { dot: 'bg-violet-500', text: 'text-violet-600 dark:text-violet-400', balao: 'bg-violet-500/10 dark:bg-violet-500/20' },
+  { dot: 'bg-sky-500', text: 'text-sky-600 dark:text-sky-400', balao: 'bg-sky-500/10 dark:bg-sky-500/20' },
+  { dot: 'bg-amber-500', text: 'text-amber-600 dark:text-amber-400', balao: 'bg-amber-500/10 dark:bg-amber-500/20' },
+  { dot: 'bg-emerald-500', text: 'text-emerald-600 dark:text-emerald-400', balao: 'bg-emerald-500/10 dark:bg-emerald-500/20' },
+  { dot: 'bg-rose-500', text: 'text-rose-600 dark:text-rose-400', balao: 'bg-rose-500/10 dark:bg-rose-500/20' },
+  { dot: 'bg-indigo-500', text: 'text-indigo-600 dark:text-indigo-400', balao: 'bg-indigo-500/10 dark:bg-indigo-500/20' },
+  { dot: 'bg-teal-500', text: 'text-teal-600 dark:text-teal-400', balao: 'bg-teal-500/10 dark:bg-teal-500/20' },
+  { dot: 'bg-orange-500', text: 'text-orange-600 dark:text-orange-400', balao: 'bg-orange-500/10 dark:bg-orange-500/20' },
 ]
 
 // Sem escolha, a cor sai da pasta: o mesmo projeto tem sempre a mesma cor.

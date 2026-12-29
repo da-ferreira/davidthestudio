@@ -1,10 +1,10 @@
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import type { OficinaContext, OficinaContextDetail, OficinaDoc, OficinaEntry, OficinaFile, OficinaRepo, OficinaRepoSummary, User } from '@studio/shared'
 import { gerarOuFalhar, LIMITE } from './apple-ia.ts'
+import { configDir, sessionPath } from './chat-historico.ts'
 import * as g from './git.ts'
 import { HttpError } from './http-error.ts'
 import { terminalContext } from './terminal-sessions.ts'
@@ -14,7 +14,7 @@ const exec = promisify(execFile)
 const MAX_FILE = 2 * 1024 * 1024
 
 // check-ignore sai com 1 quando nada é ignorado; a saída continua valendo.
-async function gitOut(cwd: string, args: string[]): Promise<string | null> {
+export async function gitOut(cwd: string, args: string[]): Promise<string | null> {
   try {
     return (await exec('git', args, { cwd, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } })).stdout
   } catch (e) {
@@ -24,7 +24,6 @@ async function gitOut(cwd: string, args: string[]): Promise<string | null> {
 }
 
 const inside = (dir: string, p: string) => p === dir || p.startsWith(dir + path.sep)
-const configDir = (env?: Record<string, string>) => env?.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude')
 // O Claude guarda sessões e memória numa pasta com o caminho do projeto trocando o que não é letra ou número por "-".
 const projectDir = (root: string, env?: Record<string, string>) => path.join(configDir(env), 'projects', root.replace(/[^a-zA-Z0-9]/g, '-'))
 
@@ -78,8 +77,9 @@ export async function listDir(user: User, id: string, input?: string): Promise<O
 }
 
 // Busca por nome; .git e node_modules ficam de fora só da busca, para ela não varrer milhares de arquivos.
-export function search(user: User, id: string, q: string): string[] {
-  const { root } = terminalContext(user, id)
+export const search = (user: User, id: string, q: string) => searchIn(terminalContext(user, id).root, q)
+
+export function searchIn(root: string, q: string): string[] {
   const needle = q.trim().toLowerCase()
   if (!needle) return []
   const found: string[] = []
@@ -157,7 +157,7 @@ export function remove(user: User, id: string, input: string) {
 }
 
 // Repos do projeto: a própria pasta, se for repo, ou as subpastas que são (layout de workspace).
-function repos(root: string) {
+export function repos(root: string) {
   if (fs.existsSync(path.join(root, '.git'))) return [root]
   return fs
     .readdirSync(root, { withFileTypes: true })
@@ -207,14 +207,15 @@ export async function changes(user: User, id: string): Promise<OficinaRepo[]> {
 }
 
 // Mensagem de commit escrita pela IA da Apple; com diff grande ela só vê o começo.
-export async function commitSugerido(user: User, id: string, name: string): Promise<{ mensagem: string }> {
+export async function commitSugerido(user: User, id: string, name: string, arquivos?: string[]): Promise<{ mensagem: string }> {
   const { root } = terminalContext(user, id)
   const dir = repos(root).find((d) => path.basename(d) === name)
   if (!dir) throw new HttpError(404, 'Repositório não encontrado')
+  const so = arquivos?.length ? ['--', ...arquivos] : []
   const [stat, diff, untracked] = await Promise.all([
-    gitOut(dir, ['diff', 'HEAD', '--stat']),
-    gitOut(dir, ['diff', 'HEAD', '--unified=1']),
-    gitOut(dir, ['ls-files', '--others', '--exclude-standard']),
+    gitOut(dir, ['diff', 'HEAD', '--stat', ...so]),
+    gitOut(dir, ['diff', 'HEAD', '--unified=1', ...so]),
+    gitOut(dir, ['ls-files', '--others', '--exclude-standard', ...so]),
   ])
   const prompt = [stat?.trim() && `Arquivos alterados:\n${stat.trim()}`, untracked?.trim() && `Arquivos novos:\n${untracked.trim()}`, diff?.trim() && `Diff:\n${diff.trim()}`]
     .filter(Boolean)
@@ -226,16 +227,6 @@ export async function commitSugerido(user: User, id: string, name: string): Prom
     prompt,
   )
   return { mensagem: mensagem.replace(/^["'`]+|["'`]+$/g, '').trim() }
-}
-
-function sessionPath(sessionId: string, env?: Record<string, string>) {
-  const dir = path.join(configDir(env), 'projects')
-  if (!fs.existsSync(dir)) return null
-  for (const p of fs.readdirSync(dir)) {
-    const file = path.join(dir, p, `${sessionId}.jsonl`)
-    if (fs.existsSync(file)) return file
-  }
-  return null
 }
 
 type Usage = { input_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number; output_tokens?: number }

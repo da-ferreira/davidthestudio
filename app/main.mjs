@@ -169,6 +169,7 @@ ipcMain.on('janela:abrir', (_e, link) => {
   watchWindow(w, 'destacada')
   w.loadURL(ORIGIN + link)
 })
+ipcMain.on('ditado', () => Menu.sendActionToFirstResponder('startDictation:'))
 ipcMain.on('janela:fixar', (e, sim) => BrowserWindow.fromWebContents(e.sender)?.setAlwaysOnTop(!!sim, 'floating'))
 
 // Abre um link do studio na janela principal, criando ou trazendo ela para frente.

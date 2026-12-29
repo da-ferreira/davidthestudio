@@ -88,7 +88,7 @@ export function Rapido() {
     key: `t-${t.id}`,
     icon: <SquareTerminal />,
     title: t.title,
-    hint: `${nome.get(t.folder) ?? ''} · ${t.atencao ? (t.atencao.kind === 'permissao' ? 'pediu permissão' : 'terminou, esperando você') : 'trabalhando…'}`,
+    hint: `${nome.get(t.folder) ?? ''} · ${t.atencao ? (t.atencao.kind === 'permissao' ? 'pediu permissão' : 'terminou, esperando você') : t.terminal ? 'no terminal' : t.trabalhando ? 'trabalhando…' : 'aberto'}`,
     right: t.atencao && <span className="rounded-full bg-warning-soft px-2.5 py-0.5 text-[12px] font-semibold text-warning">{t.atencao.kind === 'permissao' ? 'responder' : 'ver'}</span>,
     run: () => open(`/terminais?t=${t.id}`),
   })
@@ -231,7 +231,7 @@ export function Rapido() {
       </div>
 
       <div className="flex items-center gap-1 border-t px-2 py-2">
-        <Atalho icon={<Plus />} label="Terminal" onClick={() => open('/terminais')} />
+        <Atalho icon={<Plus />} label="Tema" onClick={() => open('/terminais')} />
         <Atalho icon={<Shapes />} label="Quadro" onClick={novoQuadro} />
         <Atalho icon={<FolderKanban />} label="Demanda" onClick={() => open('/demandas')} />
         <button type="button" onClick={() => open('/')} className="ml-auto flex items-center gap-1 text-[12.5px] font-semibold text-muted-foreground hover:text-foreground">

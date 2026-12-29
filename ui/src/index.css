@@ -274,3 +274,8 @@ html[data-app]:not([data-fullscreen]) [data-slot='sidebar-wrapper']:has([data-sl
 .scroll-discreto::-webkit-scrollbar-thumb:hover {
   background-color: color-mix(in oklab, var(--muted-foreground) 45%, transparent);
 }
+/* O cachorro da Oficina inclina a cabeça enquanto trabalha. */
+@keyframes farejar {
+  0%, 100% { transform: rotate(-5deg); }
+  50% { transform: rotate(5deg); }
+}

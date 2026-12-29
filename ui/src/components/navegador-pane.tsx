@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, ExternalLink, Globe, Loader2, Lock, Plus, RotateCw, SquareTerminal, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ExternalLink, Globe, Loader2, Lock, MessageSquare, Plus, RotateCw, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { navegador, useNavEstado } from '@/lib/navegador'
 import { cn } from '@/lib/utils'
@@ -120,8 +120,8 @@ export function NavegadorPane({ onTerminal }: { onTerminal: () => void }) {
         </span>
         {!!estado?.erros && <span className="shrink-0 rounded-full bg-danger-soft px-2.5 py-0.5 text-[12px] font-semibold text-danger">{estado.erros} erro(s) no console</span>}
         <Button size="sm" variant="outline" onClick={onTerminal}>
-          <SquareTerminal />
-          Ver terminal
+          <MessageSquare />
+          Ver conversa
         </Button>
       </div>
     </div>

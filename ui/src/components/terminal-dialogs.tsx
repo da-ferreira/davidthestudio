@@ -125,7 +125,7 @@ export function NewTerminalDialog({
   })
 
   return (
-    <Shell title="Novo terminal" onClose={onClose}>
+    <Shell title="Novo tema" onClose={onClose}>
       <form onSubmit={create} className="flex min-w-0 flex-col gap-4">
         <div className="flex flex-col gap-2">
           <Label>Projeto</Label>
@@ -153,7 +153,7 @@ export function NewTerminalDialog({
         {error && <p className="text-[13px] text-destructive">{error}</p>}
         <DialogFooter>
           <Button type="submit" autoFocus disabled={!folder || busy}>
-            {busy ? 'Abrindo…' : 'Abrir terminal'}
+            {busy ? 'Abrindo…' : 'Começar'}
           </Button>
         </DialogFooter>
       </form>

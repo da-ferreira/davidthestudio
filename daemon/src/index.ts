@@ -3,7 +3,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify'
 import websocket from '@fastify/websocket'
-import type { AgentKind, ApiError, DavidDia, DemandaOrigem, DemandaPatch, DemandaPerson, DemandaQuery, EmailOutgoing, EmailRef, EmailServer, DavidWs, LousaSave, NewDemanda, NovaDavidConversa, NovaMemoria, NewTerminal, Health, NewTutorial, NewUser, TerminalIn, TerminalOut, TerminalPatch, UploadedImage, User } from '@studio/shared'
+import type { AgentKind, ApiError, ChatCommit, ChatMensagem, ChatPrefs, ChatRegra, ChatResposta, ChatWs, DavidDia, DemandaOrigem, DemandaPatch, DemandaPerson, DemandaQuery, EmailOutgoing, EmailRef, EmailServer, DavidWs, LousaSave, NewDemanda, NovaDavidConversa, NovaMemoria, NewTerminal, Health, NewTutorial, NewUser, TerminalIn, TerminalOut, TerminalPatch, UploadedImage, User } from '@studio/shared'
 import * as auth from './auth.ts'
 import { startBackups } from './backup.ts'
 import { appleIaStatus, revisar } from './apple-ia.ts'
@@ -13,6 +13,7 @@ import { HttpError } from './http-error.ts'
 import * as images from './images.ts'
 import * as notifications from './notifications.ts'
 import * as demandas from './demandas/index.ts'
+import * as chat from './chat.ts'
 import * as claudeCode from './claude-code-mcp.ts'
 import * as email from './email.ts'
 import { nativelyViewable, quickLook } from './preview.ts'
@@ -183,6 +184,66 @@ app.post<{ Params: { id: string } }>('/api/terminais/:id/encerrar', async (req) 
 app.get<{ Params: { id: string } }>('/api/terminais/:id/remoto', async (req) => terminals.remoteState(sessions.terminalKey(req.user, req.params.id)))
 app.post<{ Params: { id: string }; Body: { on: boolean } }>('/api/terminais/:id/remoto', async (req) => terminals.setRemote(sessions.terminalKey(req.user, req.params.id), !!req.body?.on))
 app.post<{ Body: { folder: string } }>('/api/terminais/pastas', async (req) => sessions.addFolder(req.user, req.body.folder ?? ''))
+
+type ComId = { Params: { id: string } }
+type DaPasta = { Querystring: { folder: string; q?: string; id?: string } }
+app.post<{ Body: ChatMensagem & NewTerminal }>('/api/chat', async (req) => {
+  const { id } = await sessions.createTerminal(req.user, req.body)
+  await chat.enviar(req.user, id, req.body)
+  return { id }
+})
+app.get<DaPasta>('/api/chat/capacidades', async (req) => chat.capacidades(req.user, req.query.folder))
+app.get<DaPasta>('/api/chat/ferramentas', async (req) => chat.ferramentas(req.user, req.query.folder, req.query.id))
+app.post<{ Body: { folder: string; id?: string; name: string } }>('/api/chat/ferramentas/conectar', async (req) => {
+  await chat.conectarFerramenta(req.user, req.body.folder, req.body.name, req.body.id)
+  return { ok: true }
+})
+app.get<DaPasta>('/api/chat/regras', async (req) => chat.regras(req.user, req.query.folder))
+app.post<{ Body: ChatRegra & { folder: string } }>('/api/chat/regras/tirar', async (req) => chat.tirarRegra(req.user, req.body.folder, req.body))
+app.get<DaPasta>('/api/chat/arquivos', async (req) => chat.arquivos(req.user, req.query.folder, req.query.q ?? ''))
+app.post<{ Body: { name: string; data: string } }>('/api/chat/anexos', { bodyLimit: 40 * 1024 * 1024 }, async (req) => chat.anexar(req.body?.name, req.body?.data))
+app.get<DaPasta>('/api/chat/busca', async (req) => chat.buscar(req.user, req.query.folder, req.query.q ?? ''))
+app.get<ComId>('/api/chat/:id/historico', async (req) => chat.historico(req.user, req.params.id))
+app.post<ComId & { Body: ChatMensagem }>('/api/chat/:id/mensagens', async (req) => {
+  await chat.enviar(req.user, req.params.id, req.body)
+  return { ok: true }
+})
+app.post<ComId & { Body: ChatResposta & { pergunta: string } }>('/api/chat/:id/responder', async (req) => {
+  sessions.terminalKey(req.user, req.params.id)
+  chat.responder(req.params.id, req.body.pergunta, req.body)
+  return { ok: true }
+})
+app.post<ComId>('/api/chat/:id/parar', async (req) => {
+  sessions.terminalKey(req.user, req.params.id)
+  await chat.parar(req.params.id)
+  return { ok: true }
+})
+app.put<ComId & { Body: ChatPrefs }>('/api/chat/:id/prefs', async (req) => {
+  sessions.terminalKey(req.user, req.params.id)
+  await chat.ajustar(req.user, req.params.id, req.body)
+  return { ok: true }
+})
+app.post<ComId>('/api/chat/:id/guardar', async (req) => {
+  sessions.terminalKey(req.user, req.params.id)
+  chat.guardar(req.params.id)
+  return { ok: true }
+})
+app.post<ComId & { Body: { mensagem: string; arquivos: boolean } }>('/api/chat/:id/voltar', async (req) => chat.voltar(req.user, req.params.id, req.body.mensagem, !!req.body.arquivos))
+app.post<ComId>('/api/chat/:id/outro', async (req) => chat.outroTema(req.user, req.params.id))
+// Sai do terminal para continuar a mesma conversa no chat.
+app.post<ComId>('/api/chat/:id/assumir', async (req) => {
+  await sessions.sairDoTerminal(req.user, req.params.id)
+  return { ok: true }
+})
+app.get<ComId & { Querystring: { todas?: string } }>('/api/chat/:id/alteracoes', async (req) => chat.alteracoes(req.user, req.params.id, !!req.query.todas))
+app.post<ComId & { Body: ChatCommit }>('/api/chat/:id/commit', async (req) => chat.commit(req.user, req.params.id, req.body))
+app.get<ComId>('/ws/chat/:id', { websocket: true }, (socket, req) => {
+  try {
+    socket.on('close', chat.assinar(req.user, req.params.id, (m) => socket.send(JSON.stringify(m satisfies ChatWs))))
+  } catch {
+    socket.close(4404, 'Tema não encontrado')
+  }
+})
 type OficinaReq = { Params: { id: string }; Querystring: { path?: string; q?: string } }
 app.get<OficinaReq>('/api/terminais/:id/arquivos', async (req) => oficina.listDir(req.user, req.params.id, req.query.path))
 app.post<{ Params: { id: string }; Body: { path: string; dir?: boolean } }>('/api/terminais/:id/arquivos', async (req) => {
@@ -204,7 +265,9 @@ app.put<{ Params: { id: string }; Body: { path: string; content: string; mtime?:
   oficina.writeFile(req.user, req.params.id, req.body.path ?? '', req.body.content ?? '', req.body.mtime),
 )
 app.get<OficinaReq>('/api/terminais/:id/alteracoes', async (req) => oficina.changes(req.user, req.params.id))
-app.post<{ Params: { id: string }; Body: { repo?: string } }>('/api/terminais/:id/alteracoes/commit', async (req) => oficina.commitSugerido(req.user, req.params.id, req.body?.repo ?? ''))
+app.post<{ Params: { id: string }; Body: { repo?: string; arquivos?: string[] } }>('/api/terminais/:id/alteracoes/commit', async (req) =>
+  oficina.commitSugerido(req.user, req.params.id, req.body?.repo ?? '', req.body?.arquivos),
+)
 app.get<OficinaReq>('/api/terminais/:id/alteracoes/resumo', async (req) => oficina.changesSummary(req.user, req.params.id))
 app.get<OficinaReq>('/api/terminais/:id/contexto', async (req) => oficina.context(req.user, req.params.id))
 app.get<OficinaReq>('/api/terminais/:id/contexto/detalhes', async (req) => oficina.contextDetail(req.user, req.params.id))

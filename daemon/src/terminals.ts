@@ -55,7 +55,7 @@ export function terminalEnv(env?: Record<string, string>) {
 }
 
 // Cada ticket tem pasta nova; sem isso o Claude pergunta se confia nela toda vez.
-function trustFolder(cwd: string, env: Record<string, string>) {
+export function trustFolder(cwd: string, env: Record<string, string>) {
   const file = env.CLAUDE_CONFIG_DIR ? path.join(env.CLAUDE_CONFIG_DIR, '.claude.json') : path.join(os.homedir(), '.claude.json')
   const dir = fs.realpathSync(cwd)
   try {

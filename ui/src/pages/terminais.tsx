@@ -1,7 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
-import { Archive, ArchiveRestore, Check, ChevronDown, ChevronRight, Code, Copy, Globe, Link2, Maximize2, Minimize2, MoreHorizontal, PanelLeftClose, PanelLeftOpen, PanelRightOpen, Pencil, Play, Plus, Power, SquareTerminal, X } from 'lucide-react'
-import type { DemandaDetail, StudioTerminal, TerminalProject } from '@studio/shared'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
+import { Check, ChevronDown, Globe, MessageSquare, MoreHorizontal, Plus } from 'lucide-react'
+import type { ChatPrefs, ChatResposta, DemandaDetail, StudioTerminal, TerminalProject } from '@studio/shared'
+import { Composer, type ComandoNosso, rascunhos } from '@/components/chat/composer'
+import { Conversa } from '@/components/chat/conversa'
+import { PainelAlteracoes, PainelFerramentas, PainelRegras, PainelVoltar } from '@/components/chat/paineis'
+import { LinhasDeTemas, MenuDeTemas } from '@/components/chat/temas'
 import { Topbar } from '@/components/topbar'
 import { TerminalPanel } from '@/components/terminal-panel'
 import { OficinaPanel } from '@/components/oficina-panel'
@@ -11,24 +15,21 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { navegador, useNavEstado } from '@/lib/navegador'
 import { AddProjectDialog, LinkDemandaDialog, NewTerminalDialog, RenameDialog } from '@/components/terminal-dialogs'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { timeAgo } from '@/components/notifications'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { api } from '@/lib/api'
+import { guardarPrefs, lerPrefs, useCapacidades, useChat } from '@/lib/chat'
 import { demandaClipboard } from '@/lib/demanda'
 import { cn } from '@/lib/utils'
-import { destacada, naJanela, noLado, ponteJanela } from '@/lib/painel'
-import { ControlesDoLado, FixarNoTopo } from '@/components/topbar'
+import { abrirAoLado } from '@/lib/painel'
 import { aparencia, ocultar, recarregarTerminais, setProjetoAtual, useProjetos, useTerminais } from '@/lib/projetos'
 
 const LAST_PROJECT = 'studio.terminais.projeto'
+// Vazio: a pessoa saiu do tema ("Novo tema"); o projeto abre na caixa em branco.
 const LAST_TERMINAL = 'studio.terminais.ultimo:'
-const COLLAPSED = 'studio.terminais.lista-recolhida'
-const SIDE = 'studio.oficina.painel'
-const PARADOS_VISIVEIS = 4
+const LINHAS = 3
 
 type DialogState = { kind: 'new'; folder: string; demanda: string | null } | { kind: 'project' } | { kind: 'rename' | 'link'; terminal: StudioTerminal } | null
-
-const Dot = ({ running }: { running: boolean }) => <span className={cn('size-2 shrink-0 rounded-full', running ? 'bg-green-500' : 'bg-line-strong')} />
+type PainelAberto = { kind: 'alteracoes'; foco: boolean } | { kind: 'ferramentas' | 'regras' | 'arquivos' } | { kind: 'voltar'; alvo: string | null } | null
 
 export function Terminais() {
   const [params, setParams] = useSearchParams()
@@ -36,17 +37,11 @@ export function Terminais() {
   const [erro, setError] = useState<string | null>(null)
   const error = erro ?? erroLista
   const [dialog, setDialog] = useState<DialogState>(null)
-  // Ao lado a tela é estreita: abre só com o terminal, sem mexer na preferência da janela principal.
-  const [collapsed, setCollapsed] = useState(() => destacada || localStorage.getItem(COLLAPSED) === '1')
-  const [showArchived, setShowArchived] = useState(false)
+  const [painel, setPainel] = useState<PainelAberto>(null)
+  const [buscando, setBuscando] = useState(false)
   const [full, setFull] = useState(false)
-  const [side, setSide] = useState(() => !destacada && localStorage.getItem(SIDE) !== '0')
-  const toggleSide = () => {
-    if (!destacada) localStorage.setItem(SIDE, side ? '0' : '1')
-    setSide(!side)
-  }
-  // Navegador em tela cheia: esconde a Oficina (o terminal segue montado) e recolhe o menu, que volta ao sair.
-  const [modo, setModo] = useState<'terminal' | 'navegador'>(() => (params.get('nav') && navegador ? 'navegador' : 'terminal'))
+  // Navegador em tela cheia: esconde a conversa (que segue montada) e recolhe o menu, que volta ao sair.
+  const [modo, setModo] = useState<'conversa' | 'navegador'>(() => (params.get('nav') && navegador ? 'navegador' : 'conversa'))
   const sidebar = useSidebar()
   const menuAntes = useRef<boolean | null>(null)
   const nav = useNavEstado()
@@ -68,41 +63,34 @@ export function Terminais() {
     setParams(next, { replace: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.get('nav')])
-  useEffect(() => {
-    if (!navegador) return
-    const onKey = (e: KeyboardEvent) => {
-      if (!e.metaKey || !e.shiftKey || e.key.toLowerCase() !== 'b') return
-      e.preventDefault()
-      setModo((m) => (m === 'navegador' ? 'terminal' : 'navegador'))
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
-
-  const [verParados, setVerParados] = useState(false)
-
-  // O terminal que está montado continua na tela depois de encerrado, até trocar de terminal.
-  const [opened, setOpened] = useState<string | null>(null)
 
   const fail = (e: Error) => setError(e.message)
   const load = recarregarTerminais
 
   const asked = data?.terminals.find((t) => t.id === params.get('t'))
-  // Removido da lista volta sozinho se tiver terminal aberto ou se alguém pedir um terminal dele.
-  const { todos: all, projetos: projects, rodando: runningIn } = useProjetos(asked?.folder)
+  // Removido da lista volta sozinho se tiver tema aberto ou se alguém pedir um tema dele.
+  const { todos: all, projetos: projects } = useProjetos(asked?.folder)
   const remembered = params.get('p') ?? asked?.folder ?? localStorage.getItem(LAST_PROJECT)
   const project: TerminalProject | undefined = projects.find((p) => p.folder === remembered) ?? projects.find((p) => data?.terminals.some((t) => t.folder === p.folder && t.running)) ?? projects[0]
-  const ofProject = data?.terminals.filter((t) => t.folder === project?.folder) ?? []
-  const active = ofProject.filter((t) => !t.archived)
-  const archived = ofProject.filter((t) => t.archived)
-  const selected = asked && asked.folder === project?.folder ? asked : (active.find((t) => t.id === localStorage.getItem(LAST_TERMINAL + project?.folder)) ?? active[0])
-  const live = !!selected && (selected.running || opened === selected.id)
-  // Abertos em cima; dos parados, só os mais recentes até a pessoa pedir o resto.
-  const abertosAgora = active.filter((t) => t.running)
-  const parados = active.filter((t) => !t.running)
-  const soTerminal = destacada && !!selected && collapsed
-  // O app do Mac lê isto para não notificar o terminal que a pessoa já está olhando.
-  const visivel = modo === 'terminal' ? selected?.id : undefined
+  const folder = project?.folder
+  const doProjeto = useMemo(() => data?.terminals.filter((t) => t.folder === folder) ?? [], [data, folder])
+  const abertos = doProjeto.filter((t) => t.running)
+  const guardado = folder ? localStorage.getItem(LAST_TERMINAL + folder) : null
+  const tema = params.get('t') ? (asked?.folder === folder ? asked : undefined) : guardado === '' ? undefined : (doProjeto.find((t) => t.id === guardado) ?? abertos[0])
+
+  // Aberto no terminal: já está (o pty roda) ou a pessoa acabou de pedir.
+  const [pedido, setPedido] = useState<string | null>(null)
+  const remoto = useRef(false)
+  const noTerminal = !!tema && (tema.terminal || pedido === tema.id)
+  const chat = useChat(tema && !noTerminal ? tema.id : null)
+  const capacidades = useCapacidades(folder)
+  const [prefs, setPrefs] = useState<ChatPrefs>(lerPrefs)
+  const minhasPrefs = chat.estado?.prefs ?? prefs
+  // Muda para a caixa reler o rascunho (a mensagem devolvida ao voltar a conversa).
+  const [releitura, setReleitura] = useState(0)
+
+  // O app do Mac lê isto para não notificar o tema que a pessoa já está olhando.
+  const visivel = modo === 'conversa' ? tema?.id : undefined
   useEffect(() => {
     if (!visivel) return
     document.documentElement.dataset.terminal = visivel
@@ -112,14 +100,13 @@ export function Terminais() {
   }, [visivel])
 
   useEffect(() => {
-    if (!selected) return
-    localStorage.setItem(LAST_PROJECT, selected.folder)
-    localStorage.setItem(LAST_TERMINAL + selected.folder, selected.id)
-    // Escolher um terminal já o abre, retomando a conversa.
-    setOpened(selected.id)
-  }, [selected?.id, selected?.folder])
+    if (!tema) return
+    localStorage.setItem(LAST_PROJECT, tema.folder)
+    localStorage.setItem(LAST_TERMINAL + tema.folder, tema.id)
+  }, [tema?.id, tema?.folder])
+  useEffect(() => setPainel((p) => (p?.kind === 'ferramentas' || p?.kind === 'regras' ? p : null)), [tema?.id, folder])
 
-  // Vindo da demanda: abre o "Novo terminal" já ligado a ela.
+  // Vindo da demanda: abre o "Novo tema" já ligado a ela.
   const novo = params.get('novo')
   useEffect(() => {
     if (!novo || !project) return
@@ -129,331 +116,321 @@ export function Terminais() {
 
   // O menu mostra os projetos e destaca o que está aqui.
   useEffect(() => {
-    setProjetoAtual(project?.folder ?? null)
-  }, [project?.folder])
+    setProjetoAtual(folder ?? null)
+  }, [folder])
   useEffect(() => () => setProjetoAtual(null), [])
 
-  const unhide = (folder: string) => ocultar(folder, false)
-  const remove = (folder: string) => {
-    ocultar(folder, true)
-    if (folder === project?.folder) setParams({}, { replace: true })
+  const abrir = (pasta: string, id?: string) => {
+    ocultar(pasta, false)
+    localStorage.setItem(LAST_PROJECT, pasta)
+    setParams(id ? { p: pasta, t: id } : { p: pasta }, { replace: true })
   }
-
-  const select = (folder: string, id?: string) => {
-    unhide(folder)
-    localStorage.setItem(LAST_PROJECT, folder)
-    setParams(id ? { p: folder, t: id } : { p: folder }, { replace: true })
-  }
-  // Clicar de novo num terminal encerrado também o reabre.
-  const pick = (t: StudioTerminal) => {
-    select(t.folder, t.id)
-    setOpened(t.id)
-  }
-  const toggleList = () => {
-    if (!destacada) localStorage.setItem(COLLAPSED, collapsed ? '0' : '1')
-    setCollapsed(!collapsed)
+  const semTema = () => {
+    if (!folder) return
+    localStorage.setItem(LAST_TERMINAL + folder, '')
+    setParams({ p: folder }, { replace: true })
   }
   const act = (run: Promise<unknown>) => {
     setError(null)
-    run.then(load).catch(fail)
+    return run.then(load).catch(fail)
   }
   const done = () => {
     setDialog(null)
     load()
   }
-  const newHere = () => project && setDialog({ kind: 'new', folder: project.folder, demanda: null })
 
-  const item = (t: StudioTerminal) => (
-    <button
-      key={t.id}
-      type="button"
-      onClick={() => pick(t)}
-      className={cn('ml-5 flex shrink-0 items-start gap-2.5 rounded-xl px-2.5 py-2 text-left hover:bg-muted', t.id === selected?.id && 'bg-muted')}
-    >
-      <span className="flex h-5 items-center">
-        <Dot running={t.running} />
-      </span>
-      <span className="flex min-w-0 flex-col">
-        <span className={cn('line-clamp-2 text-[13.5px] leading-snug break-words', t.id === selected?.id ? 'font-semibold' : 'font-medium')}>{t.title}</span>
-        <span className="truncate text-[12px] text-muted-foreground">
-          {t.demanda ? `${t.demanda.label} · ` : ''}
-          {t.atencao ? (t.atencao.kind === 'permissao' ? 'pediu permissão' : 'esperando você') : t.running ? 'Aberto' : `Parado · ${timeAgo(t.updatedAt)}`}
-        </span>
-      </span>
-    </button>
+  const novoTema = () => {
+    if (tema) act(api(`/chat/${tema.id}/guardar`, { method: 'POST' }))
+    semTema()
+  }
+  const fecharTema = () => {
+    if (!tema) return
+    setPedido(null)
+    act(api(`/terminais/${tema.id}/encerrar`, { method: 'POST' }))
+    semTema()
+  }
+  // Sem tema aberto, o terminal começa um.
+  const abrirNoTerminal = async () => {
+    if (!project) return
+    if (tema) return setPedido(tema.id)
+    const { id } = await api<{ id: string }>('/terminais', { method: 'POST', body: { folder: project.folder } })
+    await load()
+    setPedido(id)
+    abrir(project.folder, id)
+  }
+  const voltarAoChat = () => {
+    if (!tema) return
+    setFull(false)
+    act(api(`/chat/${tema.id}/assumir`, { method: 'POST' })).then(() => setPedido(null))
+  }
+  const outroTema = () => {
+    if (!tema) return
+    act(
+      api<{ id: string }>(`/chat/${tema.id}/outro`, { method: 'POST' }).then(async (r) => {
+        await load()
+        abrir(tema.folder, r.id)
+      }),
+    )
+  }
+  const estadoDoTerminal = (s: string) => {
+    load()
+    if (s === 'exited') setPedido(null)
+    if (s === 'open' && remoto.current && tema) {
+      remoto.current = false
+      setPainel({ kind: 'arquivos' })
+      // O Claude leva uns segundos para desenhar a tela e aceitar comandos.
+      setTimeout(() => act(api(`/terminais/${tema.id}/remoto`, { method: 'POST', body: { on: true } })), 5000)
+    }
+  }
+
+  const atalhos = useRef({ terminal: () => {} })
+  atalhos.current.terminal = () => (noTerminal ? voltarAoChat() : void abrirNoTerminal().catch(fail))
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.metaKey || !e.shiftKey) return
+      const k = e.key.toLowerCase()
+      if (k === 'b' && navegador) setModo((m) => (m === 'navegador' ? 'conversa' : 'navegador'))
+      else if (k === 't') atalhos.current.terminal()
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const trocarPrefs = (p: ChatPrefs) => {
+    setPrefs(p)
+    guardarPrefs(p)
+    if (tema && chat.estado?.vivo) act(api(`/chat/${tema.id}/prefs`, { method: 'PUT', body: p }))
+  }
+
+  const responder = (pergunta: string, r: ChatResposta) => api(`/chat/${tema!.id}/responder`, { method: 'POST', body: { pergunta, ...r } }).catch((e: Error) => {
+    fail(e)
+    throw e
+  })
+  const pergunta = chat.estado?.perguntas[0]
+  const enviar = async (text: string, images: string[]) => {
+    setError(null)
+    if (pergunta && tema && text) {
+      // Escrever no lugar de escolher: vale como resposta, ou como "não, faça assim".
+      if (pergunta.kind === 'question') return responder(pergunta.id, { allow: true, answers: Object.fromEntries(pergunta.questions.map((q) => [q.question, text])) })
+      return responder(pergunta.id, { allow: false, text })
+    }
+    if (tema) return api(`/chat/${tema.id}/mensagens`, { method: 'POST', body: { text, images, prefs: minhasPrefs } })
+    const { id } = await api<{ id: string }>('/chat', { method: 'POST', body: { folder: project!.folder, text, images, prefs } })
+    await load()
+    abrir(project!.folder, id)
+  }
+
+  const comando = (c: ComandoNosso) => {
+    if (c === 'mcp') setPainel({ kind: 'ferramentas' })
+    else if (c === 'permissions') setPainel({ kind: 'regras' })
+    else if (c === 'resume') setBuscando(true)
+    else if (c === 'clear') novoTema()
+    else if (!tema) setError('Comece um tema antes de usar este comando')
+    else if (c === 'rewind') setPainel({ kind: 'voltar', alvo: null })
+    else if (c === 'memory') setPainel({ kind: 'arquivos' })
+    else if (c === 'remote-control') {
+      remoto.current = true
+      void abrirNoTerminal()
+    }
+  }
+  const pedirVolta = useCallback((alvo: string) => setPainel({ kind: 'voltar', alvo }), [])
+
+  const outros = useMemo(() => {
+    const demais = doProjeto.filter((t) => t.id !== tema?.id && (t.running || !t.archived))
+    const vivos = demais.filter((t) => t.running)
+    const parados = demais.filter((t) => !t.running).slice(0, Math.max(0, LINHAS - vivos.length))
+    return [...parados.reverse(), ...vivos.sort((a, b) => Number(!!a.trabalhando) - Number(!!b.trabalhando))]
+  }, [doProjeto, tema?.id])
+
+  const vazia = !tema || (chat.pronto && !chat.eventos.length && !chat.estado?.fila.length)
+  const heroi = vazia && !noTerminal && (!doProjeto.length || !!tema)
+  const balao = project ? aparencia(project.folder).cor.balao : ''
+  const composer = project && (
+    <Composer
+      key={`${tema?.id ?? project.folder}:${releitura}`}
+      chave={tema?.id ?? `novo:${project.folder}`}
+      folder={project.folder}
+      placeholder={pergunta?.kind === 'question' ? 'Ou escreva outra resposta' : tema && !vazia ? `Continuar em ${tema.title}` : `Novo tema no ${project.name}`}
+      capacidades={capacidades}
+      prefs={minhasPrefs}
+      onPrefs={trocarPrefs}
+      contexto={tema && !vazia ? (chat.estado?.contexto ?? null) : null}
+      trabalhando={!!chat.estado?.trabalhando && !pergunta}
+      ultima={chat.eventos.findLast((e) => e.type === 'user')?.text}
+      onEnviar={enviar}
+      onParar={() => tema && act(api(`/chat/${tema.id}/parar`, { method: 'POST' }))}
+      onComando={comando}
+      onContexto={() => setPainel({ kind: 'arquivos' })}
+    />
   )
 
-  // Presa à altura da janela: a lista de projetos rola por dentro e o terminal não passa da tela.
   return (
     <div className="flex h-[var(--tela)] min-h-0 flex-col overflow-hidden">
-      {/* Ao lado e na janela destacada, o terminal ocupa tudo e o cabeçalho preto leva os controles, como no Figma. */}
-      {!soTerminal && (
       <Topbar
-        crumbs={['Oficina', ...(project ? [project.name] : []), ...(selected && modo === 'terminal' ? [selected.title] : [])]}
+        crumbs={['Oficina', ...(project ? [project.name] : []), ...(tema && modo === 'conversa' ? [tema.title] : [])]}
         actions={
-          <>
-            {navegador && (
-              <Tabs value={modo} onValueChange={(v) => setModo(v as typeof modo)}>
-                <TabsList>
-                  <TabsTrigger value="terminal" title="⌘⇧B alterna">
-                    <SquareTerminal />
-                    <span className="hidden @2xl/topbar:inline">Terminal</span>
-                  </TabsTrigger>
-                  <TabsTrigger value="navegador" title="⌘⇧B alterna">
-                    <Globe />
-                    <span className="hidden @2xl/topbar:inline">Navegador</span>
-                    {nav?.agente && modo !== 'navegador' && <span className="size-1.5 rounded-full bg-violet-500" />}
-                  </TabsTrigger>
-                </TabsList>
-              </Tabs>
-            )}
-          </>
+          navegador && (
+            <Tabs value={modo} onValueChange={(v) => setModo(v as typeof modo)}>
+              <TabsList>
+                <TabsTrigger value="conversa" title="⌘⇧B alterna">
+                  <MessageSquare />
+                  <span className="hidden @2xl/topbar:inline">Conversa</span>
+                </TabsTrigger>
+                <TabsTrigger value="navegador" title="⌘⇧B alterna">
+                  <Globe />
+                  <span className="hidden @2xl/topbar:inline">Navegador</span>
+                  {nav?.agente && modo !== 'navegador' && <span className="size-1.5 rounded-full bg-violet-500" />}
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          )
         }
       />
-      )}
-      {modo === 'navegador' && <NavegadorPane onTerminal={() => setModo('terminal')} />}
+      {modo === 'navegador' && <NavegadorPane onTerminal={() => setModo('conversa')} />}
       {error && <p className="border-b px-4 py-2 text-[13px] text-destructive">{error}</p>}
       {data && !project ? (
         <div className={cn('m-auto flex flex-col items-center gap-3 text-muted-foreground', modo === 'navegador' && 'hidden')}>
-          Adicione uma pasta para abrir o primeiro terminal.
+          Adicione uma pasta para começar o primeiro tema.
           <Button onClick={() => setDialog({ kind: 'project' })}>
             <Plus />
             Adicionar projeto
           </Button>
         </div>
       ) : (
-        <div className={cn('@container/oficina flex min-h-0 flex-1', modo === 'navegador' && 'hidden')}>
-          {!collapsed && project && (
-            <div className="flex min-h-0 w-[272px] shrink-0 flex-col border-r bg-background">
-              <div className="flex items-start gap-2 px-4 pt-4 pb-3">
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <TrocarProjeto projects={projects} current={project} onPick={(f) => select(f)} onAdd={() => setDialog({ kind: 'project' })} />
-                  <span className="truncate font-mono text-[11.5px] text-muted-foreground" title={project.path}>
-                    {project.path}
-                  </span>
-                </div>
-                <Button size="icon-sm" aria-label="Novo terminal" title={`Novo terminal em ${project.name}`} onClick={newHere}>
-                  <Plus />
-                </Button>
-                <Button size="icon-sm" variant="ghost" className="text-muted-foreground" aria-label="Recolher a lista" title="Recolher a lista" onClick={toggleList}>
-                  <PanelLeftClose />
-                </Button>
-              </div>
-              <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2.5 pb-2">
-                {!active.length && (
-                  <button
-                    type="button"
-                    onClick={newHere}
-                    className="mx-1.5 mt-2 flex flex-col items-center gap-1.5 rounded-[16px] border border-dashed py-6 text-[13px] text-muted-foreground hover:border-foreground/30 hover:text-foreground"
-                  >
-                    <Plus className="size-4" />
-                    Abrir o primeiro terminal
-                  </button>
+        project && (
+          <div className={cn('@container/oficina relative flex min-h-0 flex-1', modo === 'navegador' && 'hidden')}>
+            <div data-full-terminal={(full && noTerminal) || undefined} className={cn('flex min-w-0 flex-1 flex-col', full && noTerminal && 'fixed inset-0 z-40 bg-background')}>
+              <header className="flex h-[52px] shrink-0 items-center gap-1 pr-4 pl-6">
+                {tema ? (
+                  <h1 className="min-w-0 truncate text-[15px] font-semibold" title={tema.title}>
+                    {tema.title}
+                  </h1>
+                ) : (
+                  <TrocarProjeto projects={projects} current={project} onPick={(f) => abrir(f)} onAdd={() => setDialog({ kind: 'project' })} />
                 )}
-                {abertosAgora.map(item)}
-                {parados.slice(0, verParados ? undefined : PARADOS_VISIVEIS).map(item)}
-                {parados.length > PARADOS_VISIVEIS && (
-                  <button
-                    type="button"
-                    onClick={() => setVerParados(!verParados)}
-                    className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-[12.5px] font-medium text-muted-foreground hover:text-foreground"
-                  >
-                    <ChevronRight className={cn('size-3.5 transition-transform', verParados && 'rotate-90')} />
-                    {verParados ? 'Mostrar menos' : `${parados.length - PARADOS_VISIVEIS} parados`}
-                  </button>
-                )}
-              </div>
-              {archived.length > 0 && (
-                <div className="flex max-h-[40%] shrink-0 flex-col border-t px-2.5 py-2">
-                  <button
-                    type="button"
-                    className="flex h-8 shrink-0 items-center gap-2 rounded-lg px-2 text-left text-[13px] text-muted-foreground hover:text-foreground"
-                    onClick={() => setShowArchived(!showArchived)}
-                  >
-                    <Archive className="size-4" />
-                    <span className="flex-1">Arquivados</span>
-                    <span className="text-faint tabular-nums">{archived.length}</span>
-                  </button>
-                  <div className="overflow-y-auto">
-                    {showArchived &&
-                      archived.map((t) => (
-                        <div key={t.id} className="flex items-center gap-2 py-1 pr-1 pl-8 text-[13px] text-muted-foreground">
-                          <span className="truncate">{t.title}</span>
-                          <Button
-                            size="icon-sm"
-                            variant="ghost"
-                            className="ml-auto shrink-0"
-                            title="Desarquivar"
-                            aria-label="Desarquivar"
-                            onClick={() => act(api(`/terminais/${t.id}`, { method: 'PATCH', body: { archived: false } }))}
-                          >
-                            <ArchiveRestore />
-                          </Button>
-                        </div>
-                      ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-          {selected ? (
-            <div data-full-terminal={full || undefined} className={cn('flex min-w-0 flex-1', full && 'fixed inset-0 z-40 bg-background')}>
-              {/* Cartão preto com borda, como no Figma; em tela cheia volta a ocupar tudo. */}
-              <div className={cn('flex min-w-0 flex-1 flex-col overflow-hidden bg-black', !full && !soTerminal && 'my-2 ml-2 rounded-[14px] border border-[#1f1f1f]', !full && !soTerminal && (side ? '@max-3xl/oficina:mr-2' : 'mr-2'))}>
-                <header data-terminal-header={soTerminal || undefined} className="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-[#1f1f1f] bg-black px-4 whitespace-nowrap text-white [&_button]:text-neutral-400 [&_button:hover]:bg-white/10 [&_button:hover]:text-white">
-                  {collapsed && !full && (
-                    <Button size="sm" variant="ghost" className="-ml-1 size-8 shrink-0 p-0" aria-label="Mostrar os terminais" title="Mostrar os terminais" onClick={toggleList}>
-                      <PanelLeftOpen />
-                    </Button>
-                  )}
-                  <SquareTerminal className="size-4 shrink-0 text-neutral-400" />
-                  <div className="flex min-w-0 flex-col">
-                    <span className="truncate text-[14px] font-semibold">{selected.title}</span>
-                    <span className="truncate text-[12px] text-neutral-500">
-                      {selected.demanda ? (
-                        <Link to={`/demandas/${selected.demanda.id}`} className="hover:text-neutral-300">
-                          {selected.demanda.label} {selected.demanda.subject}
-                        </Link>
-                      ) : (
-                        <span className="font-mono">{project?.path}</span>
-                      )}
-                    </span>
-                  </div>
-                  <span
-                    className={cn(
-                      'inline-flex h-[26px] shrink-0 items-center gap-1.5 rounded-full bg-[#1a1a1a] px-2.5 text-[12px] font-medium',
-                      selected.running ? 'text-neutral-300' : 'text-neutral-500',
-                    )}
-                  >
-                    <span className={cn('size-[7px] rounded-full', selected.running ? 'bg-green-500' : 'bg-neutral-600')} />
-                    {selected.running ? 'aberto' : 'parado'}
-                  </span>
-                  {!side && (
-                    <Button size="sm" variant="ghost" className="ml-auto size-8 shrink-0 p-0" aria-label="Abrir o painel" title="Arquivos, alterações, instruções e memória" onClick={toggleSide}>
-                      <PanelRightOpen />
-                    </Button>
-                  )}
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className={cn('size-8 shrink-0 p-0', side && 'ml-auto')}
-                    aria-label={full ? 'Recolher' : 'Expandir'}
-                    title={full ? 'Recolher' : 'Expandir'}
-                    onClick={() => setFull(!full)}
-                  >
-                    {full ? <Minimize2 /> : <Maximize2 />}
+                <span className="ml-auto" />
+                {doProjeto.length > 0 && <MenuDeTemas abertos={abertos} atual={tema?.id} folder={project.folder} buscando={buscando} onBuscando={setBuscando} onAbrir={(id) => abrir(project.folder, id)} />}
+                {noTerminal ? (
+                  <Button size="sm" variant="ghost" onClick={voltarAoChat}>
+                    Voltar ao chat
                   </Button>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button size="sm" variant="ghost" className="size-8 shrink-0 p-0" aria-label="Ações do terminal">
-                        <MoreHorizontal />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    {/* O foco volta ao terminal ou ao diálogo, não ao botão dos três pontinhos. */}
-                    <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
-                      <DropdownMenuItem onSelect={() => setDialog({ kind: 'rename', terminal: selected })}>
-                        <Pencil />
-                        Renomear
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => setDialog({ kind: 'link', terminal: selected })}>
-                        <Link2 />
-                        Ligar a uma demanda
-                      </DropdownMenuItem>
-                      {selected.demanda && (
-                        <DropdownMenuItem onSelect={() => act(api<DemandaDetail>(`/demandas/${selected.demanda!.id}`).then((d) => navigator.clipboard.writeText(demandaClipboard(d))))}>
-                          <Copy />
-                          Copiar demanda
-                        </DropdownMenuItem>
-                      )}
-                      <DropdownMenuItem onSelect={() => window.open(`vscode://file${encodeURI(selected.folder)}`)}>
-                        <Code />
-                        Abrir no VS Code
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem disabled={runningIn(selected.folder) > 0} onSelect={() => remove(selected.folder)}>
-                        <X />
-                        {runningIn(selected.folder) > 0 ? 'Encerre os terminais para remover o projeto' : `Remover ${project?.name} da lista`}
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        onSelect={() =>
-                          act(
-                            api(`/terminais/${selected.id}`, {
-                              method: 'PATCH',
-                              body: { archived: true },
-                            }).then(() => select(selected.folder)),
-                          )
-                        }
-                      >
-                        <Archive />
-                        Arquivar
-                      </DropdownMenuItem>
-                      {selected.running && (
-                        <DropdownMenuItem
-                          variant="destructive"
-                          onSelect={() =>
-                            act(
-                              api(`/terminais/${selected.id}/encerrar`, {
-                                method: 'POST',
-                              }).then(() => setOpened(null)),
-                            )
-                          }
-                        >
-                          <Power />
-                          Encerrar
-                        </DropdownMenuItem>
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                  {soTerminal && noLado && <ControlesDoLado className="border-white/10" />}
-                  {soTerminal && naJanela && ponteJanela && <FixarNoTopo className="bg-transparent" />}
-                </header>
-                <div className="flex min-h-0 flex-1 flex-col">
-                  {live ? (
-                    <TerminalPanel key={selected.id} bare query={`id=${selected.id}`} onState={load} />
+                ) : (
+                  tema && (
+                    <Button size="sm" variant="ghost" onClick={novoTema}>
+                      Novo tema
+                    </Button>
+                  )
+                )}
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button size="icon-sm" variant="ghost" aria-label="Mais opções">
+                      <MoreHorizontal />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  {/* O foco volta à caixa ou ao diálogo, não ao botão dos três pontinhos. */}
+                  <DropdownMenuContent align="end" className="w-64" onCloseAutoFocus={(e) => e.preventDefault()}>
+                    <DropdownMenuItem onSelect={atalhos.current.terminal}>
+                      {noTerminal ? 'Voltar ao chat' : tema ? 'Abrir no terminal' : 'Novo tema no terminal'}
+                      <DropdownMenuShortcut>⌘⇧T</DropdownMenuShortcut>
+                    </DropdownMenuItem>
+                    {tema && (
+                      <>
+                        <DropdownMenuItem onSelect={() => abrirAoLado(`/terminais?p=${encodeURIComponent(tema.folder)}&t=${tema.id}`)}>Abrir ao lado</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => setDialog({ kind: 'rename', terminal: tema })}>Renomear</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => setDialog({ kind: 'link', terminal: tema })}>Ligar a uma demanda</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={outroTema}>Começar outro tema daqui</DropdownMenuItem>
+                      </>
+                    )}
+                    <DropdownMenuItem onSelect={() => setPainel({ kind: 'ferramentas' })}>Ferramentas conectadas</DropdownMenuItem>
+                    {tema && (
+                      <>
+                        <DropdownMenuItem onSelect={() => setPainel({ kind: 'arquivos' })}>Arquivos e memória</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={fecharTema}>Fechar tema</DropdownMenuItem>
+                      </>
+                    )}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuSub>
+                      <DropdownMenuSubTrigger>Mais</DropdownMenuSubTrigger>
+                      <DropdownMenuSubContent>
+                        <DropdownMenuItem onSelect={() => setPainel({ kind: 'regras' })}>Permissões</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => window.open(`vscode://file${encodeURI(project.folder)}`)}>Abrir no VS Code</DropdownMenuItem>
+                        {noTerminal && <DropdownMenuItem onSelect={() => setFull(!full)}>{full ? 'Sair da tela cheia' : 'Tela cheia'}</DropdownMenuItem>}
+                        {tema?.demanda && (
+                          <DropdownMenuItem onSelect={() => act(api<DemandaDetail>(`/demandas/${tema.demanda!.id}`).then((d) => navigator.clipboard.writeText(demandaClipboard(d))))}>Copiar demanda</DropdownMenuItem>
+                        )}
+                        {tema && (
+                          <DropdownMenuItem
+                            onSelect={() => {
+                              act(api(`/terminais/${tema.id}`, { method: 'PATCH', body: { archived: true } }))
+                              semTema()
+                            }}
+                          >
+                            Arquivar tema
+                          </DropdownMenuItem>
+                        )}
+                      </DropdownMenuSubContent>
+                    </DropdownMenuSub>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </header>
+              {noTerminal ? (
+                <div className="mx-3.5 mb-3.5 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[14px] bg-black">
+                  <TerminalPanel key={tema.id} bare query={`id=${tema.id}`} onState={estadoDoTerminal} />
+                </div>
+              ) : heroi ? (
+                <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-7 overflow-y-auto px-6 pb-16">
+                  <img src="/logo.png" alt="" className="h-[136px] w-auto dark:invert" />
+                  <h2 className="text-center text-[25px] font-semibold tracking-[-0.02em] text-balance">{tema?.demanda ? tema.demanda.subject : `O que vamos aprontar no ${project.name}?`}</h2>
+                  <div className="w-full max-w-[640px]">{composer}</div>
+                </div>
+              ) : (
+                <>
+                  {tema ? (
+                    chat.erro ? (
+                      <p className="m-auto text-muted-foreground">{chat.erro}</p>
+                    ) : (
+                      <Conversa
+                        key={tema.id}
+                        chat={chat}
+                        balao={balao}
+                        topo={chat.pronto && <LinhasDeTemas temas={outros} onAbrir={(t) => abrir(t.folder, t.id)} />}
+                        onResponder={responder}
+                        onRevisar={(foco) => setPainel({ kind: 'alteracoes', foco })}
+                        onVoltar={pedirVolta}
+                      />
+                    )
                   ) : (
-                    <div className="flex flex-1 flex-col items-center justify-center gap-3 bg-black text-[13px] text-neutral-400">
-                      Terminal parado. A conversa continua guardada.
-                      <Button className="bg-white text-black hover:bg-neutral-200" onClick={() => setOpened(selected.id)}>
-                        <Play />
-                        Continuar
-                      </Button>
+                    <div className="mx-auto flex min-h-0 w-full max-w-[748px] flex-1 flex-col justify-end px-[34px] pb-7">
+                      <LinhasDeTemas temas={outros} onAbrir={(t) => abrir(t.folder, t.id)} />
                     </div>
                   )}
-                </div>
-              </div>
-              {/* Apertado, o painel de arquivos sai da frente do terminal (volta ao alargar). */}
-              {side && (
-                <div className="contents @max-3xl/oficina:hidden">
-                <OficinaPanel
-                  key={selected.id}
-                  terminalId={selected.id}
-                  place={{
-                    name: project?.name ?? '',
-                    path: project?.path ?? '',
-                  }}
-                  onClose={toggleSide}
-                />
-                </div>
+                  <div className="mx-auto w-full max-w-[748px] shrink-0 px-[34px] pb-3">{composer}</div>
+                </>
               )}
             </div>
-          ) : (
-            <div className="flex flex-1 flex-col items-center justify-center gap-2 text-muted-foreground">
-              {collapsed && (
-                <Button size="sm" variant="ghost" onClick={toggleList}>
-                  <PanelLeftOpen />
-                  Mostrar os terminais
-                </Button>
-              )}
-              {data ? 'Nenhum terminal neste projeto ainda.' : 'Carregando…'}
-              {data && project && (
-                <button type="button" className="text-[12px] underline-offset-2 hover:text-foreground hover:underline" onClick={() => remove(project.folder)}>
-                  Remover {project.name} da lista
-                </button>
-              )}
-            </div>
-          )}
-        </div>
+            {painel?.kind === 'alteracoes' && tema && (
+              <PainelAlteracoes key={tema.id} id={tema.id} foco={painel.foco} versao={JSON.stringify([chat.estado?.mudancas, !!chat.estado?.trabalhando])} onFechar={() => setPainel(null)} onPronto={load} />
+            )}
+            {painel?.kind === 'ferramentas' && <PainelFerramentas folder={project.folder} id={tema?.id} onFechar={() => setPainel(null)} />}
+            {painel?.kind === 'regras' && <PainelRegras folder={project.folder} onFechar={() => setPainel(null)} />}
+            {painel?.kind === 'voltar' && tema && (
+              <PainelVoltar
+                key={tema.id}
+                id={tema.id}
+                alvo={painel.alvo}
+                onFechar={() => setPainel(null)}
+                onVoltou={(text) => {
+                  setPainel(null)
+                  rascunhos.set(tema.id, text)
+                  setReleitura((n) => n + 1)
+                }}
+              />
+            )}
+            {painel?.kind === 'arquivos' && tema && <OficinaPanel key={tema.id} terminalId={tema.id} place={{ name: project.name, path: project.path }} onClose={() => setPainel(null)} />}
+          </div>
+        )
       )}
       {dialog?.kind === 'new' && (
         <NewTerminalDialog
@@ -461,12 +438,9 @@ export function Terminais() {
           folder={dialog.folder}
           demandaId={dialog.demanda}
           onClose={() => setDialog(null)}
-          onCreated={(id, folder) => {
+          onCreated={(id, pasta) => {
             setDialog(null)
-            load().then(() => {
-              select(folder, id)
-              setOpened(id)
-            })
+            load().then(() => abrir(pasta, id))
           }}
         />
       )}
@@ -474,9 +448,9 @@ export function Terminais() {
         <AddProjectDialog
           removed={all.filter((p) => !projects.includes(p))}
           onClose={() => setDialog(null)}
-          onAdded={(folder) => {
+          onAdded={(pasta) => {
             setDialog(null)
-            load().then(() => select(folder))
+            load().then(() => abrir(pasta))
           }}
         />
       )}
@@ -490,7 +464,7 @@ export function Terminais() {
 function TrocarProjeto({ projects, current, onPick, onAdd }: { projects: TerminalProject[]; current: TerminalProject; onPick: (folder: string) => void; onAdd: () => void }) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="-ml-1 flex min-w-0 items-center gap-1 self-start rounded-md px-1 outline-none hover:bg-muted">
+      <DropdownMenuTrigger className="-ml-1 flex min-w-0 items-center gap-1 rounded-md px-1 outline-none hover:bg-muted">
         <span className="truncate text-[16px] font-semibold tracking-[-0.01em]">{current.name}</span>
         <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>

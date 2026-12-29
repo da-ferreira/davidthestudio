@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { DATA_DIR } from './db.ts'
@@ -35,8 +35,11 @@ export function saveImage(mediaType: string, base64: string): string {
   if (!data.length) throw new HttpError(400, 'A imagem está vazia')
   if (data.length > MAX_BYTES) throw new HttpError(400, 'A imagem passa de 5 MB')
   if (!type.magic(data)) throw new HttpError(400, 'O arquivo não é uma imagem válida')
-  const id = `${randomUUID()}.${type.ext}`
-  fs.writeFileSync(path.join(IMAGES_DIR, id), data)
+  // O nome sai do conteúdo: reler o histórico de uma conversa não grava a mesma imagem de novo.
+  const h = createHash('sha256').update(data).digest('hex')
+  const id = `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}.${type.ext}`
+  const file = path.join(IMAGES_DIR, id)
+  if (!fs.existsSync(file)) fs.writeFileSync(file, data)
   return id
 }
 

@@ -747,7 +747,7 @@ function TerminalButton({ demandaId }: { demandaId: string }) {
   const button = (
     <Button size="sm" variant="outline" className={cn(linked.length > 0 && 'rounded-r-none')} disabled={!list} onClick={() => (linked.length ? open(linked[0].id) : novo())}>
       <Terminal className="size-3.5" />
-      Abrir terminal
+      Abrir na Oficina
     </Button>
   )
   if (!linked.length) return button
@@ -756,12 +756,12 @@ function TerminalButton({ demandaId }: { demandaId: string }) {
       {button}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button size="sm" variant="outline" className="-ml-px rounded-l-none px-1.5" aria-label="Terminais desta demanda">
+          <Button size="sm" variant="outline" className="-ml-px rounded-l-none px-1.5" aria-label="Temas desta demanda">
             <ChevronDown className="size-3.5" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuLabel className="text-muted-foreground">Terminais desta demanda</DropdownMenuLabel>
+          <DropdownMenuLabel className="text-muted-foreground">Temas desta demanda</DropdownMenuLabel>
           {linked.map((t) => (
             <DropdownMenuItem key={t.id} onSelect={() => open(t.id)}>
               <span className={cn('size-1.5 shrink-0 rounded-full', t.running ? 'bg-green-500' : 'bg-line-strong')} />
@@ -771,7 +771,7 @@ function TerminalButton({ demandaId }: { demandaId: string }) {
             </DropdownMenuItem>
           ))}
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={novo}>Novo terminal</DropdownMenuItem>
+          <DropdownMenuItem onSelect={novo}>Novo tema</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
