@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import type { NotificationList, StudioNotification, WsMessage } from '@studio/shared'
 import { db } from './db.ts'
+import * as push from './push.ts'
 
 type Row = { id: string; source: StudioNotification['source']; title: string; body: string; link: string | null; read_at: string | null; created_at: string }
 
@@ -41,16 +42,23 @@ export function notify(userId: string, n: NewNotification): boolean {
   if (n.read || n.silent) return true
   const row = db.prepare('SELECT * FROM notifications WHERE id = ?').get(id) as Row
   emit(userId, { kind: 'notification', notification: toNotification(row) })
-  // Rodando dentro do app do Mac: ele mostra a notificação do sistema.
-  process.send?.({ kind: 'notify', id, title: n.title, body: n.body ?? '', link: n.link ?? null })
+  avisarSistema(userId, { id, title: n.title, body: n.body ?? '', link: n.link ?? null }, true)
   return true
 }
 
 export const exists = (userId: string, source: StudioNotification['source'], externalId: string) =>
   !!db.prepare('SELECT 1 FROM notifications WHERE user_id = ? AND source = ? AND external_id = ?').get(userId, source, externalId)
 
-// Só o aviso do macOS (app do Mac), sem entrar no sino.
-export const notifySystem = (title: string, body: string, link: string) => process.send?.({ kind: 'notify', id: crypto.randomUUID(), title, body, link })
+// Aviso do sistema em todo lugar: o app do Mac que roda este daemon, o app do Mac ligado a uma VPS
+// (pelo WebSocket) e os aparelhos inscritos no Web Push. O que entra no sino já chega à tela como 'notification'.
+function avisarSistema(userId: string, aviso: { id: string; title: string; body: string; link: string | null }, noSino = false) {
+  process.send?.({ kind: 'notify', ...aviso })
+  if (!noSino) emit(userId, { kind: 'sistema', ...aviso })
+  push.enviar(userId, aviso)
+}
+
+// Só o aviso do sistema, sem entrar no sino.
+export const notifySystem = (userId: string, title: string, body: string, link: string) => avisarSistema(userId, { id: crypto.randomUUID(), title, body, link })
 
 // Pede para a tela reler a lista (mudou algo que não foi uma notificação nova).
 export const refresh = (userId: string) => emit(userId, { kind: 'notifications' })

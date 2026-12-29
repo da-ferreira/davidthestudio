@@ -14,7 +14,10 @@ const BYTES = 1_081_140_203
 // O modelo ocupa uns 2 GB de memória: sem uso, sai.
 const OCIOSO = 5 * 60_000
 
-const BIN = [path.join(import.meta.dirname, 'voz'), path.join(import.meta.dirname, '../../app/voz/voz')].find((p) => fs.existsSync(p) && fs.statSync(p).isFile())
+// No Mac vem compilado no app; na VPS a instalação compila o voz.cpp em dados/voz, ao lado do modelo.
+const BIN = [path.join(import.meta.dirname, 'voz'), path.join(import.meta.dirname, '../../app/voz/voz'), path.join(DATA_DIR, 'voz', 'voz')].find((p) => fs.existsSync(p) && fs.statSync(p).isFile())
+// O do Mac acha o detector de fala ao lado de si; o do Linux recebe o caminho.
+const ARGS = process.platform === 'darwin' ? [MODELO] : [MODELO, path.join(path.dirname(BIN ?? ''), 'silero.bin')]
 
 let baixados: number | null = null
 let falha: string | null = null
@@ -56,7 +59,7 @@ function abrir(): ChildProcess {
   clearTimeout(descanso)
   descanso = setTimeout(() => processo?.stdin?.end(), OCIOSO)
   if (processo) return processo
-  const p = spawn(BIN!, [MODELO], { stdio: ['pipe', 'pipe', 'ignore'] })
+  const p = spawn(BIN!, ARGS, { stdio: ['pipe', 'pipe', 'ignore'] })
   processo = p
   createInterface({ input: p.stdout! }).on('line', (l) => {
     const r = JSON.parse(l) as { texto?: string; erro?: string }
@@ -77,7 +80,7 @@ function abrir(): ChildProcess {
 
 // Chamado quando a gravação começa: o modelo carrega enquanto a pessoa fala.
 export function preparar(): VozEstado {
-  if (!BIN) throw new HttpError(503, 'A voz só funciona no app do Mac')
+  if (!BIN) throw new HttpError(503, 'O microfone não está instalado neste studio')
   if (fs.existsSync(MODELO)) {
     abrir()
     return { pronto: true, porcento: 100 }

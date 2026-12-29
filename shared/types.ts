@@ -265,6 +265,8 @@ export type WsMessage =
   | { kind: 'notification'; notification: StudioNotification }
   | { kind: 'notifications' }
   | { kind: 'lousa'; id: string }
+  // Aviso do sistema (também os que não entram no sino), para o app do Mac ligado a uma VPS.
+  | { kind: 'sistema'; id: string; title: string; body: string; link: string | null }
 
 // Mensagens do WebSocket /ws/terminal. Do daemon: saída do pty, fim do processo ou erro ao abrir.
 export type TerminalOut = { type: 'ready' } | { type: 'data'; data: string } | { type: 'exit'; code: number } | { type: 'error'; message: string }

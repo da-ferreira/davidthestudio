@@ -66,6 +66,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         const m = JSON.parse(msg.data) as WsMessage
         if (m.kind === 'notifications') return void load()
         if (m.kind === 'lousa') return void window.dispatchEvent(new CustomEvent(LOUSA_EVENT, { detail: m.id }))
+        if (m.kind === 'sistema') return void showSystem({ id: m.id, title: m.title, body: m.body, link: m.link, source: 'studio', read: true, createdAt: '' })
         if (m.kind !== 'notification') return
         setList((l) => ({ items: [m.notification, ...l.items], unread: l.unread + 1 }))
         showSystem(m.notification)

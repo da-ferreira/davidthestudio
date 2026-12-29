@@ -30,6 +30,7 @@ import * as oficina from './oficina.ts'
 import * as tutorials from './tutorials.ts'
 import * as usage from './usage.ts'
 import * as uso from './uso.ts'
+import * as push from './push.ts'
 
 const PORT = Number(process.env.STUDIO_PORT ?? 4700)
 const HOST = process.env.STUDIO_HOST ?? '127.0.0.1'
@@ -127,6 +128,16 @@ app.delete<{ Params: { id: string } }>('/api/admin/invites/:id', async (req) => 
 
 app.get('/api/me/connections', async (req) => conn.connections(req.user))
 app.get('/api/me/2fa', async (req) => auth.doisFatores(req.user))
+app.get('/api/push/chave', async () => push.chavePublica())
+app.get<{ Querystring: { endpoint: string } }>('/api/push/inscrito', async (req) => push.inscrito(req.user, req.query.endpoint))
+app.post<{ Body: { inscricao: { endpoint: string; keys: { p256dh: string; auth: string } }; aparelho?: string } }>('/api/push/inscrever', async (req) => {
+  push.inscrever(req.user, req.body?.inscricao, req.body?.aparelho ?? '')
+  return { ok: true }
+})
+app.post<{ Body: { endpoint: string } }>('/api/push/sair', async (req) => {
+  push.sair(req.user, req.body?.endpoint)
+  return { ok: true }
+})
 app.post('/api/me/2fa/iniciar', async (req) => auth.iniciarDoisFatores(req.user))
 app.post<{ Body: { codigo: string } }>('/api/me/2fa/confirmar', async (req) => {
   auth.confirmarDoisFatores(req.user, req.body?.codigo)

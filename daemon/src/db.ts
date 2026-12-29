@@ -233,6 +233,15 @@ db.exec(`
     resumo TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
   );
+  -- Aparelhos que recebem os avisos por Web Push (celular, navegador); as chaves vêm do navegador.
+  CREATE TABLE IF NOT EXISTS push_inscricoes (
+    endpoint TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    aparelho TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
   -- Quantas vezes por dia cada tela foi aberta e cada ação foi usada; nada do conteúdo.
   CREATE TABLE IF NOT EXISTS uso (
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

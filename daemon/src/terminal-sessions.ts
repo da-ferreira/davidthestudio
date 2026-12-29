@@ -41,8 +41,8 @@ export const responder = (id: string) => atencao.delete(id)
 
 export function avisar(id: string, kind: TerminalAtencao['kind'], message: string) {
   atencao.set(id, { kind, message, at: new Date().toISOString() })
-  const r = db.prepare('SELECT name, auto_title, folder FROM terminals WHERE id = ?').get(id) as Pick<Row, 'name' | 'auto_title' | 'folder'> | undefined
-  if (r) notifySystem(message, [r.name || r.auto_title, path.basename(r.folder)].filter(Boolean).join(' · '), `/terminais?t=${id}`)
+  const r = db.prepare('SELECT user_id, name, auto_title, folder FROM terminals WHERE id = ?').get(id) as (Pick<Row, 'name' | 'auto_title' | 'folder'> & { user_id: string }) | undefined
+  if (r) notifySystem(r.user_id, message, [r.name || r.auto_title, path.basename(r.folder)].filter(Boolean).join(' · '), `/terminais?t=${id}`)
 }
 
 const aberto = (id: string) => term.hasTerminal(key(id)) || chat.aberto(id)
